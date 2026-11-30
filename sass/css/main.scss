@@ -1755,6 +1755,22 @@ h2 .repo-link {
   font-size: 0.55em;
 }
 
+/* The DOI mark: the word DOI in the label's monospace, bold, where the repository mark has
+   GitHub's glyph, so the two marks read as a pair of evidence labels. */
+.doi-mark {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 0.8em;
+  letter-spacing: 0.06em;
+  line-height: 1;
+}
+
+.repo-link:not(.repo-chip) .doi-mark {
+  font-size: 0.85em;
+  padding: 0.05em 0.1em;
+}
+
+
 /* A reading of where the reader stands, drawn in the drafting label's dashed border and
    monospace, without the corner brackets that mark the labels a reader can follow. */
 .series-progress {
@@ -2281,6 +2297,14 @@ h2 .repo-link {
 .series-meta .tags,
 .series-page-post-meta .tags {
   flex-basis: 100%;
+}
+
+/* The links row under a series card or a series page's part: the evidence chips, the divider
+   and the tags on one wrapping row below the date, as in a post's header. */
+.series-meta .post-links,
+.series-page-post-meta .post-links {
+  flex-basis: 100%;
+  margin-top: 0;
 }
 
 .series-page-post-meta .tags {

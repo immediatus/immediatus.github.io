@@ -17,7 +17,7 @@
   {% set_global series_posts = series_posts | sort(attribute="extra.series_order") %}
 
   <header class="series-page-header">
-    <h1>{{ term.pages[0].extra.series_title | default(value=term.name | title) }}{% if series_posts[0].extra.series_repo %} {{ repo::link(url=series_posts[0].extra.series_repo, label="Experiment repository: the code, results and models behind this series") }}{% endif %}</h1>
+    <h1>{{ term.pages[0].extra.series_title | default(value=term.name | title) }}</h1>
 
     {% if series_posts[0].extra.series_description %}
       <div class="series-intro-description">
@@ -43,7 +43,7 @@
           {%- endif %}
           <div class="series-page-post-meta">
             <time datetime="{{ page.date | date(format='%+') }}" pubdate>{{- page.date | date(format=config.extra.date_format) -}}</time>
-            {{ taxonomy_macros::render_tags(page=page, format="list", show_separator=false) }}
+            <span class="post-links">{% if page.extra.repo %}{{ repo::link(url=page.extra.repo, label="Simulation results, models and evidence behind this part", text="repo") }}{% endif %}{% if page.extra.series_doi %}{{ repo::doi(doi=page.extra.series_doi, label="Archived release of the experiment behind this series", chip=true) }}{% endif %}{% if page.extra.repo or page.extra.series_doi %}<span class="post-links-divider" aria-hidden="true"></span>{% endif %}{{ taxonomy_macros::render_tags(page=page, format="inline", show_separator=false) }}</span>
           </div>
         </div>
       </article>
