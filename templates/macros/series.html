@@ -140,3 +140,38 @@
     {% endif %}
   {% endif %}
 {% endmacro list %}
+
+{#
+  Macro: series_links
+  The links line of a series: the experiment repository and the archived release's DOI, as the first post sets them,
+  then a divider and every tag of the series' posts, each once, in the order the parts first use them.
+
+  Parameters:
+  - posts: the series' posts, sorted by series_order
+#}
+{% macro series_links(posts) %}
+  {%- set first = posts | first -%}
+  {%- set_global tag_names = [] -%}
+  {%- for post in posts -%}
+    {%- if post.taxonomies and post.taxonomies.tags -%}
+      {%- for item in post.taxonomies.tags -%}
+        {%- if item in tag_names -%}{%- else -%}{%- set_global tag_names = tag_names | concat(with=[item]) -%}{%- endif -%}
+      {%- endfor -%}
+    {%- endif -%}
+  {%- endfor -%}
+  {%- set has_links = first.extra.series_repo or first.extra.series_doi -%}
+  {%- if has_links or tag_names | length > 0 -%}
+  <div class="post-links">
+    {%- if first.extra.series_repo %}{{ repo::link(url=first.extra.series_repo, label="Experiment repository: the code, results and models behind this series", text="repo") }}{% endif -%}
+    {%- if first.extra.series_doi %}{{ repo::doi(doi=first.extra.series_doi, label="Archived release of the experiment behind this series", chip=true) }}{% endif -%}
+    {%- if has_links and tag_names | length > 0 %}<span class="post-links-divider" aria-hidden="true"></span>{% endif -%}
+    {%- if tag_names | length > 0 %}
+    <div class="post-tags">
+      {%- for item in tag_names %}
+      <a class="tag" href="{{ get_taxonomy_url(kind="tags", name=item) }}">#{{ item }}</a>
+      {%- endfor %}
+    </div>
+    {%- endif %}
+  </div>
+  {%- endif -%}
+{% endmacro series_links %}

@@ -1,4 +1,4 @@
-<pre class="mermaid">
+<pre class="mermaid{% if class %} {{ class }}{% endif %}">
     {% if init %}
         %%{ init: {{ init | safe }} }%%
     {% endif %}

@@ -200,7 +200,7 @@ Classical TCP congestion control learns the network's capacity from loss. It kee
 
 An estimate that is only ever cautious never finds out if the path can carry more. So BBR's steady-state behavior, the ProbeBW state, runs a fixed eight-round-trip cycle against its own pacing gain. For one round trip, it paces at 1.25 times its current bandwidth estimate, deliberately sending faster than what it believes the path can sustain. For one round trip afterward, it paces at 0.75 times that estimate, deliberately sending slower, to drain whatever queue the first phase built up. For the remaining six round trips, it paces at exactly 1.0, cruising at its current estimate. Then the cycle repeats, for as long as the connection stays open.
 
-{% mermaid() %}
+{% mermaid(class="blueprint") %}
 %%{init: {'theme': 'neutral'}}%%
 flowchart LR
     classDef term fill:none,stroke:#333,stroke-width:2px;

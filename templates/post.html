@@ -22,6 +22,17 @@
 
   </div>
 
+  {%- if page.updated %}
+  {%- set rev = page.extra.revision | default(value=1) %}
+  <table class="revision-block" aria-label="Revision history">
+    <thead><tr><th scope="col">Rev</th><th scope="col">Date</th><th scope="col">Change</th></tr></thead>
+    <tbody>
+      <tr><td><span class="rev-delta" aria-hidden="true"><svg viewBox="0 0 20 18" width="20" height="18"><path d="M10 1.5 L18.5 16.5 L1.5 16.5 Z"/><text x="10" y="14.2" text-anchor="middle">{{ rev }}</text></svg></span><span class="visually-hidden">{{ rev }}</span></td><td><time datetime="{{ page.updated | date(format='%+') }}">{{ page.updated | date(format='%Y-%m-%d') }}</time></td><td>{{ page.extra.update_note | default(value="Revised") }}</td></tr>
+      <tr class="rev-original"><td>0</td><td><time datetime="{{ page.date | date(format='%+') }}">{{ page.date | date(format='%Y-%m-%d') }}</time></td><td>First published</td></tr>
+    </tbody>
+  </table>
+  {%- endif %}
+
   <div class="post-links">
     {% if page.extra.repo %}{{ repo::link(url=page.extra.repo, label="Simulation results, models and evidence behind this part", text="repo") }}{% endif %}{% if page.extra.series_doi %}{{ repo::doi(doi=page.extra.series_doi, label="Archived release of the experiment behind this series", chip=true) }}{% endif %}{% if page.extra.repo or page.extra.series_doi %}<span class="post-links-divider" aria-hidden="true"></span>{% endif %}
     {{ taxonomy_macros::render_tags(page=page, format="inline", show_separator=false) }}

@@ -354,7 +354,7 @@ Throughout this post and this series, {% katex() %}\log{% end %} denotes the nat
 
 </details>
 
-{% mermaid() %}
+{% mermaid(class="blueprint") %}
 %%{init: {'theme': 'neutral'}}%%
 flowchart LR
     classDef term fill:none,stroke:#333,stroke-width:2px;

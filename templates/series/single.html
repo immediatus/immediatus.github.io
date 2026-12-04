@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% import "macros/repo.html" as repo %}
+{% import "macros/series.html" as series_macros %}
 
 {% block content %}
 
@@ -21,7 +22,7 @@
         {% if post.extra.series_title %}
           <h1>Series: {{ post.extra.series_title }}</h1>
           <div class="series-description">{{ post.extra.series_description | safe }}</div>
-          {% if post.extra.series_repo or post.extra.series_doi %}<div class="post-links">{% if post.extra.series_repo %}{{ repo::link(url=post.extra.series_repo, label="Experiment repository: the code, results and models behind this series", text="repo") }}{% endif %}{% if post.extra.series_doi %}{{ repo::doi(doi=post.extra.series_doi, label="Archived release of the experiment behind this series", chip=true) }}{% endif %}{% if post.extra.series_repo or post.extra.series_doi %}<span class="post-links-divider" aria-hidden="true"></span>{% endif %}</div>{% endif %}
+          {{ series_macros::series_links(posts=series_posts) }}
         {% endif %}
       {% endif %}
     {% endfor %}

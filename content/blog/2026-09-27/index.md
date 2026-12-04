@@ -455,7 +455,7 @@ That framework's static rule stops gathering information the instant its expecte
 
 Draw the decision this post actually recommends as a loop, not a one-time calculation. The two sections right after this one both live on this loop's right edge. They cover the number nobody actually has in real time, and trusting the signal that would trigger a different answer, not the comparison itself.
 
-{% mermaid() %}
+{% mermaid(class="blueprint") %}
 %%{init: {'theme': 'neutral'}}%%
 flowchart LR
     classDef term fill:none,stroke:#333,stroke-width:2px;
@@ -794,7 +794,7 @@ Four posts have now handed the platform team a formal object apiece: an ensemble
 
 Read it as two loops running at two different speeds, not one. The Runtime Loop is [Safe in Probability, Not in Size](@/blog/2026-09-24/index.md)'s and [Dual Control and the Weaponized Probe](@/blog/2026-09-20/index.md)'s own admission-control sidecar, once built, running on every request, in milliseconds. The Planning Loop is this post's Definition 5 and Proposition 5, running on a planning cadence, in quarters. Its only job is to decide whether the Runtime Loop gets built and kept funded at all. The diagram keeps to eight boxes on purpose. Every formal object each one stands for is named in the paragraph underneath it, not crammed into the box itself.
 
-{% mermaid() %}
+{% mermaid(class="blueprint") %}
 %%{init: {'theme': 'neutral', 'themeVariables': {'fontSize': '20px'}, 'flowchart': {'nodeSpacing': 60, 'rankSpacing': 70}}}%%
 graph LR
   subgraph PLAN["Planning Loop"]

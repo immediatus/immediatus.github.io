@@ -1587,6 +1587,72 @@ aside code {
   color: var(--text-secondary);
 }
 
+.revision-block {
+  margin: var(--space-2) 0 0;
+  border-collapse: collapse;
+  border: 1px solid var(--border-strong);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.revision-block th,
+.revision-block td {
+  padding: var(--space-05) var(--space-2);
+  border: 1px solid var(--border);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.revision-block th {
+  font-weight: 500;
+  font-size: 0.6875rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+  background: var(--bg-subtle);
+}
+
+.revision-block td:first-child {
+  width: 2.5rem;
+  text-align: center;
+}
+
+.revision-block .rev-original {
+  color: var(--text-tertiary);
+}
+
+.revision-block .visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.rev-delta svg {
+  display: block;
+  margin: 0 auto;
+  overflow: visible;
+}
+
+.rev-delta path {
+  fill: none;
+  stroke: var(--peach-text);
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+}
+
+.rev-delta text {
+  fill: var(--peach-text);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 600;
+}
+
 .meta-separator {
   color: var(--text-tertiary);
   opacity: 0.5;
@@ -2811,6 +2877,127 @@ img {
 .mermaid svg {
   max-width: none;
   height: auto;
+}
+
+/* Blueprint variant: drawing-sheet look for diagrams */
+.mermaid.blueprint {
+  background: transparent;
+  border: 1px solid var(--border-strong);
+  border-radius: 0;
+}
+
+.mermaid.blueprint svg text,
+.mermaid.blueprint svg tspan {
+  font-family: var(--font-mono) !important;
+  font-size: 12px !important;
+}
+
+.mermaid.blueprint svg rect.actor {
+  fill: var(--surface) !important;
+  stroke: var(--text) !important;
+  stroke-width: 1.2px !important;
+  rx: 0;
+  ry: 0;
+}
+
+.mermaid.blueprint svg text.actor,
+.mermaid.blueprint svg text.actor tspan {
+  fill: var(--text-strong) !important;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.mermaid.blueprint svg line.actor-line,
+.mermaid.blueprint svg .actor-line {
+  stroke: var(--text-tertiary) !important;
+  stroke-width: 1px !important;
+  stroke-dasharray: 4 4;
+}
+
+.mermaid.blueprint svg .messageLine0,
+.mermaid.blueprint svg .messageLine1 {
+  stroke: var(--text) !important;
+  stroke-width: 1.2px !important;
+}
+
+.mermaid.blueprint svg #arrowhead path,
+.mermaid.blueprint svg marker path {
+  fill: var(--text) !important;
+  stroke: var(--text) !important;
+}
+
+.mermaid.blueprint svg .messageText {
+  fill: var(--text) !important;
+}
+
+.mermaid.blueprint svg rect.note {
+  fill: var(--surface) !important;
+  stroke: var(--text-tertiary) !important;
+  stroke-width: 1px !important;
+  rx: 0;
+  ry: 0;
+}
+
+.mermaid.blueprint svg .noteText,
+.mermaid.blueprint svg .noteText tspan {
+  fill: var(--text-secondary) !important;
+}
+
+.mermaid.blueprint svg rect.rect {
+  stroke: var(--text-tertiary);
+  stroke-width: 1px;
+  stroke-dasharray: 6 4;
+}
+
+/* Blueprint flowcharts: semantic strokes from classDef stay; fills, type and edges follow the sheet */
+.mermaid.blueprint .nodeLabel,
+.mermaid.blueprint .edgeLabel,
+.mermaid.blueprint .cluster-label,
+.mermaid.blueprint .label {
+  font-family: var(--font-mono) !important;
+  font-size: 12px !important;
+  color: var(--text) !important;
+}
+
+.mermaid.blueprint .node rect,
+.mermaid.blueprint .node polygon,
+.mermaid.blueprint .node circle,
+.mermaid.blueprint .node ellipse,
+.mermaid.blueprint .node path {
+  fill: var(--surface) !important;
+}
+
+.mermaid.blueprint .node rect {
+  rx: 0;
+  ry: 0;
+}
+
+.mermaid.blueprint .flowchart-link,
+.mermaid.blueprint .edgePath path {
+  stroke: var(--text-secondary) !important;
+  stroke-width: 1.2px !important;
+}
+
+.mermaid.blueprint .marker,
+.mermaid.blueprint marker path {
+  fill: var(--text-secondary) !important;
+  stroke: var(--text-secondary) !important;
+}
+
+.mermaid.blueprint .edgeLabel,
+.mermaid.blueprint .edgeLabel rect,
+.mermaid.blueprint .edgeLabel p {
+  background-color: var(--surface) !important;
+  fill: var(--surface) !important;
+}
+
+.mermaid.blueprint .cluster rect {
+  fill: none !important;
+  stroke: var(--text-tertiary) !important;
+  stroke-width: 1px !important;
+  stroke-dasharray: 6 4;
+  rx: 0;
+  ry: 0;
 }
 
 .mermaid .cluster-label > div,

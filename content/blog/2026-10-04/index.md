@@ -69,7 +69,7 @@ This series takes one widely deployed autoscaler and asks four questions about i
 3. **State.** A demand-rate signal sees what clients ask for now. It misses the work that earlier requests left behind. When does that gap hold a service in a failed state? Also open.
 4. **Where the excess goes.** During the provisioning delay the replica count controls nothing. What bounds the damage then, and what does that bound cost? Also open.
 
-{% mermaid() %}
+{% mermaid(class="blueprint") %}
 %%{init: {'theme': 'neutral'}}%%
 flowchart LR
     classDef root fill:none,stroke:#333,stroke-width:3px;

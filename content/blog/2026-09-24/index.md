@@ -150,7 +150,7 @@ The per-step QP that Definition 3 and this proposition describe in prose is noth
 - {{ layer(n=3, type="Estimate", id="at-production-request-rates-so") }}At production request rates, solving a fresh quadratic program at every decision is not free. An admission-control layer making thousands of decisions per second cannot always afford one. Mestres and six coauthors solve this with a resource-aware implementation{{ cite(ref="8", title="Mestres, P., Mousavi, S.S., Ong, P., Yang, L., Das, E., Burdick, J.W. & Ames, A.D. (2025) -- Explicit Control Barrier Function-based Safety Filters and their Resource-Aware Computation, arXiv:2512.10118") }}. It partitions the state space in advance. Each region gets one closed-form solution, reused until the state crosses into a different region. The online solve only runs again at that boundary. Whether this platform's state space is simple enough for that closed-form approach, or complex enough to need the full online solve, is an engineering question this post flags rather than answers.
 - {{ layer(n=1, type="Bound", id="state-what-this-buys-a") }}{% katex() %}F{% end %}'s signature buys a systems architect something too, not only a control theorist. {% katex() %}F: X \times A \to A{% end %} names a genuine interface boundary, not only a mathematical one: a regulator producing {% katex() %}a_{\text{nom}}{% end %} and a downstream admission mechanism consuming {% katex() %}F{% end %}'s output can be built, tested, and reasoned about entirely separately, as long as both agree on {% katex() %}F{% end %}'s domain and codomain, the same separation of concerns this series already argued for by subsystem rather than by time. What the signature does not specify, by design, is which runtime enforces it or how {% katex() %}X{% end %} and {% katex() %}A{% end %} are represented in a given language; a function signature is the kind of object that stays silent on those choices, not a gap in the definition.
 
-{% mermaid() %}
+{% mermaid(class="blueprint") %}
 %%{init: {'theme': 'neutral'}}%%
 flowchart LR
     classDef term fill:none,stroke:#333,stroke-width:2px;
@@ -487,7 +487,7 @@ where:
 - this is a property of adding any constraint to any convex program, not of Cosner, Culbertson, and Ames's bound or Kishida's CVaR construction specifically; it applies here because both cited mechanisms are stated as that kind of program
 - Corollary 3 states only that a cost floor exists, not its exact shape or size: the achievable-region table below illustrates the shape with an explicitly stated, illustrative closed form, not a claim about either cited bound's literal functional form
 
-{% mermaid() %}
+{% mermaid(class="blueprint") %}
 %%{init: {'theme': 'neutral'}}%%
 flowchart TD
     NOM["Nominal action u-nominal<br/>Cyclic Adaptive Regulation<br/>Proposition 2"]:::leaf
