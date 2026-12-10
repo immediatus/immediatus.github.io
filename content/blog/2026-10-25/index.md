@@ -1,7 +1,7 @@
 +++
 authors = ["Yuriy Polyulya"]
 title = "The Barrier the Scaler Cannot Hold"
-description = "During the provisioning delay an autoscaler has ordered capacity and controls nothing. This post prices the three ways to survive that interval: run colder, make clients retry less, or refuse work at the door. Under heavy-tailed demand the third bounds the backlog and moves its tail into rejected requests. Time can be bought, and buying it is what shrinks the excess. A limit can only move it."
+description = "During the provisioning delay an autoscaler has ordered capacity and controls nothing. This post prices the three ways to survive that interval: run colder, make clients retry less, or refuse work at the door. Under heavy-tailed demand the third bounds the backlog and moves its tail into rejected requests. Time can be bought, and buying it shrinks the excess, while a limit can only move it."
 date = 2026-10-25
 slug = "capacity-in-arrears-part4-the-barrier-the-scaler-cannot-hold"
 
@@ -66,11 +66,11 @@ where:
 
 ## The Belief: a Limit Removes a Risk
 
-{{ layer(n=1, type="Bound", id="keda-default-ceiling") }}Limits are how operations teams make systems safe, and the tools ship with them already set. KEDA's specification gives every scaled object a replica ceiling unless told otherwise: `maxReplicaCount: 100`, "Optional. Default: 100"{{ cite(ref="1", title="KEDA Authors (2026) -- KEDA documentation v2.19, ScaledObject specification") }}. The Kubernetes autoscaler holds every recommendation under the maximum its owner configures. Retry libraries cap attempts, and queues have sizes.
+{{ layer(n=1, type="Bound", id="keda-default-ceiling") }}Limits are how operations teams make systems safe, and the tools ship with them already set. KEDA's specification gives every scaled object a replica ceiling unless told otherwise: `maxReplicaCount: 100`, "Optional. Default: 100"{{ cite(ref="1", title="KEDA Authors (2026). KEDA documentation v2.19, ScaledObject specification") }}. The Kubernetes autoscaler holds every recommendation under the maximum its owner configures. Retry libraries cap attempts, and queues have sizes.
 
 {{ layer(n=1, type="Bound", id="governance-tax-ceiling") }}This blog has recommended limits too, for good reasons. In [The Governance Tax](@/blog/2026-04-16/index.md) an autoscaler ran past the peak of a service's scalability curve, where each added pod lowers throughput. The fix that post gave was to set "the maximum pod count to 80% of the worst-case" scalability peak, "as a hard ceiling". The ceiling there removes a real risk, a controller that would otherwise climb into the retrograde region and stay.
 
-{{ layer(n=1, type="Bound", id="yanacek-bounds") }}Load shedding is the limit applied at the door. Yanacek describes the practice at a large cloud provider. "In addition to bounding the size of queues, we've found it's extremely important to place an upper bound on the amount of time that an incoming request sits on a queue, and we throw it out if it's too old"{{ cite(ref="2", title="Yanacek, D. (2019) -- Using load shedding to avoid overload, Amazon Builders' Library") }}.
+{{ layer(n=1, type="Bound", id="yanacek-bounds") }}Load shedding is the limit applied at the door. Yanacek describes the practice at a large cloud provider. "In addition to bounding the size of queues, we've found it's extremely important to place an upper bound on the amount of time that an incoming request sits on a queue, and we throw it out if it's too old"{{ cite(ref="2", title="Yanacek, D. (2019). Using load shedding to avoid overload, Amazon Builders' Library") }}.
 
 Each of these limits does remove a risk. What the belief leaves out is where the risk goes. A limit on one quantity holds that quantity in place and lets the excess flow into the next quantity that has no limit. Whether the limit made the system safer depends on what it pushed the excess into, and on whether anyone is watching that quantity. This post follows the excess through three limits, a replica ceiling, a retry policy and an admission bound, and prices where each one sends it.
 
@@ -80,10 +80,10 @@ Every limit in this series held one quantity in place, and every one of them pus
 
 - **The stabilization window** of [The Delay a Window Demands](@/blog/2026-10-11/index.md) limited how fast pods could leave. The excess went into held pods after each peak, and from there into a backlog drained below rest, which the window turned into a hunt.
 - **The replica ceiling** limits how many pods the autoscaler may run. When it sits below the amplified need, the excess stays in the queue as retry debt, and the service waits there indefinitely.
-- **The retry cap** limits how many times a client tries. The excess the cap stops is a request that fails for the user instead of costing the service another attempt.
+- **The retry cap** limits how many times a client tries. The excess the cap stops is a request that fails for the user and costs the service no further attempt.
 - **The admission bound** limits how much work the queue holds. The excess becomes refusals at the door, visible as errors to the clients that receive them.
 
-{{ layer(n=2, type="Fit", id="where-reading") }}Read as a list, the destinations differ in one property that matters more than the size of the excess: who can see it. Held pods appear on the cost report a month later. Retry debt appears as CPU at 100% on pods that are serving nobody, which most dashboards read as a busy service. User failures appear in the success rate and in support tickets. Refusals appear as an error rate the service itself reports at the moment it happens. The admission bound sends the excess to the most visible destination available, and that visibility is part of what makes it the right default.
+{{ layer(n=2, type="Fit", id="where-reading") }}Read as a list, the destinations differ in one property that counts for more than the size of the excess: who can see it. Held pods appear on the cost report a month later. Retry debt appears as CPU at 100% on pods that are serving nobody, which most dashboards read as a busy service. User failures appear in the success rate and in support tickets. Refusals appear as an error rate the service itself reports at the moment it happens. The admission bound sends the excess to the most visible destination available, and that visibility is part of what makes it the right default.
 
 ## Authority and Time Scale
 
@@ -91,7 +91,7 @@ The first question is who can act during the dead time at all. The answer turns 
 
 <span id="def-10"></span>
 <details>
-<summary>Definition 10 -- Authority: the change an actuator can make to the queue's rate of change within a given horizon</summary>
+<summary>Definition 10 (Authority): the change an actuator can make to the queue's rate of change within a given horizon</summary>
 
 **Definition 10** (Authority). *An actuator's authority over a queue within a horizon h is the largest change it can make to the queue's rate of change, {% katex() %}dL/dt{% end %}, by actions that take effect within h. An actuator whose actions all take effect after h has zero authority within h.*
 
@@ -99,7 +99,7 @@ The first question is who can act during the dead time at all. The answer turns 
 
 <span id="prop-9"></span>
 <details>
-<summary>Proposition 9 -- Zero Authority in the Dead Time: within one dead time the autoscaler cannot change the queue; only faster actuators can</summary>
+<summary>Proposition 9 (Zero Authority in the Dead Time): within one dead time the autoscaler cannot change the queue; only faster actuators can</summary>
 
 **Proposition 9** (Zero Authority in the Dead Time). *Let a pod ordered at time t first serve at {% katex() %}t + \tau{% end %}. Within any horizon shorter than {% katex() %}\tau{% end %}, the autoscaler has zero authority over the queue. The queue then evolves as*
 
@@ -130,7 +130,7 @@ The first question is who can act during the dead time at all. The answer turns 
 Three levers act within the dead time. Each one can keep a service out of the trap of the previous post, and each sends its bill to a different place.
 
 - **Run colder.** A lower utilization target keeps the amplified utilization below one and leaves spare capacity for the first minutes of an overload. The bill is steady-state pods, paid every hour of every day.
-- **Retry less.** A retry budget, a lower cap or a client-side concurrency limiter reduces the amplification. A limiter counts only if no layer above it retries what it rejects, the condition [Demand Is Not Debt](@/blog/2026-10-18/index.md) gave. The bill is paid by the clients, who must honour the policy, and by users whose requests fail rather than being retried.
+- **Retry less.** A retry budget, a lower cap or a client-side concurrency limiter reduces the amplification. A limiter counts only if no layer above it retries what it rejects, the condition [Demand Is Not Debt](@/blog/2026-10-18/index.md) gave. The bill is paid by the clients, who must honour the policy, and by users whose requests fail with no retry.
 - **Refuse at the door.** An admission bound caps how much work the queue holds. The bill is rejected requests during the overload, and it is the only lever the service operator controls without trusting anyone else.
 
 Under the same sustained tenfold step, with a ten-second timeout, two retries and an autoscaler on first attempts, the three levers compare like this:
@@ -145,7 +145,7 @@ Under the same sustained tenfold step, with a ten-second timeout, two retries an
 
 <span id="def-11"></span>
 <details>
-<summary>Definition 11 -- Lever Achievable Region: steady pods held against work lost, one point per lever setting, with its frontier</summary>
+<summary>Definition 11 (Lever Achievable Region): steady pods held against work lost, one point per lever setting, with its frontier</summary>
 
 **Definition 11** (Lever Achievable Region). *For a given overload, each setting of the three levers maps to the point*
 
@@ -197,11 +197,11 @@ draw();window.addEventListener('resize',draw);var mq=window.matchMedia&&window.m
 
 {{ layer(n=3, type="Estimate", id="map-reading") }}Only two points reach the frontier, and both sit behind an admission bound: the first-attempt scaler at 1.98 pods and 87 seconds lost, and the CPU scaler at 1.88 pods and 180 seconds. Every other configuration holds more pods, loses more work, or both. The colder targets buy their protection with capacity, 3.30 and 3.96 pods for 878 and 338 seconds lost. The retry budgets hold the same pods as the bound and lose about three and four and a half times as much. The CPU scaler without a bound holds 4.70 pods and still loses 736 seconds, paying the overshoot of [One Bit per Dead Time](@/blog/2026-10-04/index.md) and the debt of the previous post at once.
 
-{{ layer(n=2, type="Fit", id="levers-not-exclusive") }}The levers are not exclusive, and the comparison above uses each one alone to show its bill. A service can run a moderate target, ask its clients for a retry budget, and still bound its queue. The point of the comparison is the dependency. The bound keeps working when a client ignores its budget or a new caller arrives with an aggressive retry library. That is the case the other two levers cannot cover.
+{{ layer(n=2, type="Fit", id="levers-not-exclusive") }}The levers are not exclusive, and the comparison above uses each one alone to show its bill. A service can run a moderate target, ask its clients for a retry budget, and still bound its queue. The comparison is about dependency: the bound keeps working when a client ignores its budget or a new caller arrives with an aggressive retry library, the case the other two levers cannot cover.
 
 {{ layer(n=3, type="Estimate", id="levers-detail") }}Each lever also has a range, and the ranges explain why the bound wins this comparison. A colder target protects in proportion to how cold it runs. At a 30% first-attempt target the same step recovers after 922 seconds, and at 25% after 384, because each step down moves the amplified utilization further from one. The cost is fixed and permanent: a 25% target holds twice the pods of a 50% target in every hour, overload or not. A retry budget protects in proportion to how small it is: at a 50% target, a 20% budget recovers after 274 seconds and a 50% budget after 422. Its cost falls on users whose failed requests are not retried, and its protection lasts only while every client honours it. The bound protects in proportion to how short it is relative to the timeout, and its cost appears only during an overload, as refusals.
 
-{{ layer(n=2, type="Fit", id="spare-capacity-as-lever") }}The colder target deserves one more word, because it is the lever most teams already pull. Spare capacity is capacity held in advance, and it is the only one of the three that acts before the overload begins. The first post of this series, [One Bit per Dead Time](@/blog/2026-10-04/index.md), priced it as an information rate. The third, [Demand Is Not Debt](@/blog/2026-10-18/index.md), priced it as distance from the trap. Here it shows up a third time, as the lever that shrinks the excess the dead time produces. Gandhi and three coauthors made the same case for servers with long setup times. In their words, "to successfully meet response time SLAs, it suffices to simply manage existing capacity carefully and not give away spare capacity recklessly"{{ cite(ref="3", title="Gandhi, A., Harchol-Balter, M., Raghunathan, R. & Kozuch, M.A. (2012) -- AutoScale: Dynamic, Robust Capacity Management for Multi-Tier Data Centers, ACM Transactions on Computer Systems 30(4)") }}. It is a sound lever with a constant bill. The question this post raises is whether that bill is being paid for protection the admission bound would provide during the few minutes that need it.
+{{ layer(n=2, type="Fit", id="spare-capacity-as-lever") }}The colder target deserves one more word, because it is the lever most teams already pull. Spare capacity is capacity held in advance, and it is the only one of the three that acts before the overload begins. The first post of this series, [One Bit per Dead Time](@/blog/2026-10-04/index.md), priced it as an information rate. The third, [Demand Is Not Debt](@/blog/2026-10-18/index.md), priced it as distance from the trap. Here it shows up a third time, as the lever that shrinks the excess the dead time produces. Gandhi and three coauthors made the same case for servers with long setup times. In their words, "to successfully meet response time SLAs, it suffices to simply manage existing capacity carefully and not give away spare capacity recklessly"{{ cite(ref="3", title="Gandhi, A., Harchol-Balter, M., Raghunathan, R. & Kozuch, M.A. (2012). AutoScale: Dynamic, Robust Capacity Management for Multi-Tier Data Centers, ACM Transactions on Computer Systems 30(4)") }}. Spare capacity is a sound lever with a constant bill. The question this post raises is whether that bill is being paid for protection the admission bound would provide during the few minutes that need it.
 
 ## The Fast Actuator
 
@@ -209,7 +209,7 @@ An admission bound acts on the term Proposition 9 leaves open. It needs a precis
 
 <span id="def-12"></span>
 <details>
-<summary>Definition 12 -- Admission Bound: the queue holds at most b seconds of its current capacity; work beyond that is refused at the door and costs no service time</summary>
+<summary>Definition 12 (Admission Bound): the queue holds at most b seconds of its current capacity; work beyond that is refused at the door and costs no service time</summary>
 
 **Definition 12** (Admission Bound). *A service with an admission bound of b seconds admits a new attempt only if its queue, after admitting it, would hold at most {% katex() %}b \cdot C(t){% end %} work, where {% katex() %}C(t){% end %} is the capacity serving at that moment. Refused attempts consume no service time. Their clients may retry, under the same retry policy as for a timeout.*
 
@@ -217,7 +217,7 @@ An admission bound acts on the term Proposition 9 leaves open. It needs a precis
 
 <span id="prop-10"></span>
 <details>
-<summary>Proposition 10 -- Bounded Debt: an admission bound shorter than the client timeout leaves no retry debt, so the trap cannot hold</summary>
+<summary>Proposition 10 (Bounded Debt): an admission bound shorter than the client timeout leaves no retry debt, so the trap cannot hold</summary>
 
 **Proposition 10** (Bounded Debt). *In the fluid model of first-in-first-out service, let the admission bound satisfy {% katex() %}b < \tau_{\text{out}}{% end %}. Then every admitted attempt is served before its client times out, the service performs no abandoned work, and the failed state of Proposition 6 of [Demand Is Not Debt](@/blog/2026-10-18/index.md) cannot be sustained. All excess becomes refused attempts.*
 
@@ -225,13 +225,13 @@ An admission bound acts on the term Proposition 9 leaves open. It needs a precis
 
 </details>
 
-{{ layer(n=2, type="Fit", id="bound-vs-timeout") }}The proposition puts the bound in the unit that matters. A queue limit set in requests, or in seconds unrelated to anything the clients do, protects the service only by accident. A limit set below the client timeout guarantees that every unit of work the service accepts is work someone is still waiting for. Yanacek's practice bounds the time a request may sit in a queue. The condition here says what that time must be compared against.
+{{ layer(n=2, type="Fit", id="bound-vs-timeout") }}The proposition puts the bound in the unit the clients set. A queue limit set in requests, or in seconds unrelated to anything the clients do, protects the service only by accident. A limit set below the client timeout guarantees that every unit of work the service accepts is work someone is still waiting for. Yanacek's practice bounds the time a request may sit in a queue, and the condition here says what that time must be compared against.
 
 > **Physical translation.** A bank branch that lets everyone into the hall, however long the wait, ends the afternoon serving customers who gave up an hour ago and left their tickets on the floor. A branch that shuts the door once the hall holds more than the tellers can clear before anyone runs out of patience turns some people away at the entrance and serves everyone it lets in. The people turned away were going to be failed either way. The door decides only whether the tellers spend the afternoon on them.
 
-{{ layer(n=1, type="Bound", id="lifo-codel-credit") }}Other mechanisms reach the same goal by different routes. CoDel, specified by Nichols and Jacobson for network queues, drops packets when the minimum queueing delay over an interval stays above a target{{ cite(ref="4", title="Nichols, K. & Jacobson, V. (2018) -- Controlled Delay Active Queue Management, RFC 8289, IETF") }}. Apache HBase applies the idea to remote calls in its `AdaptiveLifoCoDelCallQueue`, which credits Facebook's "Fail at Scale" paper in its source{{ cite(ref="5", title="Apache HBase Authors (2026) -- AdaptiveLifoCoDelCallQueue, hbase-server, Apache HBase source") }}. The queue switches to last-in-first-out order once it passes a fill threshold, serving the newest calls, whose clients are most likely still waiting. While the interval's minimum delay exceeds the target, it drops calls that have waited more than twice the target. Yanacek also describes moving to last-in-first-out service "if the protocol supports it". Each of these spends capacity on requests whose clients are still waiting, which is what Proposition 10 guarantees for first-in-first-out service with a short enough bound.
+{{ layer(n=1, type="Bound", id="lifo-codel-credit") }}Other mechanisms reach the same goal by different routes. CoDel, specified by Nichols and Jacobson for network queues, drops packets when the minimum queueing delay over an interval stays above a target{{ cite(ref="4", title="Nichols, K. & Jacobson, V. (2018). Controlled Delay Active Queue Management, RFC 8289, IETF") }}. Apache HBase applies the idea to remote calls in its `AdaptiveLifoCoDelCallQueue`, which credits Facebook's "Fail at Scale" paper in its source{{ cite(ref="5", title="Apache HBase Authors (2026). AdaptiveLifoCoDelCallQueue, hbase-server, Apache HBase source") }}. The queue switches to last-in-first-out order once it passes a fill threshold, serving the newest calls, whose clients are most likely still waiting. While the interval's minimum delay exceeds the target, it drops calls that have waited more than twice the target. Yanacek also describes moving to last-in-first-out service "if the protocol supports it". Each of these spends capacity on requests whose clients are still waiting, which is what Proposition 10 guarantees for first-in-first-out service with a short enough bound.
 
-{{ layer(n=2, type="Fit", id="static-not-adaptive") }}The bound in this post is static: a fixed number of seconds of capacity, checked at the door, with no feedback loop of its own. That matters for a debt this blog has already named. The post [Multi-Resource Capacity and the Price of Anarchy](@/blog/2026-08-09/index.md) noted that an admission policy which refuses work under pressure and resumes it later "is still a control loop with delay in it". It left that loop's stability margin unproven. A static bound does not pay that debt, and it does not incur it either. An adaptive shedder, one that adjusts its threshold from measured load, is such a loop and owes that analysis.
+{{ layer(n=2, type="Fit", id="static-not-adaptive") }}The bound in this post is static: a fixed number of seconds of capacity, checked at the door, with no feedback loop of its own, which bears on a debt this blog has already named. The post [Multi-Resource Capacity and the Price of Anarchy](@/blog/2026-08-09/index.md) noted that an admission policy which refuses work under pressure and resumes it later "is still a control loop with delay in it". It left that loop's stability margin unproven. A static bound neither pays that debt nor incurs it. An adaptive shedder, one that adjusts its threshold from measured load, is such a loop and owes that analysis.
 
 ## What the Bound Buys
 
@@ -251,7 +251,7 @@ The replica ceiling is the limit the belief trusts most, and the previous post's
 
 <span id="prop-11"></span>
 <details>
-<summary>Proposition 11 -- Ceiling Trap: a ceiling below the amplified load keeps a failing service failed; above it, recovery falls as one over the margin</summary>
+<summary>Proposition 11 (Ceiling Trap): a ceiling below the amplified load keeps a failing service failed; above it, recovery falls as one over the margin</summary>
 
 **Proposition 11** (Ceiling Trap). *Let a service with retry amplification A, demand {% katex() %}\lambda{% end %} and per-pod rate c be limited to M replicas. After a trigger, it stays failed if*
 
@@ -303,7 +303,7 @@ draw();window.addEventListener('resize',draw);var mq=window.matchMedia&&window.m
 
 <span id="cor-6"></span>
 <details>
-<summary>Corollary 6 -- Feasible Ceiling Band: a ceiling must exceed the amplified need and stay below the scalability limit; when the amplified need exceeds the limit, no ceiling is safe</summary>
+<summary>Corollary 6 (Feasible Ceiling Band): a ceiling must exceed the amplified need and stay below the scalability limit; when the amplified need exceeds the limit, no ceiling is safe</summary>
 
 **Corollary 6** (Feasible Ceiling Band). *Combine Proposition 11 with the ceiling rule of [The Governance Tax](@/blog/2026-04-16/index.md), which places the ceiling at 80% of the worst-case scalability peak {% katex() %}N_{\max}{% end %}. A safe ceiling then satisfies*
 
@@ -367,7 +367,7 @@ draw();window.addEventListener('resize',draw);var mq=window.matchMedia&&window.m
 
 <span id="prop-12"></span>
 <details>
-<summary>Proposition 12 -- Tail Index Preserved: a backlog that grows like K log K has the same tail index as the overload K</summary>
+<summary>Proposition 12 (Tail Index Preserved): a backlog that grows like K log K has the same tail index as the overload K</summary>
 
 **Proposition 12** (Tail Index Preserved). *Let the overload K have a regularly varying tail, {% katex() %}\Pr[K > x] = x^{-\alpha}s(x){% end %} with s slowly varying, and let the peak backlog satisfy {% katex() %}B \sim \gamma\,K\log K{% end %} for a constant {% katex() %}\gamma > 0{% end %} for large K. Then B has a regularly varying tail with the same index {% katex() %}\alpha{% end %}.*
 
@@ -375,7 +375,7 @@ draw();window.addEventListener('resize',draw);var mq=window.matchMedia&&window.m
 
 </details>
 
-{{ layer(n=3, type="Estimate", id="apparent-index") }}The logarithm still matters in practice. A tail-index estimate computed over the overloads that actually occur sees the local growth exponent, not the asymptotic one. Over the practical range that exponent is between about 1.3 and 2.8, so the backlog's apparent index comes out near the overload's index divided by it. The Hill estimate on the backlog of the 3,000 overloads is 0.89 against 1.57 for the overloads themselves, roughly 1.5 divided by an exponent of 1.7. The backlog looks heavier-tailed than demand over every range anyone will observe, and it is not heavier in the limit. Both statements are true, and the first is the one an operator lives with.
+{{ layer(n=3, type="Estimate", id="apparent-index") }}The logarithm still bites in practice. A tail-index estimate computed over the overloads that actually occur sees the local growth exponent, where the asymptotic one would need far larger overloads. Over the practical range that exponent is between about 1.3 and 2.8, so the backlog's apparent index comes out near the overload's index divided by it. The Hill estimate on the backlog of the 3,000 overloads is 0.89 against 1.57 for the overloads themselves, roughly 1.5 divided by an exponent of 1.7. The backlog looks heavier-tailed than demand over every range anyone will observe, though in the limit it is no heavier, and an operator lives with the first of those statements.
 
 {{ layer(n=3, type="Estimate", id="index-uncertainty") }}Those two estimates carry uncertainty of their own, and it is worth seeing. Resampled 400 times, with the top tenth of the sample treated as the tail, the overload's estimate has a 90% interval of 1.46 to 1.72 and the backlog's an interval of 0.83 to 0.97. The intervals do not overlap, so the gap is not sampling noise. The choice of tail moves both estimates more than resampling does. Treating only the top 2% as the tail raises the backlog's estimate to 1.23 and the overload's to 1.79, and treating the top 30% lowers them to 0.65 and 1.51. The backlog's estimate climbs toward the overload's as the tail considered gets deeper, which is the logarithm of Proposition 12 fading as the overloads grow.
 
@@ -419,7 +419,7 @@ An admission bound caps the backlog by construction. The question under heavy-ta
 
 <span id="def-13"></span>
 <details>
-<summary>Definition 13 -- Tail Achievable Region: backlog against refused work in the tail, one point per admission bound, with its frontier</summary>
+<summary>Definition 13 (Tail Achievable Region): backlog against refused work in the tail, one point per admission bound, with its frontier</summary>
 
 **Definition 13** (Tail Achievable Region). *For a distribution of overloads, each admission bound b maps to the point*
 
@@ -465,25 +465,25 @@ draw();window.addEventListener('resize',draw);var mq=window.matchMedia&&window.m
 </script>
 </div>
 
-{{ layer(n=3, type="Estimate", id="tail-runs") }}The sweep over bound sizes, with the CPU signal, a ten-second timeout and two retries, divides cleanly at the timeout. With no bound, the 99th percentile of peak backlog is 50,563 seconds of base load and the 99th percentile of lost work is 30,905. Most of that backlog is debt: work the service performs for nobody. Bounds longer than the timeout shrink the backlog but leave most of the loss in place, because work still waits past the timeout and the debt still forms: at 12 seconds the loss is still 22,064. Bounds shorter than the timeout collapse the backlog to a few hundred seconds of base load or less and halve the loss: 10,979 at 8 seconds. The change happens between the two bounds that straddle the timeout, not gradually across the sweep. The figure labels every bound.
+{{ layer(n=3, type="Estimate", id="tail-runs") }}The sweep over bound sizes, with the CPU signal, a ten-second timeout and two retries, divides cleanly at the timeout. With no bound, the 99th percentile of peak backlog is 50,563 seconds of base load and the 99th percentile of lost work is 30,905, and most of that backlog is debt, work the service performs for nobody. Bounds longer than the timeout shrink the backlog but leave most of the loss in place, because work still waits past the timeout and the debt still forms: at 12 seconds the loss is still 22,064. Bounds shorter than the timeout collapse the backlog to a few hundred seconds of base load or less and halve the loss: 10,979 at 8 seconds. The change happens abruptly, between the two bounds that straddle the timeout, and the figure labels every bound.
 
-{{ layer(n=3, type="Estimate", id="moved-not-removed") }}The last number is the one to keep. The same 3,000 overloads, run with no timeouts and no retries at all, leave a 99th-percentile backlog of 11,170 seconds of base load. That is the excess the overload itself brings, with nothing added and nothing refused. A bound below the timeout refuses 11,056 at the same percentile. Its tail index is 0.88, against 0.89 for that unretried backlog, and their bootstrap intervals, 0.82 to 0.96 and 0.83 to 0.97, nearly coincide. The bound removed the debt, which at the 99th percentile accounted for nearly two-thirds of the loss. What remained it moved, almost unit for unit and with the same tail, from the queue to the door.
+{{ layer(n=3, type="Estimate", id="moved-not-removed") }}The last number is the one to keep. The same 3,000 overloads, run with no timeouts and no retries at all, leave a 99th-percentile backlog of 11,170 seconds of base load, the excess the overload itself brings, with nothing added and nothing refused. A bound below the timeout refuses 11,056 at the same percentile. Its tail index is 0.88, against 0.89 for that unretried backlog, and their bootstrap intervals, 0.82 to 0.96 and 0.83 to 0.97, nearly coincide. The bound removed the debt, which at the 99th percentile accounted for nearly two-thirds of the loss. What remained it moved, almost unit for unit and with the same tail, from the queue to the door.
 
 {{ layer(n=3, type="Estimate", id="moved-lighter") }}The lighter tail shows the same exchange. With a tail index of 3, the queue without timeouts or retries holds 871 seconds of base load at the 99th percentile. A five-second bound with two retries refuses 845 at the same percentile. The refused volume tracks the unretried backlog in both distributions. The bound changes where the excess sits, and the distribution of demand decides how much of it there is.
 
-{{ layer(n=3, type="Estimate", id="tail-frontier") }}On Definition 13's region the sweep has a cliff. The five-second bound has a smaller backlog quantile and a smaller loss quantile than no bound or a bound of sixty, twenty or twelve seconds. Every bound longer than the timeout is therefore dominated by one shorter than it. The frontier lies entirely below the timeout. Among the bounds below it the trade is small and real: two seconds holds about a sixth of the backlog that eight seconds holds and refuses 1.4% more. The choice that matters is which side of the timeout the bound sits on, and that choice is not a matter of degree.
+{{ layer(n=3, type="Estimate", id="tail-frontier") }}On Definition 13's region the sweep has a cliff. The five-second bound has a smaller backlog quantile and a smaller loss quantile than no bound or a bound of sixty, twenty or twelve seconds. Every bound longer than the timeout is therefore dominated by one shorter than it, and the frontier lies entirely below the timeout. Among the bounds below it the trade is small and real: two seconds holds about a sixth of the backlog that eight seconds holds and refuses 1.4% more. The decisive choice is which side of the timeout the bound sits on, and it is a choice of side with no middle ground.
 
-{{ layer(n=2, type="Fit", id="safe-in-size") }}This is [Safe in Probability, Not in Size](@/blog/2026-09-24/index.md) measured in a different system. That post's Definition 3 bounded the probability of leaving a safe region of queue occupancy. Its Definition 3a priced a fixed budget split between a probability margin and a magnitude margin. An admission bound is a hard magnitude barrier on the same quantity: the queue can never hold more than b seconds of capacity. It achieves that bound exactly, and the magnitude it refuses to hold reappears outside the region, in refused requests, with the tail it had inside. The barrier makes the queue safe in size. It makes the users safe in neither.
+{{ layer(n=2, type="Fit", id="safe-in-size") }}The result repeats [Safe in Probability, Not in Size](@/blog/2026-09-24/index.md) measured in a different system. That post's Definition 3 bounded the probability of leaving a safe region of queue occupancy. Its Definition 3a priced a fixed budget split between a probability margin and a magnitude margin. An admission bound is a hard magnitude barrier on the same quantity: the queue can never hold more than b seconds of capacity. It achieves that bound exactly, and the magnitude it refuses to hold reappears outside the region, in refused requests, with the tail it had inside. The barrier makes the queue safe in size and leaves the users safe in neither.
 
-{{ layer(n=2, type="Fit", id="time-bought-size-moved") }}Time and size answer to different levers, and they are linked. Time can be bought. A shorter dead time makes every round cheaper, a larger growth factor makes rounds fewer, a signal that does not saturate cuts them to one, and the time until capacity meets an overload stays light-tailed under any demand. Size cannot be limited away. The excess an overload brings before capacity arrives exists whatever the door does, and a limit chooses only where it lands: in the queue as latency, at the door as refusals, or in idle pods held for the day it comes. What shrinks the excess is time. Behind the same five-second bound, the first-attempt signal reaches capacity at the 99th percentile in 135 seconds instead of 480, and it refuses 3,535 seconds of base load at that percentile instead of 11,056. Removing the debt and buying time are the two reductions on offer. The first requires a bound shorter than the patience of the clients. The second stops at one dead time, which no signal removes.
+{{ layer(n=2, type="Fit", id="time-bought-size-moved") }}Time and size answer to different levers, and they are linked. Time can be bought: a shorter dead time makes every round cheaper, a larger growth factor makes rounds fewer, a signal that does not saturate cuts them to one, and the time until capacity meets an overload stays light-tailed under any demand. Size cannot be limited away, since the excess an overload brings before capacity arrives exists whatever the door does, and a limit chooses only where it lands: in the queue as latency, at the door as refusals, or in idle pods held for the day it comes. Time is what shrinks the excess. Behind the same five-second bound, the first-attempt signal reaches capacity at the 99th percentile in 135 seconds against 480, and refuses 3,535 seconds of base load at that percentile against 11,056. Removing the debt and buying time are the two reductions on offer; the first requires a bound shorter than the patience of the clients, and the second stops at one dead time, which no signal removes.
 
 ## What the Bound Does Not Fix
 
 {{ layer(n=3, type="Estimate", id="bound-not-time") }}The bound does not buy time. Across every bound size in the heavy-tailed sweep, from none to two seconds, the 99th percentile of time to capacity stays at 480 seconds on the CPU signal. That time is set by the rounds of the first post, by the dead time and the growth factor, and the door has no authority over either. What the bound changes is what happens to the work that arrives while those rounds run.
 
-{{ layer(n=2, type="Fit", id="bound-needs-timeout") }}The bound also depends on knowing the timeout it must stay under. In a chain of services, each caller has its own timeout, and the one that matters is the shortest among the clients whose abandoned work the service would otherwise perform. A bound chosen against a generous outer timeout can still exceed a tight inner one, and then the debt forms from the inner caller's retries. The bound is a promise about the patience of the clients, and it is only as good as the team's knowledge of that patience.
+{{ layer(n=2, type="Fit", id="bound-needs-timeout") }}The bound also depends on knowing the timeout it must stay under. In a chain of services, each caller has its own timeout, and the one that binds is the shortest among the clients whose abandoned work the service would otherwise perform. A bound chosen against a generous outer timeout can still exceed a tight inner one, and then the debt forms from the inner caller's retries. The bound is a promise about the patience of the clients, and it is only as good as the team's knowledge of that patience.
 
-{{ layer(n=2, type="Fit", id="bound-refusals-real") }}Finally, refusals are real failures. In the heavy-tailed runs, a five-second bound refused 11,056 seconds of base load at the 99th percentile. That is as many requests as the service normally receives in about three hours, turned away during a single overload. The comparison that makes this acceptable is with the alternative: without the bound, the same percentile lost 30,905 seconds of base load to timeouts while serving work nobody wanted. The bound does not create the loss. It removes the part of the loss the service caused itself, and makes the rest visible and immediate.
+{{ layer(n=2, type="Fit", id="bound-refusals-real") }}Finally, refusals are real failures. In the heavy-tailed runs, a five-second bound refused 11,056 seconds of base load at the 99th percentile. It equals the requests the service normally receives in about three hours, turned away during a single overload. The comparison that makes this acceptable is with the alternative: without the bound, the same percentile lost 30,905 seconds of base load to timeouts while serving work nobody wanted. The bound adds no loss of its own: it removes the part the service caused itself and makes the rest visible and immediate.
 
 ## What to Compute
 
@@ -495,13 +495,13 @@ The four posts of this series reduce to five numbers an engineer can compute bef
 - **The ceiling band.** A replica ceiling must exceed A times the demand divided by the per-pod rate, and stay below the scalability limit. If it cannot do both, the ceiling is not the lever.
 - **The bound.** An admission bound protects against debt only if it is shorter than the client timeout. Set in seconds of capacity, below the timeout, it turns the trap into refusals and leaves the excess the overload brings.
 
-{{ layer(n=2, type="Fit", id="compute-reading") }}None of these numbers requires a simulation, a load test or a tuning session. Each needs a value the team already has: a target, a limit, a dead time, a window, a retry count, a timeout. What they require is the habit of computing them before choosing the settings, rather than after the incident that the settings permitted.
+{{ layer(n=2, type="Fit", id="compute-reading") }}None of these numbers requires a simulation, a load test or a tuning session. Each needs a value the team already has: a target, a limit, a dead time, a window, a retry count, a timeout. What they require is the habit of computing them before choosing the settings, ahead of the incident that the settings would permit.
 
 ## The Binding Constraint, in Sequence
 
 {{ layer(n=2, type="Fit", id="csf-part-4") }}[The Constraint Sequence Framework](@/blog/2025-12-27/index.md) orders constraints by which binds first, and for the whole series the order is now visible. The dead time binds first, because it sets the interval in which only fast actuators can act and the price of every round after it. The amplification binds second, because it sets the threshold every other setting is measured against and the floor under every ceiling. The admission bound binds third, because it is the only fast actuator the operator owns, and it works only when it is shorter than the timeout. The signal binds fourth. It decides whether the metric ceiling of [One Bit per Dead Time](@/blog/2026-10-04/index.md) binds at all, and with the debt removed the cleanest signal is the best one. The target and the window bind last, because once the signal is chosen they only tune what it does, and they are where most tuning effort goes. This order merges the sequences of the earlier parts without reversing any of them. The dead time led the first two, and it stands ahead of the amplification that led the third because, by Proposition 8 of [Demand Is Not Debt](@/blog/2026-10-18/index.md), the dead time is what turns a sustained step into a trigger.
 
-{{ layer(n=2, type="Fit", id="csf-part-4-consequence") }}Tuning the autoscaler first is natural, because its settings are the ones in front of the operator. The sequence says it is the last place to look. Consider a team that shortens its dead time, knows its amplification, bounds its queue below its clients' patience and only then chooses a signal. It has done the work that settings cannot do for it.
+{{ layer(n=2, type="Fit", id="csf-part-4-consequence") }}Tuning the autoscaler first is natural, because its settings are the ones in front of the operator. The sequence says it is the last place to look. A team that shortens its dead time, knows its amplification, bounds its queue below its clients' patience and only then chooses a signal has done the work that settings cannot do for it.
 
 ## Falsification Criteria
 
@@ -546,9 +546,9 @@ The series kept one artifact across its four parts. Here it is complete.
 
 [One Bit per Dead Time](@/blog/2026-10-04/index.md) opened on a dashboard. Every pod read 100% CPU, the replica count said 20, then 40, then 80, two minutes apart, and the engineer on call could not tell how much load was arriving. The four parts give that screen a reading.
 
-{{ layer(n=3, type="Estimate", id="dashboard-reread") }}The stairs are rounds. Each costs one dead time plus one metric window, and at a 50% target each can at most double the ready pods. A tenfold step needs three of them and meets its load at 345 seconds. The count that kept climbing to 317 pods was the backlog holding the metric at its ceiling after the need had passed. Give the clients behind that service a ten-second timeout and two retries, and the same step leaves debt behind. The count climbs to twelve and a half times the need, and the service is healthy only after 771 seconds. Put a five-second admission bound at the door and the stairs do not change, because the door has no authority over the dead time. The count stops at the need, and the service loses 180 seconds of demand instead of 736.
+{{ layer(n=3, type="Estimate", id="dashboard-reread") }}The stairs are rounds. Each costs one dead time plus one metric window, and at a 50% target each can at most double the ready pods. A tenfold step needs three of them and meets its load at 345 seconds. The count that kept climbing to 317 pods was the backlog holding the metric at its ceiling after the need had passed. Give the clients behind that service a ten-second timeout and two retries, and the same step leaves debt behind. The count climbs to twelve and a half times the need, and the service is healthy only after 771 seconds. Put a five-second admission bound at the door and the stairs do not change, because the door has no authority over the dead time. The count stops at the need, and the service loses 180 seconds of demand against 736.
 
-None of this needed a new controller. It needed knowing which quantity each number on the screen measures, and which quantity it cannot.
+The fix needed no new controller, only knowing which quantity each number on the screen measures, and which quantity it cannot.
 
 ## What the Four Beliefs Share
 
@@ -556,7 +556,7 @@ None of this needed a new controller. It needed knowing which quantity each numb
 
 {{ layer(n=2, type="Fit", id="relocation") }}What the four have in common is relocation. The saturated metric moved the size of the overload out of the signal and into the number of rounds. The window moved the instability out of the replica count and into the threshold. The clean signal moved the debt out of view without moving it out of the queue. The limit moved the excess from the quantity it held to the next one without a limit. None of these mechanisms removed what it appeared to remove. Each changed where it lived, and in a loop with a dead time in it, where it lives decides who sees it and when.
 
-{{ layer(n=2, type="Fit", id="method") }}The method that found each relocation was the same. Read what the mechanism actually computes, from its source rather than its summary. Write down the quantity it holds fixed. Then follow the excess to the first quantity nobody holds, and price it there. That is slower than tuning a setting, and it gives answers a setting cannot: a number of rounds, a standing delay, a threshold, a band, a bound. The settings follow from those numbers. They do not replace them.
+{{ layer(n=2, type="Fit", id="method") }}The method that found each relocation was the same. Read what the mechanism actually computes, from its source, past its summary. Write down the quantity it holds fixed. Then follow the excess to the first quantity nobody holds, and price it there. The method is slower than tuning a setting, and it gives answers a setting cannot: a number of rounds, a standing delay, a threshold, a band, a bound. The settings follow from those numbers and cannot replace them.
 
 ## What This Post Did Not Claim
 
@@ -576,9 +576,9 @@ None of this needed a new controller. It needed knowing which quantity each numb
 
 **Claim.** The refused volume under a bound below the timeout carries the tail the backlog had.
 - *Assumption:* Pareto overloads with index 1.5, from 1.5 times the base load and capped at 2,000 times, applied as sustained steps, 3,000 trials, with a tail-index estimate on the top tenth.
-- *Failure mode:* overloads that are short spikes rather than sustained steps produce less excess per event, and correlated overloads would change the sample entirely.
+- *Failure mode:* overloads that are short spikes produce less excess per event than sustained steps, and correlated overloads would change the sample entirely.
 
-**Reversal condition.** The advice of this post is to bound the queue below the client timeout and to treat ceilings as a band rather than a safety margin. It reverses when refusing work is more expensive than delaying it, for example for writes that cannot be retried or work that must not be lost. There the queue is the right place for the excess, the debt has to be removed by other means, and the only remaining lever is capacity held in advance.
+**Reversal condition.** The advice of this post is to bound the queue below the client timeout and to treat ceilings as a band with a floor as well as a top. It reverses when refusing work is more expensive than delaying it, for example for writes that cannot be retried or work that must not be lost. There the queue is the right place for the excess, the debt has to be removed by other means, and the only remaining lever is capacity held in advance.
 
 ### What Is Not Claimed
 
@@ -590,7 +590,7 @@ The series has also left open which point on a frontier a service should choose.
 
 Two open questions are named on purpose. A bound measured against current capacity assumes that capacity does not fall while a request waits, and pods that crash under load break that assumption. And the tail exchange is shown for overloads that arrive as steps; how it behaves for overloads that arrive as bursts is not shown.
 
-One correction belongs here as well. The ceiling rule of [The Governance Tax](@/blog/2026-04-16/index.md) is extended rather than overturned. Its upper bound remains right for the risk it addressed, and this post adds the lower bound that retries impose, which can leave no room between the two.
+One correction belongs here as well. The ceiling rule of [The Governance Tax](@/blog/2026-04-16/index.md) is extended here. Its upper bound remains right for the risk it addressed, and this post adds the lower bound that retries impose, which can leave no room between the two.
 
 ### What the Series Leaves Open
 
