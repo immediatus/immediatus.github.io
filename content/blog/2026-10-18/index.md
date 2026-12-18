@@ -1,12 +1,13 @@
 +++
 authors = ["Yuriy Polyulya"]
 title = "Demand Is Not Debt"
-description = "A service with capacity at twice its demand can still serve almost nothing. Timeouts and retries leave work that no client is waiting for, and that debt needs capacity the demand figure never mentions. This post states when the failed state, once entered, becomes permanent, and shows that an autoscaler fed a clean demand signal can hold a service exactly there. With two retries, any target of a third or more is enough."
+description = "A service with capacity at twice its demand can still serve almost nothing. Timeouts and retries leave work that no client is waiting for, and that debt needs capacity the demand figure never mentions. Under a condition that can be computed in advance, the failed state, once entered, becomes permanent, and an autoscaler fed a clean demand signal can hold a service exactly there. With two retries, any target of a third or more is enough."
 date = 2026-10-18
+updated = 2026-12-13
 slug = "capacity-in-arrears-part3-demand-is-not-debt"
 
 [taxonomies]
-tags = ["distributed-systems", "control-theory", "systems-thinking", "queueing-theory"]
+tags = ["distributed-systems", "control-theory", "queueing-theory", "kubernetes", "capacity-planning"]
 series = ["capacity-in-arrears"]
 
 [extra]
@@ -15,7 +16,7 @@ series_order = 3
 series_title = "Capacity in Arrears: Autoscaling Under Dead Time, Saturated Metrics, and Retry Debt"
 series_repo = "https://github.com/immediatus/experiments/tree/main/capacity-in-arrears"
 repo = "https://github.com/immediatus/experiments/blob/main/capacity-in-arrears/docs/part3-demand-is-not-debt.md"
-series_description = """<div class="series-lede">An autoscaler adds capacity for the load it can measure, and an overload is the load it cannot.</div>A utilization metric is bounded by the capacity it reports on, so it reads the same at twice the load and at thirty times. This series follows one widely deployed autoscaler from its source code to its limits, and uses it to test four things engineers reasonably believe about a control loop: that its metric measures load, that a stabilization window makes it stable, that a cleaner signal is a safer one, and that a limit removes a risk. Each part prices what one belief leaves out. The results come from the controller's own arithmetic and from simulations whose assumptions each part states. Every part names the observation, on a real cluster, that would prove it wrong."""
+series_description = """<div class="series-lede">Once a service is overloaded, its CPU metric stops rising, and the autoscaler can no longer see how much capacity is missing.</div>A utilization metric is bounded by the capacity it reports on, so it reads the same at twice the load and at thirty times. This series follows one widely deployed autoscaler from its source code to its limits, and uses it to test four things engineers reasonably believe about a control loop. Each part works out what one belief leaves out. The results come from the controller's arithmetic and from simulations whose assumptions each part states."""
 +++
 
 <div class="recap-box">
@@ -31,7 +32,7 @@ Take the cleanest signal an autoscaler could have. This one counts first attempt
 
 Now put it in a model. A service runs ten pods, each serving a hundred requests a second. Clients give up after ten seconds and retry, up to twice. Pods keep working on a request after its client has given up, because nothing tells them to stop. The autoscaler holds the first-attempt rate at half of capacity, a 50% target, and a new pod takes 90 seconds to start. Then demand steps up tenfold and stays there.
 
-The autoscaler does its job quickly, reaching the capacity it wants in 120 seconds with no overshoot at all, the same pod count the textbook would choose, and capacity is now twice the demand.
+The autoscaler does its job quickly, covering the demand in 120 seconds and reaching the capacity it wants by 150 with no overshoot at all, the same pod count the textbook would choose, and capacity is now twice the demand.
 
 The service never recovers. Over the run it loses 99.7% of everything users ask for. Its pods are fully busy the whole time, serving requests whose clients stopped waiting long ago. A CPU-scaled copy of the same service, the one the first post of this series found slow and wasteful, is healthy after 771 seconds.
 
@@ -71,9 +72,9 @@ where:
 
 {{ layer(n=1, type="Bound", id="walkthrough-request-rate") }}Moving an autoscaler off CPU and onto a direct measure of demand is common advice, and the platforms support it. The Kubernetes walkthrough for the autoscaler shows a `requests-per-second` metric read from an Ingress. It then shows how to narrow a request metric with a label selector: "you can specify the following metric block to scale only on GET requests"{{ cite(ref="1", title="The Kubernetes Authors (2026). HorizontalPodAutoscaler Walkthrough, kubernetes.io documentation") }}. AWS lists the load balancer's request count per target among its predefined target-tracking metrics, which it describes as "the most commonly used metrics for scaling"{{ cite(ref="2", title="Amazon Web Services (2026). Target tracking scaling policies for Amazon EC2 Auto Scaling, Amazon EC2 Auto Scaling User Guide") }}.
 
-The reasoning behind it is sound as far as it goes. CPU is a symptom: it mixes demand with inefficiency, garbage collection, noisy neighbours and work the service did not need to do. Request rate is the cause. A signal closer to the cause should make a better controller, and a signal filtered down to what users want should make the best one.
+The reasoning behind it is sound as far as it goes. CPU is a symptom: it mixes demand with inefficiency, garbage collection, noisy neighbors and work the service did not need to do. Request rate is the cause. A signal closer to the cause should make a better controller, and a signal filtered down to what users want should make the best one.
 
-{{ layer(n=2, type="Fit", id="how-clean-signals-are-built") }}A first-attempt count is what a team gets when it pushes that reasoning to its end. It can deduplicate attempts by request identifier, so that a retry of a request already counted adds nothing. It can measure demand upstream of every layer that retries, at the client or at the edge, where each user action appears once. Or it can count sessions or business events in place of requests. Each of these removes the retries from the signal on purpose, because retries look like noise: they rise and fall with the service's own health, whatever users want. That intuition is correct about where retries come from, and this post is about what removing them costs.
+{{ layer(n=2, type="Fit", id="how-clean-signals-are-built") }}A first-attempt count is what a team gets when it pushes that reasoning to its end. It can deduplicate attempts by request identifier, so that a retry of a request already counted adds nothing. It can measure demand upstream of every layer that retries, at the client or at the edge, where each user action appears once. Or it can count sessions or business events in place of requests. Each of these removes the retries from the signal on purpose, because retries look like noise: they rise and fall with the service's health, whatever users want. That intuition is correct about where retries come from, and this post is about what removing them costs.
 
 {{ layer(n=2, type="Fit", id="series-held-it") }}This series held the same belief, and its first two parts say so. [One Bit per Dead Time](@/blog/2026-10-04/index.md) closed by observing that a signal counting only what clients ask for "sees demand cleanly". [The Delay a Window Demands](@/blog/2026-10-11/index.md) closed by noting that such a signal "avoids the backlog's memory entirely". Both sentences are true. Both also left the question open, and the model this post builds answers it against the hope they expressed.
 
@@ -147,15 +148,15 @@ A\,\rho \ge 1
 
 </details>
 
-{{ layer(n=1, type="Bound", id="attribution-of-condition") }}The condition is old, and this post does not claim it: it is the elementary fluid-limit statement that amplified work must exceed capacity. Bronson and coauthors' own example already contains it. Their database serves 300 queries a second, each request makes one retry, and the system "stays in it as long as the load is below 150QPS", the stable state, which is capacity divided by an amplification of 2. Their "implicit and invisible" threshold is visible after all, for this mechanism: it is {% katex() %}\rho = 1/A{% end %}.
+{{ layer(n=1, type="Bound", id="attribution-of-condition") }}The condition is old, and this post does not claim it: it is the elementary fluid-limit statement that amplified work must exceed capacity. Bronson and coauthors' example already contains it. Their database serves 300 queries a second, each request makes one retry, and the system "stays in it as long as the load is below 150QPS", the stable state, which is capacity divided by an amplification of 2. Their "implicit and invisible" threshold is visible after all, for this mechanism: it is {% katex() %}\rho = 1/A{% end %}.
 
 {{ layer(n=1, type="Bound", id="effective-amplification") }}The proof reads the amplification only while the service is failing, and it never uses the fact that A came from a retry count. Whatever sets the work per first attempt in the failed state, a cap, a budget or a client-side limiter, enters the condition the same way. Write {% katex() %}A_{\text{fail}}{% end %} for that work once the failed state has settled. The service then stays trapped after a trigger if and only if {% katex() %}A_{\text{fail}}\,\rho \ge 1{% end %}. Definition 8's budget form is one instance, in which a policy fixes the value.
 
-{{ layer(n=3, type="Estimate", id="no-trigger-runs") }}The second half of the proposition, that a trigger is required, holds in the request-level model too. With two retries, an amplification of 3, a service at 50%, 80%, 90% and 95% utilization ran for 20,000 seconds without a spike in three seeds each. That covers amplified utilizations from 1.5 to 2.85, deep inside the region where a trigger would trap it, and no request timed out. These services are vulnerable, and nothing in their behaviour says so.
+{{ layer(n=3, type="Estimate", id="no-trigger-runs") }}The second half of the proposition, that a trigger is required, holds in the request-level model too. With two retries, an amplification of 3, a service at 50%, 80%, 90% and 95% utilization ran for 20,000 seconds without a spike in three seeds each. That covers amplified utilizations from 1.5 to 2.85, deep inside the region where a trigger would trap it, and no request timed out. These services are vulnerable, and nothing in their behavior says so.
 
 {{ layer(n=2, type="Fit", id="vulnerable-invisible") }}That is what makes the threshold dangerous. A service at 50% utilization with two retries looks the same on every dashboard as a service at 30%. Both have spare capacity, both answer quickly, and both pass every load test that does not include a trigger. One of them has a second state waiting behind its first, and the only way to find it from the outside is to push it in.
 
-> **Physical translation.** Picture a kitchen that never cancels an order. When service slows past the point where diners give up, every diner who leaves is replaced by one who orders again, and the cooks keep plating the abandoned orders in the sequence they arrived. If the cooks can turn out more plates than the A orders each table generates while everything is late, the pile shrinks and the kitchen recovers. If they cannot, the kitchen stays busy forever, cooking for empty tables, at a level of demand it would have handled easily had it never fallen behind.
+> Picture a kitchen that never cancels an order. When service slows past the point where diners give up, every diner who leaves is replaced by one who orders again, and the cooks keep plating the abandoned orders in the sequence they arrived. If the cooks can turn out more plates than the A orders each table generates while everything is late, the pile shrinks and the kitchen recovers. If they cannot, the kitchen stays busy forever, cooking for empty tables, at a level of demand it would have handled easily had it never fallen behind.
 
 ## The Size of a Trigger
 
@@ -185,7 +186,7 @@ The trap condition says nothing about the trigger except that one happened. The 
 
 {{ layer(n=2, type="Fit", id="load-tests-miss") }}A load test that ramps traffic smoothly to 90% utilization, holds it and reports clean latencies is evidence of the healthy state only. With two retries, that service sits at an amplified utilization of 2.7, and the request-level runs at that level held for 20,000 seconds without a single timeout. The test passes because nothing in it pushes the wait past the timeout, and the trap needs that push to exist. The more carefully a load test avoids overload, the less it can say about the second state.
 
-{{ layer(n=2, type="Fit", id="trigger-test") }}Propositions 6 to 8 give a test that can. Choose a spike that satisfies Proposition 8, so that {% katex() %}(k\rho - 1)\Delta{% end %} exceeds the client timeout with room to spare. Run it against the service at its normal utilization and then return demand to normal. Below the threshold the timeouts stop, after roughly the time Proposition 7 gives. At or above it they do not stop at all. The test is destructive by design, because it puts a service into the state the test is looking for. It belongs in a staging copy with the same retry policies, the same timeouts and the same habit of finishing abandoned work.
+{{ layer(n=2, type="Fit", id="trigger-test") }}Propositions 6 and 8 give a test that can, and Proposition 7, derived in the next section, says how long a service below the threshold takes to pass it. Choose a spike that satisfies Proposition 8, so that {% katex() %}(k\rho - 1)\Delta{% end %} exceeds the client timeout with room to spare. Run it against the service at its normal utilization and then return demand to normal. Below the threshold the timeouts stop, after roughly the recovery time of Proposition 7. At or above it they do not stop at all. The test is destructive by design, because it puts a service into the state the test is looking for. It belongs in a staging copy with the same retry policies, the same timeouts and the same habit of finishing abandoned work.
 
 {{ layer(n=2, type="Fit", id="what-the-test-measures") }}What the test measures is the amplification the service actually experiences, which is the number teams most often get wrong. Retry policies live in client libraries, gateways, service meshes and SDK defaults, and a single request can pass through several of them. The product of Definition 8 is easy to compute once every factor is known, and the trigger test is the way to find out whether every factor is known.
 
@@ -291,7 +292,7 @@ At a 50% target, under a sustained tenfold step, with a ten-second timeout, two 
 
 *Model: 90-second dead time, fluid queue, abandoned attempts still served.*
 
-{{ layer(n=3, type="Estimate", id="three-signals-reading") }}Each signal pays a different bill. CPU is slow, because it saturates, and wasteful, because the debt it sees keeps the metric pinned while the controller multiplies. It peaks at twelve and a half times the pods needed. It recovers anyway, because the debt it over-provisions for is real work that has to be done. Ingress rate reacts as fast as the clean signal and provisions for three times the need, which is the amplification. It sees the retries, so it buys enough capacity to clear the debt, and it is healthy after 266 seconds. The first-attempt signal provisions the need to the pod, never overshoots, and never recovers.
+{{ layer(n=3, type="Estimate", id="three-signals-reading") }}Each signal pays a different bill. CPU is slow, because it saturates, and wasteful, because the debt it sees keeps the metric pinned while the controller multiplies. It peaks at twelve and a half times the pods needed. It recovers anyway, because the debt it over-provisions for is real work that has to be done. Ingress rate reacts as fast as the clean signal and provisions for three times the need, which is the amplification. It sees the retries, so it buys enough capacity to clear the debt, and it is healthy after 266 seconds. The first-attempt signal provisions exactly the need, with no overshoot, and the service it sizes never recovers.
 
 {{ layer(n=2, type="Fit", id="frontier-of-signals") }}On Definition 9's region, ingress rate dominates CPU on both coordinates. The first-attempt signal has the lowest over-provisioning of all, at an unbounded loss. The frontier therefore has a gap in it. The cheapest signal is the one that cannot see what the service owes, and the next point along peaks at three times the pods. No signal in the set buys recovery at the need, because recovering requires capacity for the debt, and the debt is invisible at the need.
 
@@ -371,7 +372,7 @@ draw();window.addEventListener('resize',draw);var mq=window.matchMedia&&window.m
 
 {{ layer(n=3, type="Estimate", id="anatomy-reading") }}Both scalers start the same way. Within thirty seconds of the step every attempt is timing out, the pods serve only abandoned work, and good work is zero. Both reach the end of their first round at the same moment, because both signals jump at once. They differ in what they order. The first-attempt scaler sees five thousand requests a second at a 50% target and orders a hundred pods. By 150 seconds it has them. From then until the end of the run all hundred serve ten thousand abandoned attempts a second, the full capacity, while fifteen thousand a second keep arriving. The ingress scaler sees three times as much traffic and orders three hundred pods. It has them by 180 seconds, clears the debt between 240 and 270 seconds, and serves all five thousand good requests a second after that. Its stabilization window holds the three hundred pods until about 600 seconds, and by 630 seconds it is back to the hundred the demand needs.
 
-{{ layer(n=2, type="Fit", id="dashboard") }}Each dashboard tells the same story during the first-attempt run. The scaler's own metric sits on its 50% target. The autoscaler's status reports the desired and current replica counts equal at a hundred. The pod count matches the capacity plan for this demand. CPU is at 100%, though this autoscaler ignores CPU, since the team chose a demand signal precisely to stop reacting to it. Only the success rate says the service is down, and the autoscaler never reads it. Every signal the control loop uses reports that the loop has done its job.
+{{ layer(n=2, type="Fit", id="dashboard") }}Each dashboard tells the same story during the first-attempt run. The scaler's metric sits on its 50% target. The autoscaler's status reports the desired and current replica counts equal at a hundred. The pod count matches the capacity plan for this demand. CPU is at 100%, though this autoscaler ignores CPU, since the team chose a demand signal precisely to stop reacting to it. Only the success rate says the service is down, and the autoscaler never reads it. Every signal the control loop uses reports that the loop has done its job.
 
 ## The Corollary for Scalers
 
@@ -449,15 +450,15 @@ draw();window.addEventListener('resize',draw);var mq=window.matchMedia&&window.m
 
 {{ layer(n=1, type="Bound", id="pairing-argument") }}Pair the first-attempt signal with ingress rate, at the same target, and take the larger recommendation. In a healthy service there are no retries, the two signals read the same, and the pair behaves like the clean signal alone. In a failing one the ingress signal reads A times higher and wins, and Corollary 5 applies: capacity rises until {% katex() %}A\rho{% end %} equals the target, and the service recovers. Once attempts succeed, the retries stop, ingress falls back to demand, and the pair releases the extra pods. The clean signal keeps the precision it was chosen for, and the dirty one supplies the power it lacks.
 
-{{ layer(n=2, type="Fit", id="pairing-costs") }}The pair has a price, and it is paid only on the worst day. During a failure it orders A times the needed capacity, which in a stack with an amplification of nine is nine times the need. A replica ceiling, or a cluster without room for that capacity, takes the escape away. Pairing with CPU instead also escapes, more slowly and with more overshoot, for the reasons the first post of this series gave. What pairing cannot do is repair a service whose amplification is so high that the capacity to clear its debt does not exist.
+{{ layer(n=2, type="Fit", id="pairing-costs") }}The pair has a cost, and it is paid only on the worst day. During a failure it orders A times the needed capacity, which in a stack with an amplification of nine is nine times the need. A replica ceiling, or a cluster without room for that capacity, takes the escape away. Pairing with CPU instead also escapes, more slowly and with more overshoot, for the reasons the first post of this series gave. What pairing cannot do is repair a service whose amplification is so high that the capacity to clear its debt does not exist.
 
-{{ layer(n=2, type="Fit", id="speed-is-not-the-issue") }}Huang and coauthors left a question open: "Whether the current autoscaling techniques can scale up fast enough to avert a metastable failure requires further research." They also noted that autoscaling "does not necessarily prevent metastable failures". The corollary answers part of the first question, and the answer is about the signal. The first-attempt scaler is the fastest of the three, reaching its capacity in 120 seconds, as fast as ingress and nearly three times faster than CPU, and it is the only one that stays trapped. A scaler can be fast enough and still never get out, because the capacity it is fast to reach is the wrong capacity.
+{{ layer(n=2, type="Fit", id="speed-is-not-the-issue") }}Huang and coauthors left a question open: "Whether the current autoscaling techniques can scale up fast enough to avert a metastable failure requires further research." They also noted that autoscaling "does not necessarily prevent metastable failures". The corollary answers part of the first question, and the answer is about the signal. The first-attempt scaler is the fastest of the three, covering the demand in 120 seconds, as fast as ingress and nearly three times faster than CPU, and it is the only one that stays trapped. A scaler can be fast enough and still never get out, because the capacity it is fast to reach is the wrong capacity.
 
 {{ layer(n=2, type="Fit", id="price-of-target-again") }}[One Bit per Dead Time](@/blog/2026-10-04/index.md) priced the target as an information rate. Corollary 4 adds a second price. With retries in the system, the target also sets whether the service has a second, permanent state. A team that raises a first-attempt target from 30% to 50% to save pods has moved its service from a recovery of fifteen minutes to no recovery at all. Nothing in steady-state operation will tell it so.
 
 ## A Limit on the Self-Verification Rule
 
-This blog has argued, more than once, that a system cannot grade its own homework. A check is honest only if it draws on something the thing it checks could not also have corrupted. The first-attempt signal looks like the perfect application of that rule, measured at the edge, by clients, independent of the service's own state, while CPU is a number the service produces about itself.
+This blog has argued, more than once, that a system cannot grade its own homework. A check is honest only if it draws on something the thing it checks could not also have corrupted. The first-attempt signal looks like the perfect application of that rule, measured at the edge, by clients, independent of the service's state, while CPU is a number the service produces about itself.
 
 {{ layer(n=2, type="Fit", id="shared-ancestor") }}In this model, the self-produced metric recovered and the independent one did not. The rule survives this, and [The Shared Ancestor Problem](@/blog/2026-09-06/index.md) already said why. Its criterion for a check has two conditions, independence and power, and it warned that "independence without power certifies a coin flip". The first-attempt signal is independent of the service's state and has no power over the quantity that decides recovery, because the debt is part of that state. CPU fails independence and has the power. Ingress rate has some of each: it is measured outside the pods, and it includes the retries that carry the debt into view.
 
@@ -475,7 +476,7 @@ This blog has argued, more than once, that a system cannot grade its own homewor
 
 {{ layer(n=2, type="Fit", id="leaves-deadlines") }}The largest omission is the one the reversal condition names. A service that propagates deadlines, or that cancels work when its client disconnects, does not serve abandoned attempts. Its debt is close to zero, the amplification of Definition 8 no longer turns into work, and the trap condition does not apply in this form. Retries still add attempts, and a service that drops them late still pays for part of each one. The protection is partial in practice, and it depends on where in the stack the work is dropped.
 
-{{ layer(n=2, type="Fit", id="leaves-breakers") }}Client-side circuit breakers act on the amplification directly. A breaker that opens when most calls fail stops retries and first attempts alike, which lowers A to below one while it is open. That can break the trap, at the price of failing every request fast where it would have failed slowly, and the model has no breakers.
+{{ layer(n=2, type="Fit", id="leaves-breakers") }}Client-side circuit breakers act on the amplification directly. A breaker that opens when most calls fail stops retries and first attempts alike, which lowers A to below one while it is open. That can break the trap, at the cost of failing every request fast where it would have failed slowly, and the model has no breakers.
 
 {{ layer(n=1, type="Bound", id="leaves-limiters") }}Client-side limits are a gentler form of the same lever, and they are deployed. The AWS SDKs' standard retry mode keeps a retry quota, "a token bucket that deducts tokens for each retry and replenishes tokens when requests succeed". When the tokens run out, "the SDK returns the error without retrying"{{ cite(ref="9", title="Amazon Web Services (2026). Retry behavior, AWS SDKs and Tools Reference Guide") }}. Its default of three attempts is the two retries of this post's specimen. Envoy's adaptive concurrency filter "dynamically adjusts the allowed number of requests that can be outstanding" to a cluster from sampled latencies, updated every 100 milliseconds in its example configuration{{ cite(ref="10", title="Envoy Project Authors (2026). Adaptive Concurrency, HTTP filter reference, Envoy v1.40.0") }}. Netflix's concurrency-limits library borrows TCP congestion control for the same purpose and lists among its ground rules that "we can use timeouts and rejected requests to aggressively back off"{{ cite(ref="11", title="Netflix (2025). concurrency-limits README, release v0.5.4") }}.
 
@@ -533,7 +534,7 @@ The cluster kit for this series provides a service that keeps working on abandon
 
 *Law:* Proposition 6, trapped after a trigger if and only if {% katex() %}A\rho \ge 1{% end %}, attributed. Proposition 7, recovery in about {% katex() %}\Delta(Ak\rho-1)/(1-A\rho){% end %} for a long spike, less the ramp before the first timeout. Corollary 4, a scaler on a debt-excluding signal is trapped at any target of 1/A or more. Layer 1 for the conditions; Layer 3 for the recovery times and the three signals.
 
-*Bill:* with two retries, a first-attempt target of a third or more turns a tenfold step into a permanent failure with capacity at twice the demand. Below that, recovery slows without bound as the target approaches a third.
+*Bill:* with two retries, a first-attempt target of a third or more turns a tenfold step into a permanent failure with capacity above the demand, twice the demand at a 50% target. Below that, recovery slows without bound as the target approaches a third.
 
 ## What This Post Did Not Claim
 
@@ -559,13 +560,13 @@ The cluster kit for this series provides a service that keeps working on abandon
 
 ### What Is Not Claimed
 
-The fluid model and the request-level model agree to within about 2% on recovery times, and both use simple service times and perfectly persistent clients. The thresholds of Propositions 6 to 8 and Corollaries 4 and 5 follow from the fluid arithmetic. The specific recovery times, the trace of the trap and the comparison of the three signals belong to the specimen. They move when its timeout, its retry counts or its dead time move.
+The fluid model and the request-level model agree to within about 2% on recovery times, and both use simple service times and perfectly persistent clients. The thresholds of Propositions 6 and 8, the recovery time of Proposition 7 and Corollaries 4 and 5 follow from the fluid arithmetic. The specific recovery times, the trace of the trap and the comparison of the three signals belong to the specimen. They move when its timeout, its retry counts or its dead time move.
 
-It has not been claimed that clean signals are wrong. With deadline propagation or cancellation, the debt does not exist and the first-attempt signal becomes the best input available. Nor has the trap condition been claimed as new. Bronson and coauthors' own example already contains it. This post's additions are the closed-form recovery time, the size of a trigger, and the condition under which a scaler holds a service in the trap.
+It has not been claimed that clean signals are wrong. With deadline propagation or cancellation, the debt does not exist and the first-attempt signal becomes the best input available. Nor has the trap condition been claimed as new. Bronson and coauthors' example already contains it. This post's additions are the closed-form recovery time, the condition under which a scaler holds a service in the trap, and the three-signal comparison.
 
 Two open questions are named on purpose. Heavy-tailed service times and bursty arrivals could produce triggers of their own, and none of the models here can show it. And the trigger test proposed in this post is destructive by design and has not been run on a real service.
 
-Two corrections follow from it. The first two posts of this series closed on the hope that a signal counting only what clients ask for would be the clean way out. This post shows, in the open, where that hope fails. And the rule of [The Shared Ancestor Problem](@/blog/2026-09-06/index.md) is confirmed: the independent signal failed for lack of power, the second of the two conditions that post stated.
+Two consequences follow from it. The first two posts of this series closed on the hope that a signal counting only what clients ask for would be the clean way out. This post shows, in the open, where that hope fails. And the rule of [The Shared Ancestor Problem](@/blog/2026-09-06/index.md) is confirmed: the independent signal failed for lack of power, the second of the two conditions that post stated.
 
 ### What Is Left Open
 
@@ -575,11 +576,10 @@ Every result in this series so far has treated the excess during the dead time a
 
 {% cognitive_map(root="Demand Is Not Debt") %}
 {
-  "intro": "An autoscaler fed only first attempts sees demand cleanly and provisions exactly the need. With timeouts, retries and servers that finish abandoned work, a trigger can leave that service failed forever with capacity at twice its demand. This post states when the failed state is permanent, how long the way back takes below that point, and why the cleanest signal is the one that stays trapped.",
   "groups": [
   {"theme": "The Debt", "c": "mint", "points": [
     [1, "Abandoned Work Is Still Served", "A request whose client timed out stays in the queue and is served for nobody. With R retries, every failing first attempt becomes A = R + 1 units of work; a budget gives 1 + beta, and layers multiply."],
-    [2, "The Trap Condition, Attributed", "After a trigger pushes waits past the timeout, the failed state is permanent iff A x rho >= 1. Bronson and coauthors' own example, stable below 150 of 300 queries a second with one retry, contains it exactly."],
+    [2, "The Trap Condition, Attributed", "After a trigger pushes waits past the timeout, the failed state is permanent iff A x rho >= 1. Bronson and coauthors' example, stable below 150 of 300 queries a second with one retry, contains it exactly."],
     [3, "Vulnerable and Invisible", "With no trigger, request-level runs at A x rho from 1.5 to 2.85 ran 20,000 s without a single timeout. The second state exists and nothing shows it."]
   ]},
   {"theme": "The Way Back", "c": "sky", "points": [
@@ -589,7 +589,7 @@ Every result in this series so far has treated the excess during the dead time a
   ]},
   {"theme": "The Signal", "c": "peach", "points": [
     [7, "Three Signals, Three Bills", "CPU recovers after 771 s at 12.5 times the needed pods; ingress rate after 266 s at 3 times; first attempts provision exactly the need and lose 99.7% of demand."],
-    [8, "The Scaler Trap", "A scaler on a debt-excluding signal holds rho at its target, so it is trapped whenever the target is at least 1/A: any target of a third or more with two retries. At 33% it recovers after 8,909 s; at 25% after 384 s."],
+    [8, "The Scaler Trap", "A scaler on a debt-excluding signal holds ρ at its target, so it is trapped whenever the target is at least 1/A: any target of a third or more with two retries. At 33% it recovers after 8,909 s; at 25% after 384 s."],
     [9, "Independence Without Power", "The independent first-attempt signal cannot see the debt, which is part of the service's state; the self-produced CPU signal can. A check needs both conditions The Shared Ancestor Problem named."]
   ]}
 ]
@@ -602,7 +602,7 @@ Every result in this series so far has treated the excess during the dead time a
 **The Debt**
 
 1. A request whose client timed out stays in the queue and is served for nobody. With R retries, every failing first attempt becomes {% katex() %}A = R + 1{% end %} units of work; a budget gives {% katex() %}1 + \beta{% end %}, and layers multiply.
-2. After a trigger pushes waits past the timeout, the failed state is permanent iff {% katex() %}A\rho \ge 1{% end %}. Bronson and coauthors' own example, stable below 150 of 300 queries a second with one retry, contains it exactly.
+2. After a trigger pushes waits past the timeout, the failed state is permanent iff {% katex() %}A\rho \ge 1{% end %}. Bronson and coauthors' example, stable below 150 of 300 queries a second with one retry, contains it exactly.
 3. With no trigger, request-level runs at {% katex() %}A\rho{% end %} from 1.5 to 2.85 ran 20,000 s without a single timeout. The second state exists and nothing shows it.
 
 **The Way Back**
@@ -619,7 +619,7 @@ Every result in this series so far has treated the excess during the dead time a
 
 </details>
 
-**Compute it.** Multiply your retry counts across every layer that retries to get A. If any layer uses a budget, use one plus the budget for that layer. Divide one by A. If your autoscaler scales on a signal that excludes retries, and its target is at or above that number, your service has a second state that a trigger can put it in. If your servers do not drop abandoned work, the same is true at fixed capacity whenever your utilization is above it.
+Multiply your retry counts across every layer that retries to get A. If any layer uses a budget, use one plus the budget for that layer. Divide one by A. If your autoscaler scales on a signal that excludes retries, and its target is at or above that number, your service has a second state that a trigger can put it in. If your servers do not drop abandoned work, the same is true at fixed capacity whenever your utilization is above it.
 
 Demand is what clients want now, and debt is what the service already agreed to do. An autoscaler that sees only the first will provision for a service that has paid its debts, and wait there, at exactly the right capacity, forever.
 

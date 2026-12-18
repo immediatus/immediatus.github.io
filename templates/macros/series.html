@@ -1,4 +1,5 @@
 {% import "macros/repo.html" as repo %}
+{% import "macros/taxonomy.html" as taxonomy_macros %}
 {% macro navigation(page) %}
   {% set_global series_name = false %}
   {% set_global series_posts = [] %}
@@ -175,3 +176,39 @@
   </div>
   {%- endif -%}
 {% endmacro series_links %}
+
+{#
+  Macro: card
+  One series as a card: title and part count, description, numbered parts, then links, tags and dates.
+
+  Parameters:
+  - posts: every post of the series, sorted by series_order
+  - shown: the posts to list, in the same order; fewer than posts on a tag page
+  - link: the series page
+  - description: whether to print the series description
+#}
+{% macro card(posts, shown, link, description=true) %}
+  {%- set lead = posts | first -%}
+  {%- set final = posts | last -%}
+  {%- set total = posts | length -%}
+  {%- set count = shown | length -%}
+  {%- set from = lead.date | date(format="%b %Y") -%}
+  {%- set to = final.date | date(format="%b %Y") %}
+<article class="series-index-item">
+  <div class="series-block-header">
+    <h2><a class="series-title" href="{{ link }}">{{ lead.extra.series_title }}</a></h2>
+    <span class="series-count">{% if count < total %}{{ count }} of {{ total }} parts{% else %}{{ total }} part{{ total | pluralize }}{% endif %}</span>
+  </div>
+  {% if description and lead.extra.series_description %}<div class="series-index-description">{{ lead.extra.series_description | safe }}</div>{% endif %}
+  {# Parts run down the first column, then the second; an odd count puts the extra part in the first #}
+  {%- set rows = (count + count % 2) / 2 %}
+  <ol class="series-preview" style="--rows: {{ rows | int }}">
+    {% for post in shown -%}
+    <li><a class="series-part-row" href="{{ post.permalink }}"><span class="series-part-no">{{ post.extra.series_order }}</span><span>{{ post.title }}</span></a></li>
+    {% endfor -%}
+  </ol>
+  <small class="series-meta">
+    <span class="post-links">{% if lead.extra.series_repo %}{{ repo::link(url=lead.extra.series_repo, label="Experiment repository: the code, results and models behind this series", text="repo") }}{% endif %}{% if lead.extra.series_doi %}{{ repo::doi(doi=lead.extra.series_doi, label="Archived release of the experiment behind this series", chip=true) }}{% endif %}{% if lead.extra.series_repo or lead.extra.series_doi %}<span class="post-links-divider" aria-hidden="true"></span>{% endif %}{{ taxonomy_macros::render_tags(page=lead, format="inline", show_separator=false) }}<span class="meta-date">{{ from }}{% if from != to %} – {{ to }}{% endif %}</span></span>
+  </small>
+</article>
+{% endmacro card %}

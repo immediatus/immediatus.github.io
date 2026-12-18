@@ -1,35 +1,36 @@
 +++
 authors = ["Yuriy Polyulya"]
 title = "Why Consistency Bugs Destroy Trust Faster Than Latency"
-description = "Users tolerate slow loads. They don't tolerate lost progress. A 16-day streak reset at midnight costs more than 300ms of latency ever could. At 3M DAU, eventual consistency creates 10.7M user-incidents per year, putting $6.5M in annual revenue at risk through the Loss Aversion Multiplier. Client-side resilience with 25x ROI prevents trust destruction that no support ticket can repair. This is the fifth constraint in the sequence."
+description = "Users tolerate slow loads; lost progress they do not forgive. A 16-day streak reset at midnight costs more than 300ms of latency ever could. At 3M DAU, eventual consistency creates 10.7M user-incidents per year and puts $6.9M of annual revenue at risk through the Loss Aversion Multiplier. Client-side resilience, at 26x ROI, prevents trust damage that no support ticket can repair."
 date = 2025-12-20
+updated = 2026-12-13
 slug = "microlearning-platform-part5-data-state"
 
 [taxonomies]
-tags = ["consistency", "caching", "microlearning"]
+tags = ["distributed-systems", "consistency", "reliability"]
 series = ["engineering-platforms-at-scale"]
 
 [extra]
 toc = false
 series_order = 5
 series_title = "Engineering Platforms at Scale: The Constraint Sequence"
-series_description = "In distributed systems, solving the right problem at the wrong time is just an expensive way to die. We've all been to the optimization buffet - tuning whatever looks tasty until things feel 'good enough.' But here's the trap: systems fail in a specific order, and each constraint gives platforms a limited window to act. The ideal system reveals its own bottleneck; if it doesn't, that's the first constraint to solve. The optimization workflow itself is part of the system under optimization."
+series_description = "In distributed systems, solving the right problem at the wrong time is an expensive way to die. Most teams have been to the optimization buffet, tuning whatever looks tasty until things feel 'good enough'. Systems fail in a specific order, and each constraint gives a platform a limited window to act. A well-built system reveals its own bottleneck; if yours does not, that is the first constraint to solve."
 
 +++
 
-Users tolerate slow loads. They don't tolerate lost progress. A streak reset at midnight costs more than 300ms of latency ever could.
+Users tolerate slow loads, but they do not tolerate lost progress, and a streak reset at midnight costs more than 300ms of latency ever could.
 
-Kira finishes her final backstroke drill at 11:58 PM. She taps "complete," sees the confetti animation, watches her streak counter tick from 16 to 17 days. She closes the app.
+Kira finishes her final backstroke drill at 11:58 PM. She taps "complete," sees the confetti animation, watches her streak counter tick from 16 to 17 days, and closes the app.
 
-At 11:59:47 PM, her phone loses cell signal in the parking garage elevator. The completion event sits in the local queue. At 12:00:03 AM, signal returns. The event posts with a server timestamp of 12:00:03 AM - the next calendar day. The streak calculation runs against the new date. Sixteen days of consistency, wiped.
+At 11:59:47 PM, her phone loses cell signal in the parking garage elevator. The completion event sits in the local queue. At 12:00:03 AM, signal returns. The event posts with a server timestamp of 12:00:03 AM, which falls on the next calendar day. The streak calculation runs against the new date and wipes out sixteen days of consistency.
 
-She opens the app the next morning. Streak: 1 day.
+When she opens the app the next morning, her streak reads 1 day.
 
-She screenshots it. Posts to Twitter. Tags the company. The support ticket arrives at 9:14 AM: "I used the app at 11:58 PM. I have the confetti screenshot. Fix this."
+She screenshots it and posts it to Twitter, tagging the company. The support ticket arrives at 9:14 AM: "I used the app at 11:58 PM. I have the confetti screenshot. Fix this."
 
-This is the fifth constraint in the sequence - and it's different from the others. Latency, protocol, encoding, cold start: these create gradual Weibull decay. Users abandon incrementally. Consistency bugs create step-function trust destruction. One incident, one screenshot, one viral post.
+This is the fifth constraint in the sequence, and it behaves differently from the others. Latency, protocol, encoding, cold start: these create gradual Weibull decay, with users abandoning a few at a time. Consistency bugs destroy trust in a single step: one incident produces one screenshot and one viral post.
 
-[Cold Start Caps Growth](/blog/microlearning-platform-part4-ml-personalization/#when-personalization-works-consistency-becomes-the-risk) ended with Sarah's progress vanishing between devices - a different user, the same failure mode. The previous posts solved how fast content reaches users and how accurately recommendations match their interests. This post solves whether users trust the platform to remember what they've done.
+[Cold Start Caps Growth](/blog/microlearning-platform-part4-ml-personalization/#when-personalization-works-consistency-becomes-the-risk) ended with Sarah's progress vanishing between devices; this is a different user with the same failure mode. The previous posts solved how fast content reaches users and how accurately recommendations match their interests. This post solves whether users trust the platform to remember what they've done.
 
 ---
 
@@ -44,7 +45,7 @@ This analysis builds on the constraints resolved in the previous posts:
 | Creator pipeline operational | <30s encoding, real-time analytics | [GPU Quotas Kill Creators](/blog/microlearning-platform-part3-creator-pipeline/) |
 | Cold start mitigated | Onboarding quiz + knowledge graph | [Cold Start Caps Growth](/blog/microlearning-platform-part4-ml-personalization/) |
 
-**If personalization is incomplete**, consistency still matters - but the user base experiencing consistency bugs is smaller (fewer retained users to anger). Fix Mode 4 first to maximize the audience that cares about streaks.
+**If personalization is incomplete**, consistency still matters, but the user base experiencing consistency bugs is smaller (fewer retained users to anger). Fix Mode 4 first to maximize the audience that cares about streaks.
 
 ### Applying the Four Laws Framework
 
@@ -52,9 +53,9 @@ The [Four Laws framework](/blog/microlearning-platform-part1-foundation/#the-mat
 
 #### The Loss Aversion Multiplier
 
-We define \\(M_{\text{loss}}\\) as the Loss Aversion Multiplier. [Behavioral economics research](https://en.wikipedia.org/wiki/Loss_aversion) establishes that losses are felt approximately \\(2\times\\) more intensely than equivalent gains. For streaks specifically, [Duolingo's internal data](https://blog.duolingo.com/how-duolingo-streak-builds-habit/) shows users with 7+ day streaks are **\\(2.3\times\\) more likely to return daily** - they've crossed from habit formation into loss aversion territory.
+We define \\(M_{\text{loss}}\\) as the Loss Aversion Multiplier. [Behavioral economics research](https://en.wikipedia.org/wiki/Loss_aversion) establishes that losses are felt approximately \\(2\times\\) more intensely than equivalent gains. For streaks specifically, [Duolingo's internal data](https://blog.duolingo.com/how-duolingo-streak-builds-habit/) shows users with 7+ day streaks are **\\(2.3\times\\) more likely to return daily**: they've crossed from habit formation into loss aversion territory.
 
-This creates an asymmetric damage function. Breaking a 16-day streak doesn't just lose one user - it triggers:
+This creates an asymmetric damage function. Breaking a 16-day streak loses more than one user. It triggers:
 
 1. **Direct churn** from the affected user (loss aversion activated)
 2. **Social amplification** (Kira's Twitter post)
@@ -74,13 +75,13 @@ Where \\(d\\) is streak length in days. At \\(d = 7\\): \\(M = 1.83\\). At \\(d 
 2.0 = 1 + \alpha \cdot \ln(1 + 7/7) = 1 + \alpha \cdot \ln(2) \Rightarrow \alpha = \frac{1.0}{0.693} = 1.44
 {% end %}
 
-We use \\(\alpha = 1.2\\) (conservative) rather than 1.44 to account for: (a) self-selection bias in Duolingo's cohort data, and (b) our platform's shorter average session length reducing emotional investment per day. **This is a hypothesized parameter** - A/B testing streak restoration (restore vs. don't restore after incident) would validate the actual multiplier.
+We use \\(\alpha = 1.2\\) (conservative) in place of 1.44 to account for: (a) self-selection bias in Duolingo's cohort data, and (b) our platform's shorter average session length reducing emotional investment per day. **This is a hypothesized parameter.** A/B testing streak restoration (restore vs. don't restore after incident) would validate the actual multiplier.
 
-**Interpretation:** Losing a 16-day streak causes \\(2.43\times\\) the churn of losing a 1-day streak. The logarithmic form reflects diminishing marginal attachment (at day 100, \\(M = 3.96\\), not \\(10\times\\) worse than day 10).
+**Interpretation:** Losing a 16-day streak causes \\(2.43\times\\) the baseline churn, about \\(2.1\times\\) that of losing a 1-day streak. The logarithmic form reflects diminishing marginal attachment (at day 100, \\(M = 4.27\\), not \\(10\times\\) worse than day 10).
 
-**Validation Protocol:** The step-function trust destruction model — where a single visible consistency failure causes immediate, non-recoverable churn — is theoretically motivated by loss aversion research (Kahneman and Tversky) but has not been empirically validated for this platform's user base.
+**Validation Protocol:** The step-function trust destruction model, in which a single visible consistency failure causes immediate, non-recoverable churn, is theoretically motivated by loss aversion research (Kahneman and Tversky) but has not been empirically validated for this platform's user base.
 
-Before committing to the full CRDT architecture based on this model, run the following RCT:
+Before committing to the full consistency architecture based on this model, run the following RCT:
 
 1. Select 500 users with streaks of 7+ days (established users with trust invested in the system)
 2. Introduce a controlled streak-counter error: plus or minus 1 day offset, corrected within 24 hours
@@ -88,22 +89,22 @@ Before committing to the full CRDT architecture based on this model, run the fol
 
 **Interpretation:**
 - If single incident causes greater than 2% churn within 24 hours: step-function model validated; proceed with full consistency architecture
-- If less than 0.5% churn: treat as gradual degradation; adjust the loss aversion multiplier from 3.2x to 1.5x before recalculating the revenue exposure; the interim actions tier may be sufficient
+- If less than 0.5% churn: treat as gradual degradation; adjust the loss aversion multiplier from the modeled 2.06x (average 10-day streak) to 1.5x before recalculating the revenue exposure; the interim actions tier may be sufficient
 
-This RCT costs approximately $0 in infrastructure (the error is synthetic and corrected) and requires approximately 1 engineer-week to instrument. It provides direct empirical calibration of the key model assumption before a $300K/year infrastructure commitment.
+This RCT costs approximately $0 in infrastructure (the error is synthetic and corrected) and requires approximately 1 engineer-week to instrument. It provides direct empirical calibration of the key model assumption before a $270K/year infrastructure commitment.
 
 #### Revenue Impact Derivation
 
 | Law | Application to Data Consistency | Result |
 | :--- | :--- | :--- |
-| **1. Universal Revenue** | \\(\Delta R = N_{\text{affected}} \times M_{\text{loss}} \times P_{\text{churn}} \times \text{LTV}\\). With 1M users experiencing visible incidents, average streak 10 days (\\(M = 2.06\\)), 15% base churn rate: 1M x 2.06 x 15% x $20.91 = **$6.5M/year** | $6.5M/year at risk |
+| **1. Universal Revenue** | \\(\Delta R = N_{\text{affected}} \times M_{\text{loss}} \times P_{\text{churn}} \times \text{LTV}\\). With 1.07M users experiencing visible incidents (10% of the 10.7M incidents derived below), average streak 10 days (\\(M = 2.06\\)), 15% base churn rate: 1.07M x 2.06 x 15% x $20.91 = **$6.9M/year** | $6.9M/year at risk |
 | **2. Abandonment Model** | Unlike Weibull decay (gradual), consistency bugs follow step-function damage. [Duolingo's Streak Freeze reduced churn by 21%](https://blog.duolingo.com/how-duolingo-streak-builds-habit/) - validating that streak protection directly impacts retention | Binary threshold: trust intact or broken |
 | **3. Theory of Constraints** | Consistency becomes binding AFTER cold start solved. Users who don't return never build streaks to lose. At 3M DAU, consistency is Mode 5 in the [constraint sequence](/blog/microlearning-platform-part1-foundation/#the-six-failure-modes) | Sequence: Latency, Protocol, Supply, Cold Start, **Consistency** |
-| **4. ROI Threshold** | Mitigation cost $264K/year vs 83% of ($6.5M + $1.5M) protected = **25x ROI** | Far exceeds 3x threshold |
+| **4. ROI Threshold** | Mitigation cost $270K/year vs 83% of ($6.9M + $1.5M) protected = **26x ROI** | Far exceeds 3x threshold |
 
-**Why consistency selectively destroys high-LTV users:** Users with 7+ day streaks are [\\(3.6\times\\) more likely to complete their learning goal](https://blog.duolingo.com/how-duolingo-streak-builds-habit/). These are your most engaged, highest-LTV users. Consistency bugs don't affect casual users (no streak to lose) - they surgically remove your power users.
+**Why consistency selectively destroys high-LTV users:** Users with 7+ day streaks are [\\(3.6\times\\) more likely to complete their learning goal](https://blog.duolingo.com/how-duolingo-streak-builds-habit/). These are your most engaged, highest-LTV users. Consistency bugs leave casual users alone (they have no streak to lose) and surgically remove your power users.
 
-**The 21% Churn Reduction Benchmark:** [Duolingo's Streak Freeze feature reduced churn by 21%](https://blog.duolingo.com/how-duolingo-streak-builds-habit/) for at-risk users. This provides an empirical upper bound: perfect streak protection yields ~21% churn reduction in the affected cohort. Our mitigation targets this benchmark.
+**The 21% Churn Reduction Benchmark:** [Duolingo's Streak Freeze feature reduced churn by 21%](https://blog.duolingo.com/how-duolingo-streak-builds-habit/) for at-risk users. That figure measures a different lever: a freeze cushions a streak the user broke by missing a day, and the user still knows the day was missed. The mitigation in this post prevents the system-caused reset itself, and an incident that never becomes visible triggers no loss aversion. The revenue model is linear in \\(N_{\text{affected}}\\), so cutting user-visible incidents by 83% cuts the revenue at risk by 83%, which is what the ROI assumes. If the protected share of revenue were only Duolingo's 21%, with support savings still tracking incidents, the ROI would be (0.21 x $6.9M + 0.83 x $1.5M) / $270K, about 10x, still above the 3x threshold.
 
 ### Self-Diagnosis: Is Consistency Causal in YOUR Platform?
 
@@ -113,7 +114,7 @@ The [Causality Test](/blog/microlearning-platform-part1-foundation/#self-diagnos
 | :--- | :--- | :--- |
 | **1. Support ticket attribution** | "Streak/progress lost" in top 3 ticket categories with >10% volume | <5% of tickets mention data loss OR issue ranks below bugs, features |
 | **2. Churn timing correlation** | Users who experience consistency incident have more than 2x the 7-day churn rate vs control (matched by tenure, engagement) | Churn rate within 1.2x of control after incident |
-| **3. Severity gradient** | Longer streaks lost cause higher churn (14-day streak loss causes 3x churn vs 3-day streak loss) | Churn independent of streak length (users don't care about streaks) |
+| **3. Severity gradient** | Longer streaks lost cause higher churn (14-day streak loss causes at least 1.5x the churn of a 3-day streak loss) | Churn independent of streak length (users don't care about streaks) |
 | **4. Recovery effectiveness** | Users who receive streak restoration have <50% churn rate vs those who don't | Restoration doesn't affect churn (damage is done, trust broken) |
 | **5. Incident clustering** | Consistency incidents cluster around midnight boundaries, regional failovers, deployment windows | Random distribution (not infrastructure-caused, likely user error) |
 
@@ -126,7 +127,7 @@ The [Causality Test](/blog/microlearning-platform-part1-foundation/#self-diagnos
 
 ## The Regression Trap: Consistency-Personalization Coupling
 
-Kira's lost streak is a visible failure. But consistency bugs have an invisible cost: they corrupt the data that feeds the personalization engine, forcing the user experience to regress from "Optimized" (Mode 4) back to "Cold Start" (Mode 1).
+Kira's lost streak is a visible failure. But consistency bugs have an invisible cost: they corrupt the data that feeds the personalization engine, forcing the user experience to regress from "Optimized" back to "Cold Start" and undoing the Mode 4 fix.
 
 If Sarah completes "Advanced EKG" on her phone, but the write is lost or delayed before she opens her laptop, the feature store serves stale data. The recommendation engine sees "Last Video: Basic EKG" and recommends "Advanced EKG" again.
 
@@ -148,11 +149,11 @@ graph TD
         Beginner -->|Result| Churn[Trust Collapse]
     end
 
-    style Bug fill:#f66,stroke:#333
-    style Mode4 fill:#f96,stroke:#333
+    style Bug fill:#ddd6fe,stroke:#7c3aed,stroke-width:2px
+    style Mode4 fill:#ddd6fe,stroke:#7c3aed,stroke-width:2px
 {% end %}
 
-This coupling means Mode 5 (Consistency) is not just about trust; it is a prerequisite for sustaining Mode 4 (Personalization). A platform with 95% consistency has a 5% error rate in its personalization inputs.
+Through this coupling, Mode 5 (Consistency) protects trust and is also a prerequisite for sustaining Mode 4 (Personalization). A platform with 95% consistency has a 5% error rate in its personalization inputs.
 
 **Cross-Persona Impact:**
 
@@ -162,17 +163,17 @@ This coupling means Mode 5 (Consistency) is not just about trust; it is a prereq
 | **Sarah** | Progress Loss (Mod 3 to 1) | Personalization reverts to "Basic EKG" | Time-to-Value collapse |
 | **Marcus** | Stale Analytics | A/B tests lose significance due to event drops | Creator churn |
 
-Consistency is the "Trust Layer" because it underpins both the user's faith in the platform and the platform's understanding of the user. Without it, the intelligence built in Part 4 dissolves into noise.
+Consistency is the "Trust Layer" because it underpins both the user's faith in the platform and the platform's understanding of the user. Without it, the intelligence built in [Cold Start Caps Growth](/blog/microlearning-platform-part4-ml-personalization/) dissolves into noise.
 
 ---
 
 ## The Temporal Invariant Problem
 
-Kira's streak reset happened because two systems disagreed about what time it was. The mobile client recorded 11:58 PM. The server recorded 12:00:03 AM. This is not a database consistency problem. This is a **temporal invariant** problem - and it's fundamentally harder than typical distributed systems challenges.
+Kira's streak reset happened because two systems disagreed about what time it was: the mobile client recorded 11:58 PM. The server recorded 12:00:03 AM. The databases agreed with each other the whole time; the failure is a **temporal invariant** problem, and it is fundamentally harder than typical distributed systems challenges.
 
 ### The Streak Invariant
 
-A streak is not a counter. It's a function over time with a specific invariant:
+A streak is a function over time with an invariant that no plain counter can express:
 
 {% katex(block=true) %}
 \text{streak}(d) =
@@ -182,11 +183,11 @@ A streak is not a counter. It's a function over time with a specific invariant:
 \end{cases}
 {% end %}
 
-Where \\(d\\) is a "calendar day" in the user's timezone. The invariant is: **a streak increments if and only if a completion event exists for that day**. This creates three engineering challenges that CAP theorem doesn't address:
+Where \\(d\\) is a "calendar day" in the user's timezone. The invariant: **a streak increments if and only if a completion event exists for that day**. This creates three engineering challenges that CAP theorem doesn't address:
 
 **1. "Day" is not a universal concept.**
 
-A "calendar day" depends on the user's timezone. When Kira completes at 11:58 PM PST, that's 7:58 AM UTC the next day. The system must decide: whose calendar matters? The answer seems obvious (user's local time), but:
+A "calendar day" depends on the user's timezone. When Kira completes at 11:58 PM PST, that's 7:58 AM UTC the next day. The system has to decide whose calendar matters. The answer seems obvious (user's local time), but:
 
 - User's device clock may be wrong ([NTP drift of 10-100ms is common](https://arpitbhayani.me/blogs/clock-sync-nightmare/), but misconfigured devices can be minutes or hours off)
 - User's timezone setting may be wrong (traveling, VPN, misconfigured device)
@@ -194,7 +195,7 @@ A "calendar day" depends on the user's timezone. When Kira completes at 11:58 PM
 
 **2. The invariant is non-monotonic.**
 
-Most distributed systems optimizations assume monotonicity - values only increase, or operations only add to a set. Streaks violate this: missing one day resets the counter to zero. This non-monotonicity creates a discontinuity at the midnight boundary that [CRDTs cannot express](#why-crdts-cannot-solve-this).
+Most distributed systems optimizations assume monotonicity: values only increase, or operations only add to a set. Streaks violate this: missing one day resets the counter to zero. This non-monotonicity creates a discontinuity at the midnight boundary that [CRDTs cannot express](#why-crdts-cannot-solve-this).
 
 **3. Network delay creates causal violations.**
 
@@ -204,25 +205,25 @@ Kira sees confetti at 11:58 PM. In her mental model, the completion is saved. Bu
 
 Standard distributed systems consistency models address a different question: "Do all nodes agree on the current state?" The consistency hierarchy ([Jepsen's analysis](https://jepsen.io/consistency)) ranges from eventual consistency to linearizability, each providing stronger guarantees about agreement.
 
-But streak consistency requires answering a harder question: **"What time did this event actually happen?"** This is not about agreement between nodes - it's about establishing ground truth for wall-clock time in a system where:
+But streak consistency requires answering a harder question: **"What time did this event actually happen?"** Agreement between nodes is the easy part; the hard part is establishing ground truth for wall-clock time in a system where:
 
 1. Clocks drift ([quartz oscillators drift 10-100 ppm](https://medium.com/@franciscofrez/the-problems-of-distributed-systems-part-3-unreliable-clocks-a10c0fba0de4))
 2. Networks have variable latency (50-500ms on mobile)
 3. The "correct" time depends on the user's location
 
-Google solved this with TrueTime. Most systems don't have GPS receivers in every datacenter. We need a different approach.
+Google solved this with TrueTime, but most systems don't have GPS receivers in every datacenter, so they need a different approach.
 
 ---
 
 ## Why CRDTs Cannot Solve This
 
-The instinctive response to distributed state is "use CRDTs" - Conflict-free Replicated Data Types that guarantee eventual convergence without coordination. For counters, this works beautifully. For streaks, it fails mathematically.
+The instinctive response to distributed state is "use CRDTs", Conflict-free Replicated Data Types that guarantee eventual convergence without coordination. The approach works beautifully for counters and fails mathematically for streaks.
 
 ### The Convergence ≠ Correctness Problem
 
-[CRDTs guarantee convergence](https://crdt.tech/): all replicas will eventually reach the same state, regardless of the order operations are applied. This is achieved through algebraic properties - operations must be commutative, associative, and idempotent, forming a [join-semilattice](https://en.wikipedia.org/wiki/Semilattice).
+[CRDTs guarantee convergence](https://crdt.tech/): all replicas will eventually reach the same state, regardless of the order operations are applied. They achieve this through algebraic properties: operations must be commutative, associative, and idempotent, forming a [join-semilattice](https://en.wikipedia.org/wiki/Semilattice).
 
-But convergence says nothing about correctness. Consider:
+But convergence says nothing about correctness, as the following case shows:
 
 {% katex(block=true) %}
 \begin{aligned}
@@ -238,11 +239,11 @@ A streak requires more than convergence. It requires the invariant: "streak = N 
 
 **G-Counter (Grow-only Counter):** Can only increment. Streaks must reset to 0 on missed days. The operation `streak = 0` (reset) is non-monotonic and violates the semilattice requirement.
 
-**PN-Counter (Positive-Negative Counter):** Tracks increments and decrements separately. Streaks don't decrement - they reset. A 16-day streak with one missed day doesn't become 15; it becomes 0. The reset operation cannot be modeled as a decrement.
+**PN-Counter (Positive-Negative Counter):** Tracks increments and decrements separately. Streaks never decrement; they reset. A 16-day streak with one missed day drops to 0, where a decrement would leave 15. The reset operation cannot be modeled as a decrement.
 
-**LWW-Register (Last-Write-Wins):** Uses timestamps to resolve conflicts. But whose timestamp? If the client says 11:58 PM and the server says 12:00:03 AM, LWW just picks the later one - which is exactly wrong for streak calculation.
+**LWW-Register (Last-Write-Wins):** Uses timestamps to resolve conflicts, which raises the question of whose timestamp counts. If the client says 11:58 PM and the server says 12:00:03 AM, LWW just picks the later one, which is exactly wrong for streak calculation.
 
-**Bounded Counter:** The [closest match](https://www.bartoszsypytkowski.com/state-based-crdts-bounded-counter/) - maintains an invariant like "value \\(\geq 0\\)" using rights-based escrow. But the streak invariant isn't "value \\(\geq 0\\)." It's "value = f(completion_history)." The invariant depends on external state (the completion log), not just the counter value.
+**Bounded Counter:** The [closest match](https://www.bartoszsypytkowski.com/state-based-crdts-bounded-counter/): it maintains an invariant like "value \\(\geq 0\\)" using rights-based escrow. The streak invariant has a different form from "value \\(\geq 0\\)": it is "value = f(completion_history)." The invariant depends on external state (the completion log) as well as the counter value.
 
 ### The Mathematical Argument
 
@@ -256,7 +257,7 @@ Formally, a CRDT merge function must satisfy three algebraic properties:
 \end{aligned}
 {% end %}
 
-The streak invariant cannot be expressed as a CRDT merge function. Consider two concurrent events:
+The streak invariant cannot be expressed as a CRDT merge function. Take two concurrent events:
 
 {% katex(block=true) %}
 \begin{aligned}
@@ -268,13 +269,13 @@ The streak invariant cannot be expressed as a CRDT merge function. Consider two 
 \end{aligned}
 {% end %}
 
-A CRDT merge function must produce the same result regardless of arrival order. But the *correct* streak value depends on whether the completion arrived before midnight - a temporal fact that CRDT semantics cannot capture.
+A CRDT merge function must produce the same result regardless of arrival order. But the *correct* streak value depends on whether the completion arrived before midnight, a temporal fact that CRDT semantics cannot capture.
 
 {% katex(block=true) %}
 \text{merge}(A, B) \neq \text{merge}(B, A) \text{ when correctness is defined temporally}
 {% end %}
 
-The merge function must know wall-clock order - but CRDTs are explicitly designed to work without temporal coordination. The streak problem requires exactly what CRDTs avoid.
+The merge function must know wall-clock order, yet CRDTs are explicitly designed to work without temporal coordination. The streak problem requires exactly what CRDTs avoid.
 
 ---
 
@@ -282,11 +283,11 @@ The merge function must know wall-clock order - but CRDTs are explicitly designe
 
 If CRDTs can't help and we need temporal ordering, we must answer the fundamental question: **whose clock is authoritative?**
 
-This is exactly the problem Google solved with [TrueTime](https://cloud.google.com/spanner/docs/true-time-external-consistency) for Spanner - GPS receivers and atomic clocks in every datacenter providing uncertainty bounds of 1-7ms. Most systems don't have this luxury. [CockroachDB's approach](https://www.cockroachlabs.com/blog/living-without-atomic-clocks/) - using Hybrid Logical Clocks with a 500ms uncertainty interval - shows how to achieve similar guarantees on commodity hardware.
+This is exactly the problem Google solved with [TrueTime](https://cloud.google.com/spanner/docs/true-time-external-consistency) for Spanner, with GPS receivers and atomic clocks in every datacenter providing uncertainty bounds of 1-7ms. Most systems don't have this luxury. [CockroachDB's approach](https://www.cockroachlabs.com/blog/living-without-atomic-clocks/), which uses Hybrid Logical Clocks with a 500ms uncertainty interval, shows how to achieve similar guarantees on commodity hardware.
 
 ### The Uncertainty Interval Problem
 
-When CockroachDB starts a transaction, it establishes an **uncertainty interval**: [commit_timestamp, commit_timestamp + max_offset]. The [default max_offset is 500ms](https://www.cockroachlabs.com/blog/clock-management-cockroachdb/). Values with timestamps in this interval are "uncertain" - they might be in the past or future relative to the reader.
+When CockroachDB starts a transaction, it establishes an **uncertainty interval**: [commit_timestamp, commit_timestamp + max_offset]. The [default max_offset is 500ms](https://www.cockroachlabs.com/blog/clock-management-cockroachdb/). Values with timestamps in this interval are "uncertain": they might be in the past or future relative to the reader.
 
 For streaks, we face an analogous problem:
 
@@ -312,11 +313,11 @@ If midnight falls within this interval, we cannot determine with certainty which
 
 **Sources of legitimate client-server time difference:**
 
-| Source | Distribution | p99 Value | Source |
+| Source | Distribution | Tail Value (p99 unless noted) | Source |
 | :--- | :--- | ---: | :--- |
 | NTP clock drift | [10-100ms typical](https://arpitbhayani.me/blogs/clock-sync-nightmare/) | 100ms | Public internet sync |
 | Mobile network RTT | Log-normal | 500ms | [Speedtest global data](https://www.speedtest.net/global-index) |
-| Offline queue delay | Exponential tail | 5 min | Elevator, tunnel, airplane |
+| Offline queue delay | Exponential tail | 5 min (p99.7) | Elevator, tunnel, airplane |
 | Device clock misconfiguration | Rare but extreme | Hours | User error, timezone bugs |
 
 **CockroachDB's approach:** Nodes [automatically shut down if clock offset exceeds the threshold](https://www.cockroachlabs.com/blog/clock-management-cockroachdb/) to prevent anomalies. We can't shut down users, but we can apply similar logic:
@@ -326,13 +327,13 @@ If midnight falls within this interval, we cannot determine with certainty which
 {% end %}
 
 **The 5-minute window captures:**
-- 99.7% of network delays (\\(3\sigma\\) coverage)
+- 99.7% of offline-queue delays, and every network delay well past the 500ms p99
 - Elevator/tunnel offline scenarios
 - Brief airplane mode periods
 
 **What happens outside the window:**
 - \\(\|t_{\text{client}} - t_{\text{server}}\| > 5\text{ min}\\): Flag for review, don't auto-reject
-- Fail open (preserve streak, log for audit) rather than fail closed (lose streak)
+- Fail open (preserve streak, log for audit) instead of failing closed (losing the streak)
 - Manual review catches actual abuse; false positives don't harm users
 
 ### The Dual-Timestamp Protocol
@@ -346,7 +347,7 @@ Every completion event carries both timestamps:
 | `client_timezone` | IANA timezone ID | Calendar day determination |
 | `sequence_number` | Monotonic client counter | Causality ordering within session |
 
-**Streak calculation uses `client_timestamp` and `client_timezone`** - the user's perceived reality. The `server_timestamp` provides the trust bound check.
+**Streak calculation uses `client_timestamp` and `client_timezone`**: the user's perceived reality. The `server_timestamp` provides the trust bound check.
 
 **Why IANA timezone ID, not UTC offset:** UTC offsets don't capture daylight saving transitions. A user in `America/New_York` needs their streak calculated against ET rules, which change twice yearly. [Storing the IANA identifier](https://zachholman.com/talk/utc-is-enough-for-everyone-right) ensures correct calendar day boundaries even as rules change.
 
@@ -354,7 +355,7 @@ Every completion event carries both timestamps:
 
 ## Database Selection: The CAP Trade-Off
 
-With the temporal invariant understood, database selection becomes clearer. The question is not "which database is fastest" but "which consistency model protects the invariant?"
+With the temporal invariant understood, database selection becomes clearer. The right question is "which consistency model protects the invariant?", and raw database speed comes second.
 
 **CAP theorem reality:** In any distributed database, you choose two of three:
 - **Consistency (C):** All nodes see the same data at the same time
@@ -377,11 +378,11 @@ graph TD
     A --> AP
     P --> AP
 
-    style CP fill:#90EE90
-    style AP fill:#FFB6C1
+    style CP fill:#ddd6fe,stroke:#7c3aed,stroke-width:2px
+    style AP fill:#ddd6fe,stroke:#7c3aed,stroke-width:2px
 {% end %}
 
-Network partitions happen. Undersea cables get cut. Data centers lose connectivity. P is not optional. The real choice is C or A.
+Network partitions happen: undersea cables get cut and data centers lose connectivity. Partition tolerance is therefore mandatory, and the real choice is between C and A.
 
 ### The One-Way Door: CP vs AP
 
@@ -392,7 +393,7 @@ Network partitions happen. Undersea cables get cut. Data centers lose connectivi
 
 **Decision: CockroachDB (CP).**
 
-Streaks are financial data. Users build emotional investment over weeks. Losing a streak to eventual consistency is not a recoverable error - the trust damage is permanent. We accept write unavailability in minority regions during partitions (rare: <0.1% of time) to guarantee consistency for 100% of reads.
+Streaks deserve the care given to financial data, because users build emotional investment in them over weeks. Losing a streak to eventual consistency cannot be undone, because the trust damage is permanent. We accept write unavailability in minority regions during partitions (rare: <0.1% of time) to guarantee consistency for 100% of reads.
 
 ### Technology Comparison
 
@@ -407,7 +408,7 @@ CockroachDB wins on PostgreSQL compatibility (existing tooling, ORMs, migration 
 
 ### REGIONAL BY ROW: GDPR Compliance Without Cross-Region Latency
 
-Sophia (EU resident) creates an account. Her profile row must stay in eu-west-1 - physically, not just logically. GDPR requires EU personal data to remain in EU jurisdiction.
+Sophia (EU resident) creates an account. Her profile row must stay in eu-west-1 physically as well as logically. GDPR requires EU personal data to remain in EU jurisdiction.
 
 **Implementation:** CockroachDB's REGIONAL BY ROW locality places each row on nodes matching its region column. The user_profiles table includes a user_region column that determines physical placement.
 
@@ -420,7 +421,7 @@ When Sophia's profile is created with region set to eu-west-1:
 **VPN misrouting mitigation:**
 Sophia connects to her corporate VPN in New York. GeoDNS sees a NY IP and routes to us-east-1. Without detection, she pays 80-120ms cross-region penalty on every request.
 
-The fix: JWT tokens include the user's home region. When the us-east-1 API detects a mismatch between token region and server region, it responds with HTTP 307 redirect to the correct regional endpoint. First request pays one extra RTT; subsequent requests use the correct region (client caches the redirect).
+The fix is to include the user's home region in JWT tokens. When the us-east-1 API detects a mismatch between token region and server region, it responds with HTTP 307 redirect to the correct regional endpoint. First request pays one extra RTT; subsequent requests use the correct region (client caches the redirect).
 
 Affects 4% of users (VPN users, business travelers). Cost: ~80ms one-time penalty per session.
 
@@ -432,21 +433,21 @@ Affects 4% of users (VPN users, business travelers). Cost: ~80ms one-time penalt
 | 5-region (GDPR + latency) | $40K/mo | $22K/mo | $25K/mo | $87K/mo |
 | **Multiplier** | 5x | 1.8x | 5x | **3.5x** |
 
-CockroachDB scales \\(1.8\times\\) (not \\(5\times\\)) because database replication is shared infrastructure - cross-region Raft consensus doesn't require full node duplication per region.
+CockroachDB scales \\(1.8\times\\) (well short of \\(5\times\\)) because database replication is shared infrastructure: cross-region Raft consensus doesn't require full node duplication per region.
 
 ### Cost Reality
 
-Database cost follows the [infrastructure scaling model](/blog/microlearning-platform-part1-foundation/#infrastructure-cost-scaling-calculations) established in [Latency Kills Demand](/blog/microlearning-platform-part1-foundation/). The key insight: **strong consistency costs \\(2{-}3\times\\) more than eventual consistency** - and it's worth paying.
+Database cost follows the [infrastructure scaling model](/blog/microlearning-platform-part1-foundation/#infrastructure-cost-scaling-calculations) established in [Latency Kills Demand](/blog/microlearning-platform-part1-foundation/). In short, **strong consistency costs \\(2{-}3\times\\) more than eventual consistency**, and it is worth paying.
 
 | Choice | Cost/DAU | Annual @3M DAU | Trade-off |
 | :--- | ---: | ---: | :--- |
 | CockroachDB (CP, managed) | $0.050 | $1.8M | Strong consistency, GDPR compliance, no ops burden |
 | Cassandra (AP, managed) | $0.020 | $720K | Eventual consistency, streak corruption risk |
-| Self-hosted CockroachDB | $0.030 + 2 SREs | $1.4M + $300K | Lower nominal, higher TCO |
+| Self-hosted CockroachDB | $0.030 + 2 SREs | $1.1M + $300K = $1.4M | Lower TCO on paper, but adds operational risk and on-call burden |
 
-The $1.1M/year premium for managed CockroachDB over Cassandra is justified by the [$6.5M/year revenue at risk](#applying-the-four-laws-framework) from streak corruption. This is not a close call.
+The $1.1M/year premium for managed CockroachDB over Cassandra is justified by the [$6.9M/year revenue at risk](#applying-the-four-laws-framework) from streak corruption. This is not a close call.
 
-Decision: Managed CockroachDB. DevOps complexity isn't a core competency for a learning platform.
+Decision: Managed CockroachDB. Running complex database operations is outside a learning platform's core competency.
 
 ### Architectural Reality
 
@@ -457,7 +458,7 @@ CockroachDB chooses CP. During a network partition:
 
 **Deriving the 0.1% partition unavailability:**
 
-[AWS maintained 99.982% uptime in 2024](https://www.datastackhub.com/insights/cloud-downtime-statistics/), implying 0.018% downtime = 94.6 minutes/year of total outage. However, CockroachDB's CP model creates unavailability beyond AWS outages - any network partition between regions triggers minority-side write blocking.
+[AWS maintained 99.982% uptime in 2024](https://www.datastackhub.com/insights/cloud-downtime-statistics/), implying 0.018% downtime = 94.6 minutes/year of total outage. However, CockroachDB's CP model creates unavailability beyond AWS outages: any network partition between regions triggers minority-side write blocking.
 
 {% katex(block=true) %}
 \begin{aligned}
@@ -471,7 +472,7 @@ CockroachDB chooses CP. During a network partition:
 
 The 0.1% figure is conservative (rounds up) and represents worst-case for users in minority regions during partitions. Users in majority regions experience near-zero write unavailability.
 
-This trade-off is correct. A user who can't write for 5 minutes during a partition is inconvenienced. A user whose streak is corrupted by eventual consistency is gone.
+This trade-off is the right one: a user who can't write for 5 minutes during a partition is inconvenienced, while a user whose streak is corrupted by eventual consistency is gone.
 
 ---
 
@@ -502,13 +503,13 @@ H(C, N, \alpha) = \frac{\sum_{i=1}^{C} i^{-\alpha}}{\sum_{i=1}^{N} i^{-\alpha}} 
 With 3M user profiles, \\(\alpha = 0.8\\), and L1 capacity of 100K entries (aggregated across servers):
 
 {% katex(block=true) %}
-H_{L1} = \frac{100\text{K}^{0.2}}{3\text{M}^{0.2}} = \frac{10.0}{24.6} = 0.41
+H_{L1} = \frac{100\text{K}^{0.2}}{3\text{M}^{0.2}} = \frac{10.0}{19.7} = 0.51
 {% end %}
 
-But L1 is per-server (10K each), not aggregated. With sticky sessions routing 60% of requests to the same server:
+L1 is per-server (10K each), and the caches are not aggregated. With sticky sessions routing 60% of requests to the same server:
 
 {% katex(block=true) %}
-H_{L1,\text{effective}} = 0.60 \times 0.41 + 0.40 \times 0.15 = 0.31 + 0.06 = 0.37
+H_{L1,\text{effective}} = 0.60 \times 0.51 + 0.40 \times 0.15 = 0.31 + 0.06 = 0.37
 {% end %}
 
 Empirically, hot user concentration is higher than pure Zipf (power users access \\(10\times\\) more frequently). Adjusted L1 hit rate: **60%**.
@@ -516,12 +517,12 @@ Empirically, hot user concentration is higher than pure Zipf (power users access
 **L2 cache (10M entries):**
 
 {% katex(block=true) %}
-H_{L2} = \frac{10\text{M}^{0.2}}{3\text{M}^{0.2}} = \frac{25.1}{24.6} = 1.02 \rightarrow \text{capped at } 100\%
+H_{L2} = \frac{10\text{M}^{0.2}}{3\text{M}^{0.2}} = \frac{25.1}{19.7} = 1.27 \rightarrow \text{capped at } 100\%
 {% end %}
 
 L2 can hold all 3M user profiles plus 7M feature vectors. However, TTL expiration (1-hour) and write invalidation reduce effective coverage. The 25% L2 hit rate represents requests that miss L1 but hit L2 before expiration.
 
-**Miss rate (database):** \\(1 - 0.60 - 0.25 = 0.15\\) (15%)
+**Miss rate (database):** \\(1 - 0.60 - 0.25 = 0.15\\) (15%). This is the miss rate for user-state reads across all traffic; the feature store from [Cold Start Caps Growth](/blog/microlearning-platform-part4-ml-personalization/) keeps its own hot set and misses under 5%.
 
 ### Average and Percentile Latencies
 
@@ -550,7 +551,7 @@ T_{99} &\approx 10\text{ms} + 0.933 \times 5\text{ms} = 14.7\text{ms} \approx 15
 \end{aligned}
 {% end %}
 
-Target: <10ms median, <15ms P99. Achieved.
+Target: <10ms median, <15ms P99, both achieved.
 
 {% mermaid() %}
 sequenceDiagram
@@ -578,10 +579,10 @@ sequenceDiagram
 
 ### L1: In-Process Cache (Caffeine)
 
-No network roundtrip. The fastest possible data access.
+With no network roundtrip, this is the fastest possible data access.
 
 - **Size:** 10K entries per app server (hot data only)
-- **TTL:** 5 minutes (aggressive - accepts some staleness for speed)
+- **TTL:** 5 minutes (aggressive; accepts some staleness for speed)
 - **Eviction:** LRU (Least Recently Used)
 
 **The invalidation problem:** 10 app servers each have independent L1 caches. User updates profile on server-A. Server-B still has stale data for up to 5 minutes.
@@ -590,18 +591,18 @@ No network roundtrip. The fastest possible data access.
 
 ### L2: Distributed Cache (Valkey Cluster)
 
-Shared across all app servers. Consistency at network cost.
+Shared across all app servers, it buys consistency at the cost of a network hop.
 
 - **Size:** 10M entries (user profiles: 3M, video metadata: 50K, feature store vectors: 7M)
 - **TTL:** 1 hour (balances freshness vs hit rate)
 - **Latency:** 4-5ms (network roundtrip to Valkey cluster)
 - **Cost:** $0.020/DAU ($60K/month at 3M DAU)
 
-The feature store from [Cold Start Caps Growth](/blog/microlearning-platform-part4-ml-personalization/#multi-stage-recommendation-engine) lives here. User embeddings, watch history vectors, and collaborative filtering signals - all pre-computed and cached for the 10ms ranking budget.
+The feature store from [Cold Start Caps Growth](/blog/microlearning-platform-part4-ml-personalization/#multi-stage-recommendation-engine) lives here. User embeddings, watch history vectors, and collaborative filtering signals are all pre-computed and cached for the 10ms ranking budget.
 
 ### Cache Warming: Avoiding Cold Start Spikes
 
-After deployment, caches are empty. First requests hit database directly.
+After deployment, caches are empty and the first requests hit the database directly.
 
 | Strategy | Behavior | Trade-off |
 | :--- | :--- | :--- |
@@ -609,7 +610,7 @@ After deployment, caches are empty. First requests hit database directly.
 | **Pre-warming** | Load top 10K profiles during deployment | Deployment takes 2-3 minutes longer |
 | **Hybrid** | Pre-warm power users, lazy-warm everyone else | Protects highest-value cohort |
 
-Decision: Hybrid. Power users (top 10% by engagement) are pre-warmed. They generate 40% of requests. The remaining 60% lazy-warm on first access.
+Decision: Hybrid. Power users (the top 10K by engagement) are pre-warmed; everyone else lazy-warms on first access.
 
 ### Architectural Reality
 
@@ -623,16 +624,16 @@ Decision: Hybrid. Power users (top 10% by engagement) are pre-warmed. They gener
 
 Sarah scores 100% on the Module 2 diagnostic. The knowledge graph from [Cold Start Caps Growth](/blog/microlearning-platform-part4-ml-personalization/#knowledge-graph-architecture-prerequisite-chains) marks Module 2 as mastered, skipping 45 minutes of content she already knows.
 
-This requires the quiz system to update her profile in <100ms - fast enough that the recommendation engine sees her mastery before she swipes to the next video.
+This requires the quiz system to update her profile in <100ms, fast enough that the recommendation engine sees her mastery before she swipes to the next video.
 
 ### Hybrid Storage: PostgreSQL + CockroachDB
 
 | Data Type | Storage | Why | Cost |
 | :--- | :--- | :--- | ---: |
-| Quiz questions (500K) | PostgreSQL | Read-only after creation, read-optimized | $0.001/DAU |
+| Quiz questions (500K) | PostgreSQL | Read-only after creation, read-optimized | $0.003/DAU |
 | User answers (100M records) | CockroachDB | Financial data (XP, badges), requires strong consistency | $0.050/DAU |
 
-**Why not store everything in CockroachDB?** 50x cost difference. Quiz questions are immutable after creation - they don't need multi-region ACID. User answers affect XP, streaks, and learning paths - they do.
+**Why not store everything in CockroachDB?** About 17x cost difference. Quiz questions are immutable after creation, so they don't need multi-region ACID. User answers affect XP, streaks, and learning paths, so they do need it.
 
 ### Quiz Delivery: <300ms Budget
 
@@ -640,7 +641,7 @@ The <300ms video start latency from [Protocol Choice Locks Physics](/blog/microl
 
 | Step | Latency | Source |
 | :--- | ---: | :--- |
-| Quiz lookup (PostgreSQL) | 10-15ms | L2 cache hit after first fetch |
+| Quiz lookup (PostgreSQL) | 10-15ms | First fetch; L2 cache hits after that |
 | Answer submission | 5-10ms | Network RTT |
 | Server validation | 10-15ms | CockroachDB write (XP update) |
 | **Total** | **25-40ms** | Well within 300ms budget |
@@ -659,29 +660,30 @@ Total cascade: <100ms (parallel where possible).
 
 ### Spaced Repetition Schedule
 
-The SM-2 algorithm from [Cold Start Caps Growth](/blog/microlearning-platform-part4-ml-personalization/#spaced-repetition) schedules review based on quiz performance:
+The SM-2 algorithm from [Cold Start Caps Growth](/blog/microlearning-platform-part4-ml-personalization/#spaced-repetition-system-fighting-the-forgetting-curve) schedules review based on quiz performance:
 
 | Performance | Next Review | Ease Factor Adjustment |
 | :--- | :--- | :--- |
-| 100% correct | 7 days | +0.1 (easier next time) |
-| 80% correct | 3 days | No change |
-| <60% correct | 1 day | -0.2 (more frequent review) |
+| 100% correct | Day 1, 3, 8, 21, ... | +0.10 (EF 2.60, easier next time) |
+| 80% correct | Day 1, 3, 8, 20, ... | No change (EF 2.50) |
+| 60% correct | Day 1, 3, 7, 17, ... | -0.14 (EF 2.36) |
+| <60% correct | Interval resets to 1 day | -0.32 at 40% (EF 2.18, more frequent review) |
 
 Storage: PostgreSQL table `(user_id, video_id, next_review_date, ease_factor)`. Daily job scans due reviews, feeds into recommendation engine.
 
 ### Architectural Reality
 
-- **Quiz questions in PostgreSQL** save $147K/year vs CockroachDB at 3M DAU (50x cost difference, 500K records)
-- **User answers in CockroachDB** cost $150K/year but protect streak/XP consistency (non-negotiable)
-- **Hybrid is correct** - match storage tier to consistency requirements, not to logical grouping
+- **Quiz questions in PostgreSQL** save $141K/month vs CockroachDB at 3M DAU (about 17x cost difference, 500K records)
+- **User answers in CockroachDB** cost $150K/month but protect streak/XP consistency (non-negotiable)
+- **Hybrid is correct**: match storage tier to consistency requirements, whatever the logical grouping
 
 ---
 
 ## Client-Side State Resilience: Preventing Kira's Streak Reset
 
-Back to Kira's problem. She completed the video at 11:58 PM. The server recorded 12:00:03 AM. Her 16-day streak became 1 day.
+Return to Kira: she completed the video at 11:58 PM, the server recorded 12:00:03 AM, and her 16-day streak became 1 day.
 
-At scale, consistency incidents are inevitable. The question is: which engineering failure modes dominate, and which can be mitigated?
+At scale, consistency incidents are inevitable. The engineering question is which failure modes dominate and which can be mitigated.
 
 ### Five Engineering Failure Modes
 
@@ -702,13 +704,13 @@ The dominant mode is **network transitions** (mobile users switching networks mi
 \text{Sessions/day} &= 3\text{M DAU} \times 2 \text{ sessions/user} = 6\text{M} \\
 \text{State-changing actions/session} &= 10 \text{ (completions, quizzes, XP grants)} \\
 \text{Total actions/day} &= 60\text{M} \\
-\text{Incident rate} &= 0.05\% \text{ (network transitions: 2-5\% × partial failure rate)} \\
-\text{Incidents/day} &= 60\text{M} \times 0.0005 = 30\text{K} \\
-\text{Incidents/year} &= 30\text{K} \times 365 = \mathbf{10.95\text{M}} \approx 10.7\text{M}
+\text{Incident rate} &= 0.049\% \text{ (network transitions: 2-5\% × partial failure rate)} \\
+\text{Incidents/day} &= 60\text{M} \times 0.00049 \approx 29.4\text{K} \\
+\text{Incidents/year} &= 29.4\text{K} \times 365 \approx \mathbf{10.7\text{M}}
 \end{aligned}
 {% end %}
 
-Of these 10.7M incidents, approximately 10% (1.07M) are user-visible - the rest are silently reconciled by client-side retry or nightly jobs. With the [Loss Aversion Multiplier](#the-loss-aversion-multiplier) applied to streak lengths, visible incidents map to the [$6.5M revenue at risk](#applying-the-four-laws-framework) derived earlier.
+Of these 10.7M incidents, approximately 10% (1.07M) are user-visible; the rest are silently reconciled by client-side retry or nightly jobs. With the [Loss Aversion Multiplier](#the-loss-aversion-multiplier) applied to streak lengths, visible incidents map to the [$6.9M revenue at risk](#applying-the-four-laws-framework) derived earlier.
 
 ## Interim Actions
 
@@ -716,13 +718,13 @@ Before the full consistency architecture is deployed, three measures can be impl
 
 **1. Server-Side Last-Write-Wins for Streak Data**
 
-Implement server-side last-write-wins (LWW) conflict resolution for the streak counter and daily completion fields. When two writes arrive for the same user's streak data (common in offline-then-sync scenarios), the server accepts the later timestamp rather than merging arbitrarily. This eliminates visible streak resets from write-write races — the most common and most trust-damaging consistency failure.
+Implement server-side last-write-wins (LWW) conflict resolution for the streak counter and daily completion fields. When two writes arrive for the same user's streak data (common in offline-then-sync scenarios), the server accepts the later timestamp; it never merges arbitrarily. This eliminates visible streak resets from write-write races, the most common and most trust-damaging consistency failure.
 
-Coverage: approximately 80% of reported consistency incidents in streak-tracking systems arise from write-write races rather than partition events. Engineering cost: 1-2 engineer-weeks. Infrastructure cost: zero beyond developer time.
+Coverage: approximately 80% of reported consistency incidents in streak-tracking systems arise from write-write races; few trace to partition events. Engineering cost: 1-2 engineer-weeks. Infrastructure cost: zero beyond developer time.
 
 **2. Client-Side Local Cache with 30-Minute TTL**
 
-Store the user's learning state (current streak, session progress, recent achievements) in local storage with a 30-minute TTL. When a network request fails, serve from cache rather than showing an error or clearing state. When the cache expires and the network is still unavailable, degrade gracefully (hide streak counter rather than show stale or incorrect data).
+Store the user's learning state (current streak, session progress, recent achievements) in local storage with a 30-minute TTL. When a network request fails, serve from cache instead of showing an error or clearing state. When the cache expires and the network is still unavailable, degrade gracefully (hide the streak counter instead of showing stale or incorrect data).
 
 This masks brief network partitions that are common on mobile connections (subway tunnels, elevator dead zones, building entry points). Engineering cost: 3-5 engineer-days. User impact: eliminates approximately 60% of "my streak disappeared" support tickets attributable to brief disconnections.
 
@@ -730,9 +732,9 @@ This masks brief network partitions that are common on mobile connections (subwa
 
 For the user_state table (the highest-trust data: streak count, cumulative progress, subscription status), implement cross-region read-after-write consistency. After a write is acknowledged, route the user's next read to the same regional primary for a 10-second window, ensuring they see their own write regardless of replication lag.
 
-Cost: approximately 8ms additional latency on post-write reads, affecting approximately 2% of all read requests (those immediately following a write). This is within the 100ms budget established in Part 1. Annual infrastructure cost: approximately $4K in additional cross-region replication traffic.
+Cost: approximately 8ms additional latency on post-write reads, affecting approximately 2% of all read requests (those immediately following a write). This is within the 100ms budget established in [Latency Kills Demand](/blog/microlearning-platform-part1-foundation/#architectural-drivers). Annual infrastructure cost: approximately $4K in additional cross-region replication traffic.
 
-**Cumulative effect of interim actions:** Reduces consistency-related incidents by approximately 85%, at a cost of approximately $4K/year in infrastructure and 3-4 engineer-weeks of implementation. This is not a substitute for full consistency architecture at 50M DAU — but it changes the failure mode from "visible trust destruction" to "rare edge cases" while the full architecture is built.
+**Cumulative effect of interim actions:** Reduces user-visible consistency incidents by approximately 80%, at a cost of approximately $4K/year in infrastructure and 3-4 engineer-weeks of implementation. It cannot replace full consistency architecture at 50M DAU, but it changes the failure mode from "visible trust destruction" to "rare edge cases" while the full architecture is built.
 
 ---
 
@@ -770,7 +772,7 @@ sequenceDiagram
 **The Pattern ([Android's official guidance](https://developer.android.com/topic/architecture/data-layer/offline-first)):**
 
 1. **Persist first, network second**: Every completion is written to SQLite/Room before attempting network sync
-2. **UI reflects local state**: Success animation plays from local state, not server confirmation
+2. **UI reflects local state**: Success animation plays from local state without waiting for server confirmation
 3. **Background sync queue**: Operations are queued and retried with exponential backoff
 4. **Idempotent operations**: Client-generated UUIDs ensure retries don't create duplicates
 
@@ -782,7 +784,7 @@ sequenceDiagram
 
 The midnight boundary problem requires special handling. Video completed at 11:58 PM must be recorded as 11:58 PM, even if the server receives it at 12:00:03 AM.
 
-The solution: completions table stores both server_timestamp (when the server received the event) and client_timestamp (when the user actually completed the video). Streak calculations use client_timestamp, not server_timestamp. When Kira completes a video at 11:58 PM but the server receives it at 12:00:03 AM the next day, the streak calculation counts the completion against January 15th (client time), not January 16th (server time).
+The fix is a completions table that stores both server_timestamp (when the server received the event) and client_timestamp (when the user actually completed the video). Streak calculations use client_timestamp; server_timestamp is ignored for this purpose. When Kira completes a video at 11:58 PM but the server receives it at 12:00:03 AM the next day, the streak calculation counts the completion against January 15th (client time), not January 16th (server time).
 
 **Trade-off:** Trusting client timestamps opens abuse vector (users could fake timestamps). Mitigation: server validates that client_timestamp is within 5 minutes of server_timestamp. Larger gaps require manual review.
 
@@ -795,13 +797,13 @@ The solution: completions table stores both server_timestamp (when the server re
 | Spotty rural connectivity | 1-3min | Covered |
 | Deliberate timestamp manipulation | >5min backdating | Flagged for review |
 
-The 5-minute threshold captures 99.7% of legitimate network delays (\\(3\sigma\\) of observed completion-to-sync distribution) while flagging the tail that correlates with abuse patterns. Users attempting to backdate completions by >5 minutes trigger audit logging without blocking the action - support teams resolve edge cases manually rather than frustrating legitimate users with hard rejections.
+The 5-minute threshold captures 99.7% of legitimate completion-to-sync delays (the p99.7 of the observed distribution) while flagging the tail that correlates with abuse patterns. Users attempting to backdate completions by >5 minutes trigger audit logging without blocking the action, and support teams resolve edge cases manually instead of frustrating legitimate users with hard rejections.
 
 **3. Real-Time Reconnection with Sequence Numbers**
 
 Client tracks local state version using sequence numbers. On reconnect, server replays missed events.
 
-The flow: Client maintains sequence number 123 (last known state). User goes offline for 2 minutes. On reconnect, client requests all events since sequence 123. Server responds with the missed events: sequence 124 added 10 XP, sequence 125 awarded a badge, sequence 126 updated the streak. Client applies all events in order and updates to sequence 126.
+In practice, the client maintains sequence number 123 (last known state). User goes offline for 2 minutes. On reconnect, client requests all events since sequence 123. Server responds with the missed events: sequence 124 added 10 XP, sequence 125 awarded a badge, sequence 126 updated the streak. Client applies all events in order and updates to sequence 126.
 
 Requires Change Data Capture (CDC) on CockroachDB. Event stream retained for 7 days.
 
@@ -824,7 +826,7 @@ State-changing actions per session include: video completions (3), quiz answers 
 
 **1. Tombstone Storage ($9K/month)**
 
-Each completion event writes both server_timestamp and client_timestamp to CockroachDB. At 3M DAU with average 1 completion/day:
+Each user's first completion of the day, the one that extends the streak, writes both server_timestamp and client_timestamp to CockroachDB; later completions that day leave the streak unchanged and need no tombstone. At 3M DAU that is one tombstone write per user per day:
 
 {% katex(block=true) %}
 \begin{aligned}
@@ -870,43 +872,43 @@ The reconciliation job runs a full scan of active users, computing expected XP f
 | Tombstone storage | 3M writes/day x $0.0001/write | $9K |
 | Nightly reconciliation | 3M users x 100ms x 30 days | $900 |
 | CDC event stream | 60M events x 7 days retention | $12.6K |
-| **Total** | | **$22K/month** |
+| **Total** | | **$22.5K/month** |
 
-**ROI calculation:** $264K/year mitigation cost prevents 83% of $6.5M/year at-risk revenue + $1.5M/year support cost.
+**ROI calculation:** $270K/year mitigation cost prevents 83% of $6.9M/year at-risk revenue + $1.5M/year support cost.
 
 {% katex(block=true) %}
-\text{ROI} = \frac{0.83 \times \$6.4\text{M} + 0.83 \times \$1.5\text{M}}{\$264\text{K}} = \frac{\$6.6\text{M}}{\$264\text{K}} = \mathbf{25\times}
+\text{ROI} = \frac{0.83 \times \$6.9\text{M} + 0.83 \times \$1.5\text{M}}{\$270\text{K}} = \frac{\$7.0\text{M}}{\$270\text{K}} \approx \mathbf{26\times}
 {% end %}
 
-This exceeds the [3x ROI threshold](/blog/microlearning-platform-part1-foundation/#the-math-framework) by \\(8\times\\).
+This exceeds the [3x ROI threshold](/blog/microlearning-platform-part1-foundation/#the-math-framework) by more than \\(8\times\\).
 
 **Consistency Infrastructure Cost Comparison:**
 
-| Option | Annual Cost | Expected Incidents/Year | Revenue at Risk |
+| Option | Annual Cost | User-Visible Incidents/Year | Revenue at Risk |
 |--------|-------------|------------------------|-----------------|
-| No tooling (current state) | $0 | ~5 | $3.0M |
-| Interim actions (LWW + cache) | $0.08M | ~1 | $0.60M |
-| Full CRDT + causal consistency | $0.30M | ~0.1 | $60K |
+| No tooling (current state) | $0 | ~1.07M | $6.9M |
+| Interim actions (LWW + cache) | $0.02M (first year: $4K infrastructure + 3-4 engineer-weeks) | ~214K | $1.38M |
+| Full resilience stack (the four strategies above) | $0.27M | ~178K | $1.15M |
 
-**Expected-value analysis:** Full CRDT net benefit relative to no-tooling baseline:
+**Expected-value analysis:** Full resilience stack net benefit relative to no-tooling baseline, counting revenue only:
 
-\\(\text{Net benefit} = (\\$3.0M - \\$60K) - \\$0.30M = \\$2.64M/\text{year}\\)
+\\(\text{Net benefit} = (\\$6.9M - \\$1.15M) - \\$0.27M = \\$5.48M/\text{year}\\)
 
-ROI: \\(\frac{\\$2.64M}{\\$0.30M} \approx 8.8\times\\) — above the 3x threshold. The interim action tier provides the majority of the risk reduction at approximately 27% of the full architecture cost, making it the recommended starting point.
+ROI: \\(\frac{\\$5.48M}{\\$0.27M} \approx 20\times\\) net of its own cost, above the 3x threshold (the 26x above is gross and also counts support savings). The interim action tier provides most of the risk reduction (80% against the full stack's 83%) at under a tenth of the full stack's cost (its 3-4 engineer-weeks priced at the $0.25M fully loaded engineer-year of [Latency Kills Demand](/blog/microlearning-platform-part1-foundation/#infrastructure-cost-scaling-calculations)), making it the recommended starting point. Measured against the interim tier, the full stack's further three points of reduction protect about $0.27M/year at 3M DAU ($0.23M of revenue and about $0.05M of support cost) for its $0.27M, roughly break-even (about 1.0x) at this scale; the 26x is the return against no tooling.
 
 ### Architectural Reality
 
-Cannot eliminate consistency incidents. CAP theorem guarantees distributed systems will have lag. The goal is damage mitigation:
+Consistency incidents cannot be eliminated, because the CAP theorem guarantees that a distributed system will have lag. The goal is damage mitigation:
 
 | Metric | Without Mitigation | With Mitigation | Reduction |
 | :--- | ---: | ---: | ---: |
 | Incidents/year | 10.7M | 10.7M | 0% (unchanged) |
 | User-visible | 1.07M (10%) | 178K (1.7%) | 83% |
 | Support tickets | 86K | 14K | 84% |
-| Revenue at risk | $6.5M/year | $1.1M/year | 83% |
+| Revenue at risk | $6.9M/year | $1.15M/year | 83% |
 | Support cost | $1.5M/year | $250K/year | 83% |
 
-The remaining incidents come from edge cases mitigation cannot catch: genuine server errors, data corruption beyond reconciliation window, and user misunderstanding of streak rules. [Duolingo's "Big Red Button" system](https://blog.duolingo.com/protecting-streaks-from-site-issues/) has protected over 2 million streaks using similar architecture - validating this approach at scale.
+The remaining incidents come from edge cases mitigation cannot catch: genuine server errors, data corruption beyond reconciliation window, and user misunderstanding of streak rules. [Duolingo's "Big Red Button" system](https://blog.duolingo.com/protecting-streaks-from-site-issues/) has protected over 2 million streaks using similar architecture, which validates the approach at scale.
 
 ---
 
@@ -914,7 +916,7 @@ The remaining incidents come from edge cases mitigation cannot catch: genuine se
 
 Marcus's tutorial goes viral. 100K concurrent viewers. Each view triggers a database write to increment the view count. All 100K writes route to the same partition (keyed by video_id). The partition saturates at 10K writes/second. 90K writes queue. View count freezes for 9 seconds.
 
-This is a world-scale hotspot - qualitatively different from normal hotspots (1K concurrent writes, resolved by client retries).
+This is a world-scale hotspot, qualitatively different from normal hotspots (1K concurrent writes, resolved by client retries).
 
 ### The Write Contention Problem
 
@@ -924,7 +926,7 @@ This doesn't affect streak data (user-partitioned, naturally distributed). It af
 
 ### Sharding Solution
 
-Distribute writes across 100 shards. Aggregate asynchronously.
+Distribute writes across 100 shards and aggregate asynchronously.
 
 {% mermaid() %}
 graph LR
@@ -958,10 +960,10 @@ graph LR
 
     AGG --> MAT[Materialized<br/>view_count]
 
-    style MAT fill:#90EE90
+    style MAT fill:#ddd6fe,stroke:#7c3aed,stroke-width:2px
 {% end %}
 
-**Write pattern:** Instead of updating the view count directly on the videos table, each view event inserts a row into a sharded counter table with the video ID, a shard ID derived from hashing the user ID modulo 100, and a delta of 1. A background job runs every 5 seconds, summing all deltas for each video and updating the materialized view count.
+**Write pattern:** each view event inserts a row into a sharded counter table with the video ID, a shard ID derived from hashing the user ID modulo 100, and a delta of 1, leaving the videos table untouched. A background job runs every 5 seconds, summing all deltas for each video and updating the materialized view count.
 
 | Strategy | Write Throughput | Consistency Lag | Complexity |
 | :--- | ---: | :--- | :--- |
@@ -979,25 +981,25 @@ graph LR
 | 10M DAU | ~50K | Sometimes (viral events) | Consider sharding |
 | 30M+ DAU | ~200K | Regularly | Sharding required |
 
-**At 3M DAU:** Do not implement. Over-engineering. Max 10K concurrent viewers per video is well within partition capacity.
+**At 3M DAU:** Do not implement; it would be over-engineering. Max 10K concurrent viewers per video is well within partition capacity.
 
 **At 10M+ DAU:** Implement when first viral event causes visible lag. The 3-4 weeks of engineering is justified when viral events become probable (>1/month).
 
 ### Architectural Reality
 
-This is a deferred decision per the [Strategic Headroom](/blog/microlearning-platform-part1-foundation/#strategic-headroom-investments) framework - but in reverse. Strategic Headroom invests early for future scale. Viral sharding should NOT be built early because:
+This is a deferred decision per the [Strategic Headroom](/blog/microlearning-platform-part1-foundation/#strategic-headroom-investments) framework, applied in reverse. Strategic Headroom invests early for future scale. Viral sharding should NOT be built early because:
 
 1. **Engineering cost is fixed** (3-4 weeks regardless of when built)
 2. **Operational burden starts immediately** (monitoring shard balance, debugging aggregation lag)
 3. **May never be needed** (platform may not reach viral scale)
 
-Build simple. Refactor when data demands it. The first viral event is a forcing function, not a failure.
+Build simple and refactor when data demands it. The first viral event forces the decision without anything having failed.
 
 ---
 
 ## Accessibility Data Storage
 
-68% of mobile users watch video without sound ([Latency Kills Demand](/blog/microlearning-platform-part1-foundation/)). Captions aren't an accommodation - they're the default UX.
+In a 2019 Verizon Media and Publicis Media survey of 5,616 US adults, 69% said they watch video with the sound off in public places, and 80% were more likely to finish a video when captions were available ([Next TV coverage](https://www.nexttv.com/news/mobile-videos-often-watched-without-audio-study-finds)). Captions are the default UX for everyone.
 
 ### Caption Storage and Delivery
 
@@ -1007,38 +1009,38 @@ Build simple. Refactor when data demands it. The first viral event is a forcing 
 | Transcripts | Plain text | S3 | 500B/minute | On-demand, SEO indexing |
 | ARIA metadata | HTML | Inline | N/A | Part of page render |
 
-**Caption delivery is not on critical path.** Fetched in parallel with first video segment. 85% CDN cache hit rate. 15% miss pays 50-100ms S3 fetch - still faster than video decode.
+**Caption delivery is not on critical path.** Fetched in parallel with first video segment. 85% CDN cache hit rate. The 15% that miss pay a 50-100ms S3 fetch, still faster than video decode.
 
 ### Cost Analysis
 
 Storage cost is negligible: 50K videos x 1KB captions = 50MB, which at S3 pricing ($0.023/GB/month) costs under $0.01/month. The ROI is:
 - WCAG 2.1 AA compliance (legal requirement in many jurisdictions)
 - SEO (Google indexes transcripts for video content discovery)
-- Silent viewing (68% of mobile users)
+- Silent viewing (69% of surveyed adults watch with the sound off in public places)
 
 ### Screen Reader Support
 
 All video player controls include ARIA labels describing their function and context (e.g., "Play video: Advanced Eggbeater Drill" for the play button, "Video progress: 45% complete" for the scrubber). Keyboard navigation follows standard accessibility patterns: Tab for focus navigation, Enter to activate controls, Space to pause/play, and arrow keys to seek.
 
-Storage: Inline in HTML templates. No database required.
+Storage: inline in HTML templates, with no database required.
 
 ---
 
 ## Cost Analysis: Data Infrastructure
 
-CockroachDB is 50% of infrastructure budget. This is the cost of strong consistency.
+CockroachDB is about 62% of data infrastructure cost. That premium is what strong consistency costs.
 
 ### Cost Breakdown
 
 | Component | $/DAU | Monthly @3M DAU | % of Total |
 | :--- | ---: | ---: | ---: |
-| CockroachDB (multi-region) | $0.050 | $150K | 62.5% |
-| Valkey cluster (L2 cache) | $0.020 | $60K | 25.0% |
-| State resilience (CDC, reconciliation) | $0.007 | $22K | 9.2% |
-| PostgreSQL (quiz questions) | $0.003 | $9K | 3.8% |
+| CockroachDB (multi-region) | $0.050 | $150K | 62.2% |
+| Valkey cluster (L2 cache) | $0.020 | $60K | 24.9% |
+| State resilience (CDC, reconciliation) | $0.007 | $22K | 9.1% |
+| PostgreSQL (quiz questions) | $0.003 | $9K | 3.7% |
 | **Total Data Infrastructure** | **$0.080** | **$241K** | **100%** |
 
-**Budget target from [Latency Kills Demand](/blog/microlearning-platform-part1-foundation/#infrastructure-cost-breakdown):** $0.070/DAU for database + cache.
+**Budget target:** $0.070/DAU for database + cache, this post's share of the <$0.20/DAU monthly budget set in [Latency Kills Demand](/blog/microlearning-platform-part1-foundation/#infrastructure-cost-breakdown).
 
 **Current:** $0.080/DAU. **Over budget by 14%.**
 
@@ -1047,14 +1049,14 @@ CockroachDB is 50% of infrastructure budget. This is the cost of strong consiste
 | Option | Savings | Trade-off | Decision |
 | :--- | :--- | :--- | :--- |
 | Single-region CockroachDB | $90K/month | GDPR violation (EU data in US) | **Reject** |
-| Cassandra for streak/XP data | $120K/month | Streaks become eventually consistent | **Reject** |
+| Cassandra for streak/XP data | $90K/month | Streaks become eventually consistent | **Reject** |
 | Cassandra for analytics only | $40K/month | View counts, logs use AP; streak data stays CP | **Accept with CP hybrid** |
 | Optimize cache to 90% hit rate | $30K/month | Aggressive pre-warming, stale data risk | **Accept** |
 
-**Decision:** Hybrid approach - use Cassandra for analytics (Option C, $40K/month savings) and optimize cache (Option D, $30K/month savings). Total savings: $70K/month while maintaining CP guarantees for streak/XP data.
+**Decision:** Hybrid approach: use Cassandra for analytics (Option C, $40K/month savings) and optimize cache (Option D, $30K/month savings). Total savings: $70K/month while maintaining CP guarantees for streak/XP data.
 
 Push cache hit rate from 85% to 90% through:
-1. Pre-warm top 50K user profiles (power users, not just top 10K)
+1. Pre-warm top 50K user profiles (power users beyond the top 10K)
 2. Extend L2 TTL from 1 hour to 2 hours (accept slightly staler data)
 3. Add L1 cache for hot video metadata (in addition to user profiles)
 
@@ -1079,19 +1081,19 @@ This reduces database load by 33% (15% to 10% miss rate), saving $0.010/DAU for 
 
 ### Architectural Reality
 
-CockroachDB cannot be replaced. Strong consistency for streaks, XP, and progress is non-negotiable. The alternatives are:
+CockroachDB cannot be replaced, because strong consistency for streaks, XP, and progress is non-negotiable. The alternatives are:
 
 1. **Accept higher cost** ($0.050/DAU vs $0.020/DAU for Cassandra) ← chosen
 2. **Accept eventual consistency** (10.7M user-incidents/year, trust destruction) ← rejected
 3. **Accept GDPR violation** ($20M fines or 4% global revenue) ← rejected
 
-This is not over-engineering. This is paying the cost of correct behavior.
+The extra spend is the price of correct behavior, and calling it over-engineering misreads it.
 
 ---
 
 ## The Data Layer Is Built
 
-Kira's streak reset doesn't happen anymore. The tombstone write captures her 11:58 PM completion. The reconciliation job verifies. Her 17-day streak holds.
+Kira's streak reset doesn't happen anymore. The tombstone write captures her 11:58 PM completion, the reconciliation job verifies it, and her 17-day streak holds.
 
 ### What We Built
 
@@ -1103,15 +1105,15 @@ Kira's streak reset doesn't happen anymore. The tombstone write captures her 11:
 | PostgreSQL | 10-15ms | $0.003 | Read-optimized quiz storage |
 
 **Data access latency:**
-- Median: 3.85ms (cache hits)
-- P95: 9.8ms (L2 cache)
-- P99: 14ms (database fetch)
+- Median: about 1ms (L1 hit); average 3.65ms
+- P95: 13.3ms (database tier)
+- P99: about 15ms (database fetch)
 
-Target: <10ms. **Achieved.**
+Target: <10ms median, <15ms P99, **achieved.**
 
 ### The Trade-offs We Accepted
 
-1. **CockroachDB costs 50% of infrastructure budget.** Strong consistency is expensive. Cassandra would save $120K/month but break streaks.
+1. **CockroachDB costs about 62% of data infrastructure.** Strong consistency is expensive. Cassandra would save $90K/month but break streaks.
 
 2. **10.7M user-incidents/year still occur.** CAP theorem guarantees lag. Mitigation reduces user-visible incidents by 83% (from 1.07M to 178K), but cannot eliminate them entirely.
 
@@ -1127,28 +1129,24 @@ Target: <10ms. **Achieved.**
 
 ### The Trust Layer Is Built
 
-Kira finishes her backstroke drill at 11:58 PM. She taps complete. The confetti animation plays. Her streak ticks from 16 to 17 days.
+Kira finishes her backstroke drill at 11:58 PM. She taps complete, the confetti animation plays, and her streak ticks from 16 to 17 days.
 
-She closes the app. Her phone loses signal in the elevator. At 12:00:03 AM, the completion event reaches the server - with her original 11:58 PM client timestamp. The bounded trust protocol validates the 2-minute gap. The tombstone write records her completion against January 15th. Her 17-day streak holds.
+She closes the app, and her phone loses signal in the elevator. At 12:00:03 AM, the completion event reaches the server, carrying her original 11:58 PM client timestamp. The bounded trust protocol validates the 2-minute gap. The tombstone write records her completion against January 15th, and her 17-day streak holds. She never knows how close she came to losing it.
 
-She never knows how close she came to losing it.
+The data layer works: CockroachDB provides the consistency guarantees that Cassandra cannot. Valkey delivers the <10ms lookups that CockroachDB alone cannot. The four-strategy defense (optimistic updates, tombstone writes, sequence numbers, nightly reconciliation) reduces user-visible incidents by 83%.
 
-The data layer works. CockroachDB provides the consistency guarantees that Cassandra cannot. Valkey delivers the <10ms lookups that CockroachDB alone cannot. The four-strategy defense - optimistic updates, tombstone writes, sequence numbers, nightly reconciliation - reduces user-visible incidents by 83%.
+CP costs \\(2.5\times\\) more than AP. Client-side resilience costs $270K/year. Both buy trust, which matters more here than speed, because users forgive a slow app far more readily than a wrong one.
 
-CP costs \\(2.5\times\\) more than AP. Client-side resilience costs $264K/year. These are not optimization choices - they are trust preservation choices. Users forgive slow. They don't forgive wrong.
+Five constraints are now addressed: latency killing demand, protocol locking physics, GPU quotas killing supply, cold start capping growth, and consistency bugs destroying trust.
 
-Five constraints are now addressed. Latency kills demand - solved. Protocol locks physics - solved. GPU quotas kill supply - solved. Cold start caps growth - solved. Consistency bugs destroy trust - solved.
+Videos load in 80ms, creators upload in 28 seconds, recommendations adapt to users, and streaks persist through network failures. Each component works on its own; what remains open is whether they work together. Do the latency budgets compose? Does the cost model hold at scale? Does the constraint sequence hold under load?
 
-The infrastructure hums. Videos load in 80ms. Creators upload in 28 seconds. Recommendations adapt to users. Streaks persist through network failures. The question that remains is not whether each component works - it's whether they work together. Do the latency budgets compose? Does the cost model hold at scale? Does the constraint sequence hold under load?
-
-The architecture is designed. The math is done. Now comes integration.
+With the architecture designed and the math done, the remaining work is integration.
 
 ## What Comes Next
 
-Parts 1 through 5 analyzed each constraint independently: abandonment probability (Weibull model), protocol physics (handshake and delivery costs), supply formation (encoding pipeline), engagement quality (cold start), and trust (consistency).
+The five posts so far analyzed each constraint independently: abandonment probability (Weibull model), protocol physics (handshake and delivery costs), supply formation (encoding pipeline), engagement quality (cold start), and trust (consistency).
 
-Each analysis followed the same structure: quantify the revenue exposure, identify the one-way doors, establish the ROI threshold, and provide falsification criteria. Each constraint was solvable in isolation — but the constraints interact. Protocol migration in Part 2 creates the conditions that make personalization in Part 4 measurably valuable. Personalization in Part 4 creates the behavioral investment that makes consistency failures in Part 5 trust-destroying rather than merely frustrating.
+Each analysis followed the same structure: quantify the revenue exposure, identify the one-way doors, establish the ROI threshold, and provide falsification criteria. Each constraint was solvable in isolation, but the constraints interact. Protocol migration in [Protocol Choice Locks Physics](/blog/microlearning-platform-part2-video-delivery/) creates the conditions that make personalization in [Cold Start Caps Growth](/blog/microlearning-platform-part4-ml-personalization/) measurably valuable, and personalization creates the behavioral investment that turns the consistency failures in this post from frustrating into trust-destroying.
 
-Part 6 synthesizes all six into a unified sequencing framework — answering the meta-question: given finite engineering capacity, in what order should these constraints be resolved, and when is each one sufficiently solved to move on? The answer requires a formalization of constraint dependencies that goes beyond the individual ROI calculations in Parts 1-5.
-
-*Next: [Part 6 — Constraint Sequencing: The Engineering Roadmap from 3M to 50M DAU](../microlearning-platform-part6-meta-framework/)*
+That leaves the meta-question open: given finite engineering capacity, in what order should these constraints be resolved, and when is each one solved well enough to move on? The individual ROI calculations in these five posts cannot answer it, because each one assumes the others stay fixed.

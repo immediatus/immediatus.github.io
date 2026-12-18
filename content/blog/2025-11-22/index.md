@@ -1,37 +1,38 @@
 +++
 authors = ["Yuriy Polyulya"]
 title = "Why Latency Kills Demand When You Have Supply"
-description = "Users abandon before experiencing content quality. No amount of supply-side optimization matters. Latency kills demand and gates every downstream constraint. Analysis based on Duolingo's business model and scale trajectory."
+description = "Users abandon before they ever judge content quality, so supply-side optimization cannot save a slow platform. Latency kills demand and gates every downstream constraint. The analysis follows Duolingo's business model and scale trajectory."
 date = 2025-11-22
+updated = 2026-12-13
 slug = "microlearning-platform-part1-foundation"
 draft = false
 
 [taxonomies]
-tags = ["distributed-systems", "system-architecture", "video-streaming", "microlearning"]
+tags = ["distributed-systems", "architecture", "optimization"]
 series = ["engineering-platforms-at-scale"]
 
 [extra]
 toc = false
 series_order = 1
 series_title = "Engineering Platforms at Scale: The Constraint Sequence"
-series_description = "In distributed systems, solving the right problem at the wrong time is just an expensive way to die. We've all been to the optimization buffet - tuning whatever looks tasty until things feel 'good enough.' But here's the trap: your system will fail in a specific order, and each constraint gives you a limited window to act. The ideal system reveals its own bottleneck; if yours doesn't, that's your first constraint to solve. Your optimization workflow itself is part of the system under optimization."
+series_description = "In distributed systems, solving the right problem at the wrong time is an expensive way to die. Most teams have been to the optimization buffet, tuning whatever looks tasty until things feel 'good enough'. Systems fail in a specific order, and each constraint gives a platform a limited window to act. A well-built system reveals its own bottleneck; if yours does not, that is the first constraint to solve."
 info = """
 This series analyzes engineering constraints for a microlearning video platform targeting 3M-50M DAU (similar to "Duolingo for video content"). Using Duolingo's proven business model ($1.72/mo blended ARPU) and real platform benchmarks (TikTok, YouTube, Instagram Reels), it demonstrates constraint sequencing theory through a concrete case study. While implementation details are illustrative, the constraint framework applies universally to consumer platforms competing in the mobile-first attention economy.
 """
 
 +++
 
-You're scaling a consumer platform. Everything seems urgent - latency, protocol choice, encoding speed, personalization, data consistency. Your team is split across five "critical" initiatives. In six months, you'll have made progress on all of them and moved the needle on none.
+You're scaling a consumer platform. Everything seems urgent: latency, protocol choice, encoding speed, personalization, data consistency. Your team is split across five "critical" initiatives. In six months, you'll have made progress on all of them and moved the needle on none.
 
-This series is for engineers who need to know **what to optimize first** - and more importantly, what to ignore until it actually matters. The answer isn't intuition. It's math.
+This series is for engineers who need to know **what to optimize first**, and, more importantly, what to ignore until it counts. The answer comes from math.
 
 The case study: a microlearning video platform scaling from 3M to 50M DAU. EdTech completion rates remain at 6%. MIT and Harvard tracked a decade of MOOCs, finding 94% of enrollments result in abandonment. The traditional delivery model doesn't match modern consumption patterns.
 
-Traditional platforms assume you'll block off an hour, sit at a desktop, and power through Module 1. That worked in 2010. It doesn't work now. Gen Z learns in 30-second bursts between TikTok videos, and professionals squeeze learning into elevator rides. The addressable market: 1.6 billion Gen Z globally, plus working professionals who treat dead time as learning time.
+Traditional platforms assume you'll block off an hour, sit at a desktop, and power through Module 1. That assumption held in 2010, but Gen Z learns in 30-second bursts between TikTok videos, and professionals squeeze learning into elevator rides. The addressable market is 1.6 billion Gen Z globally, plus working professionals who treat dead time as learning time.
 
-The solution combines social video mechanics (swiping, instant feedback) with actual learning science: spacing effect (distributing practice over time) and retrieval practice (actively recalling information rather than passively reviewing). These techniques [improve retention by 22%](https://www.science.org/doi/10.1126/science.1152408) compared to lectures. This isn't just "make it feel like TikTok" - the pedagogy matters, with strong empirical support for long-term retention.
+The solution combines social video mechanics (swiping, instant feedback) with actual learning science: spacing effect (distributing practice over time) and retrieval practice (actively recalling information instead of passively reviewing it). These techniques [improve retention by 22%](https://www.science.org/doi/10.1126/science.1152408) compared to lectures. The pedagogy goes beyond "make it feel like TikTok": both techniques have strong empirical support for long-term retention.
 
-The target: grow from launch to 50M daily active users on Duolingo's proven freemium model - $1.72/month blended Average Revenue Per User (ARPU: $0.0573/day, used in all revenue calculations; 8-10% pay $9.99/month, the rest see ads). Duolingo proved mobile-first education works at scale. But mobile-first combined with short-form video creates a new constraint: swipe navigation. At 50M users swiping between 30-second videos, every millisecond of latency has a price tag.
+The target: grow from launch to 50M daily active users on Duolingo's proven freemium model: $1.72/month blended Average Revenue Per User (ARPU: $0.0573/day, used in all revenue calculations; 8-10% pay $9.99/month, the rest see ads). Duolingo proved mobile-first education works at scale. But mobile-first combined with short-form video creates a new constraint: swipe navigation. At 50M users swiping between 30-second videos, every millisecond of latency has a price tag.
 
 Performance requirements:
 
@@ -49,7 +50,7 @@ Performance requirements:
 - **TCP (Transmission Control Protocol):** Reliable transport with 3-way handshake overhead, foundation for traditional web delivery
 - **HLS (HTTP Live Streaming):** Apple's adaptive streaming protocol over TCP, industry standard but ~370ms first-frame latency in warm-cache scenarios (higher with cold cache or segment-based live delivery)
 - **QUIC:** Google's UDP-based transport protocol with 0-RTT connection resumption, enabling ~100ms baseline latency
-- **MoQ (Media over QUIC):** Real-time media transport built on QUIC, analyzed in [Protocol Choice Locks Physics](/blog/microlearning-platform-part2-video-delivery/)
+- **MoQ (Media over QUIC):** Real-time media transport built on QUIC
 
 **Latency terminology:**
 
@@ -63,12 +64,12 @@ Performance requirements:
 When this series references "p95 latency" without qualification, it refers to **Video Start Latency** (demand-side) unless explicitly stated otherwise. The 300ms budget, Weibull abandonment model (defined in "The Math Framework" section below), and protocol comparisons all use Video Start Latency as the metric.
 
 - **Latency Kills Demand (this document):** Primarily Video Start Latency (demand constraint)
-- **Protocol Choice Locks Physics:** Video Start Latency for protocol comparisons; RTT for handshake analysis
-- **GPU Quotas Kill Creators:** Upload-to-Live Latency (supply constraint); the 30-second target is distinct from the 300ms viewer target
+- **Protocol constraint:** Video Start Latency for protocol comparisons; RTT for handshake analysis
+- **Creator supply constraint:** Upload-to-Live Latency; the 30-second target is distinct from the 300ms viewer target
 
 ### The Physics of the Budget: Why 300ms?
 
-The sub-300ms target is not an arbitrary performance goal; it is the **physical floor** of a globally distributed system. Every millisecond in the budget is a scarce resource competing for space between the speed of light and the user's brain.
+The sub-300ms target is the **physical floor** of a globally distributed system. Every millisecond in the budget is a scarce resource competing for space between the speed of light and the user's brain.
 
 | Constraint Layer | Latency Cost | Driver |
 | :--- | :--- | :--- |
@@ -79,7 +80,7 @@ The sub-300ms target is not an arbitrary performance goal; it is the **physical 
 | **First Frame Render** | 20ms - 50ms | Client-side hardware decoding |
 | **Total System Floor** | **200ms - 420ms** | **The Physics Ceiling** |
 
-This breakdown reveals the binding constraint: transport + protocol alone consume 100-200ms before personalization even begins. If the transport layer uses TCP+HLS (200ms baseline), the personalization engine has <100ms remaining to hit a 300ms target. To achieve sub-300ms p95, we must change the protocol physics - which is exactly what [Protocol Choice Locks Physics](/blog/microlearning-platform-part2-video-delivery/) addresses.
+This breakdown reveals the binding constraint: transport + protocol alone consume 100-200ms before personalization even begins. If the transport layer uses TCP+HLS (200ms baseline), the personalization engine has <100ms remaining to hit a 300ms target. To achieve sub-300ms p95, we must change the protocol physics, and whether that change pays for itself is the open question this framework has to answer.
 
 The engineering challenge:
 
@@ -93,14 +94,14 @@ The platform shifts from "push" learning (boss assigns mandatory courses) to "pu
 | **Architecture** | Video as attachment | Video as first-class atomic data type |
 | **UX** | Desktop-first, slow | Mobile-first, instant (<300ms) |
 
-Video isn't an attachment - it's atomic data with metadata, quiz links, skill graphs, ML embeddings, and spaced repetition schedules. Treating video as data is how you personalize for millions.
+Video is atomic data, carrying metadata, quiz links, skill graphs, ML embeddings, and spaced repetition schedules. Treating video as data is how you personalize for millions.
 
 The latency problem:
-Atomic content enables swipe navigation - users browse videos like a feed, not a curriculum. Once you adopt this model, users expect TikTok speed. In a three-minute window, latency taxes attention.
+Atomic content enables swipe navigation: users browse videos like a feed, out of curriculum order. Once you adopt this model, users expect TikTok speed, and in a three-minute window every delay takes a cut of their attention.
 
 If a video takes four seconds to start, that's 2.2% of the entire learning window. A session of five videos (\\(5 \times 4\\) seconds = 20 seconds wait out of 180 seconds total) imposes an 11.1% tax on attention. Users form first impressions in [under 50ms](https://www.nngroup.com/articles/how-long-do-users-stay-on-web-pages/), and the first 10 seconds are critical for stay-or-leave decisions. This tax breaks the flow state required for habit formation and triggers immediate abandonment to social alternatives. You need sub-300ms latency to form user habits.
 
-The three personas central to this analysis — Kira, Marcus, and Sarah — are defined formally in the [Meet the Users](#meet-the-users-three-personas) section below; their characteristics inform the constraint prioritization throughout.
+The three personas central to this analysis, Kira, Marcus and Sarah, are defined formally in the [Meet the Users](#meet-the-users-three-personas) section below; their characteristics inform the constraint prioritization throughout.
 
 ## Who Should Read This: Pre-Flight Diagnostic
 
@@ -110,34 +111,34 @@ The three personas central to this analysis — Kira, Marcus, and Sarah — are 
 
 If you can't confidently answer YES, latency is NOT your constraint. The five scenarios below are mutually exclusive and collectively exhaustive (MECE) criteria across orthogonal dimensions (product stage, market type, constraint priority, financial capacity, technical feasibility):
 
-**1. Pre-PMF (Product-Market Fit not validated)** - *Dimension: Product Stage*
+**1. Pre-PMF (Product-Market Fit not validated)**: *Dimension: Product Stage*
 - Signal: <10K DAU AND (>30% monthly churn OR <40% D7 retention)
-- Why latency doesn't matter: Users abandon due to content quality, not speed
+- Why latency is irrelevant here: users abandon over content quality before speed
 - Diagnostic: Stratified survival analysis on latency cohorts. If fast-latency cohort (<300ms p95) shows 90-day retention rate within 5pp of slow-latency cohort (>500ms p95) with log-rank test p>0.10, latency is not causal.
 - Action: Accept 1-2s latency on cheap infrastructure. Fix product first.
-- Example: Quibi had <400ms p95 latency but died in 6 months ($1.75B to $0). Wrong product-market fit, not technology.
+- Example: Quibi had <400ms p95 latency but died in 6 months ($1.75B to $0). The cause is product-market fit; technology is innocent.
 
-**2. B2B/Enterprise market** - *Dimension: Market Type*
+**2. B2B/Enterprise market**: *Dimension: Market Type*
 - Signal: (Mandated usage OR compliance-driven adoption) AND >50% desktop traffic
 - Why latency doesn't matter: Users tolerate 500-1000ms when required by employer
 - Diagnostic: A/B test 800ms vs 300ms on course completion rate. If completion rate delta <2pp with 95% CI including zero, latency sensitivity is below actionable threshold.
 - Action: Build SSO, SCORM, LMS integrations instead of consumer-grade latency.
-- Cost: Illustrative example - a B2B platform could lose $8M ARR by optimizing latency that nobody valued.
+- Cost: Illustrative example: a B2B platform could lose $8M ARR by optimizing latency that nobody valued.
 
-**3. Wrong constraint is bleeding faster** - *Dimension: Constraint Priority*
+**3. Wrong constraint is bleeding faster**: *Dimension: Constraint Priority*
 - Signal: (Creator churn >20%/mo) OR (encoding queue p95 >120s) OR (burn rate >40% of revenue)
 - Why latency doesn't matter: Supply collapse or cost bleeding kills company before latency matters
 - Diagnostic: Calculate annualized revenue impact per constraint. If supply constraint impact > latency impact (e.g., $2M/year supply loss vs sub-$1M/year latency loss), latency is not the binding constraint. See "Converting Milliseconds to Dollars" section below for latency revenue derivation.
 - Action: Apply Theory of Constraints (see below). Fix the binding constraint first.
 - Example: 3M DAU platform burning $2M/year above revenue. Costs bleed faster than latency losses. Optimize unit economics first.
 
-**4. Insufficient runway** - *Dimension: Financial Capacity*
+**4. Insufficient runway**: *Dimension: Financial Capacity*
 - Signal: {% katex() %}T_{\text{runway}} < 2 \times T_{\text{migration}}{% end %} (e.g., <36 months runway for 18-month protocol migration)
 - Why latency doesn't matter: Company dies mid-migration
 - Diagnostic: Financial runway calculation. Protocol migrations are one-way doors requiring minimum 2x safety margin. If runway is 24 months and migration takes 18 months, buffer is only 1.33x (insufficient).
 - Action: Defer protocol migration. Extend runway first (fundraise, reduce burn, or both).
 
-**5. Network reality invalidates solution** - *Dimension: Technical Feasibility*
+**5. Network reality invalidates solution**: *Dimension: Technical Feasibility*
 - Signal: UDP blocking rate >30% in target user population (measured via client telemetry)
 - Why latency doesn't matter: Users can't use QUIC anyway
 - Diagnostic: Deploy QUIC connection probe to sample of users. Measure UDP reachability by network type (residential, corporate, mobile carrier). If weighted average blocking >30%, QUIC migration ROI is negative.
@@ -156,19 +157,19 @@ If you can't confidently answer YES, latency is NOT your constraint. The five sc
 
 **Logical vs. Chronological Sequence:**
 
-The death sequence (Check #2 Supply before Check #5 Latency) describes *failure priority* - what kills the platform first if multiple constraints fail simultaneously. Supply collapse kills faster than latency degradation because fast delivery of nothing is still nothing. However, this series explores constraints in *architectural dependency* order, not failure priority order.
+The death sequence (Check #2 Supply before Check #5 Latency) describes *failure priority*: what kills the platform first if multiple constraints fail simultaneously. Supply collapse kills faster than latency degradation because fast delivery of nothing is still nothing. This series explores constraints in *architectural dependency* order instead.
 
-Why? Protocol choice is a physics gate. It determines the latency floor that all subsequent systems - including supply-side infrastructure - must operate within. GPU quota optimization assumes a delivery mechanism exists; that mechanism's performance ceiling is locked by protocol choice for 3-5 years. The creator pipeline (Part 3) delivers encoded content through the protocol layer (Part 2). Optimizing upload-to-live latency without first establishing the delivery floor is optimizing a system whose physics you haven't yet locked.
+Why? Protocol choice is a physics gate. It determines the latency floor that all subsequent systems, including supply-side infrastructure, must operate within. GPU quota optimization assumes a delivery mechanism exists; that mechanism's performance ceiling is locked by protocol choice for 3-5 years. The creator pipeline delivers encoded content through the protocol layer. Optimizing upload-to-live latency without first establishing the delivery floor is optimizing a system whose physics you haven't yet locked.
 
 The distinction:
-- **Failure priority** (death sequence): What to fix first if something breaks NOW - operational triage
-- **Architectural sequence** (series order): What to design first when building - structural dependencies
+- **Failure priority** (death sequence): What to fix first if something breaks NOW (operational triage)
+- **Architectural sequence** (series order): What to design first when building (structural dependencies)
 
-Protocol migration is an 18-month one-way door requiring 2x runway buffer. GPU quotas are operational levers adjustable within weeks. Design the physics floor before operating the supply chain - even though supply collapse kills faster when both fail simultaneously.
+Protocol migration is an 18-month one-way door requiring 2x runway buffer. GPU quotas are operational levers adjustable within weeks. Design the physics floor before operating the supply chain, even though supply collapse kills faster when both fail simultaneously.
 
 Deploy latency-stratified cohort analysis before making infrastructure decisions. Wrong prioritization costs 6-18 months of wasted engineering.
 
-Not all constraints are equally urgent at every growth stage. The Platform Death checklist applies regardless of scale — it identifies whether the platform can survive long enough to scale at all.
+Not all constraints are equally urgent at every growth stage. The Platform Death checklist applies regardless of scale: it identifies whether the platform can survive long enough to scale at all.
 
 ### Platform Death Decision Logic
 
@@ -186,12 +187,12 @@ Not all constraints are equally urgent at every growth stage. The Platform Death
 
 ### Applying Check #1 (Economics): The Constraint Tax Breakeven
 
-The series recommends specific infrastructure investments. Check #1 (Economics) demands we validate that the platform can afford them before recommending them. The cumulative cost of the series' technical recommendations - the "Constraint Tax" - is:
+The series recommends specific infrastructure investments. Check #1 (Economics) demands we validate that the platform can afford them before recommending them. The cumulative cost of the series' technical recommendations, the "Constraint Tax", is:
 
-| Source | Investment | Annual Cost |
+| Constraint | Investment | Annual Cost |
 | :--- | :--- | ---: |
-| [Protocol Choice Locks Physics](/blog/microlearning-platform-part2-video-delivery/) | QUIC+MoQ dual-stack infrastructure | $2.90M/year |
-| [GPU Quotas Kill Creators](/blog/microlearning-platform-part3-creator-pipeline/) | Creator pipeline (encoding + captions + analytics) | $0.46M/year |
+| Transport protocol | QUIC+MoQ dual-stack infrastructure | $2.90M/year |
+| Creator supply | Creator pipeline (encoding + captions + analytics) | $0.46M/year |
 | **Total Constraint Tax** | | **$3.36M/year** |
 
 **Breakeven DAU Calculation:**
@@ -221,9 +222,9 @@ At \\(\\$0.0573/\text{day}\\) blended ARPU and 10% operating margin available fo
 | General & Administrative | -$0.17 | 10% |
 | **Operating Margin (available for infrastructure)** | **$0.17** | **10%** |
 
-The 45% creator payout follows industry benchmarks (YouTube: 55%, TikTok Creator Fund: variable, Twitch: 50%). At 10% operating margin, \\(\\$0.17/\text{user/month}\\) is available to fund the Constraint Tax. This is conservative - Duolingo operates at ~8% GAAP operating margin (FY 2024), but a creator-economy platform has higher payout obligations from revenue sharing.
+The 45% creator payout follows industry benchmarks (YouTube: 55%, TikTok Creator Fund: variable, Twitch: 50%). At 10% operating margin, \\(\\$0.17/\text{user/month}\\) is available to fund the Constraint Tax. This is slightly optimistic relative to Duolingo, which operates at ~8% GAAP operating margin (FY 2024), and a creator-economy platform has higher payout obligations from revenue sharing.
 
-Duolingo operates at 8% margin with zero creator payouts. Our platform targets 10% margin after 45% creator revenue sharing — the comparison holds because our higher gross margin from subscription pricing offsets the creator payout cost.
+Duolingo operates at 8% margin with zero creator payouts. Our platform targets 10% margin after 45% creator revenue sharing. The comparison holds because our higher gross margin from subscription pricing offsets the creator payout cost.
 
 **Check #1 (Economics) Validation Across Series Scales:**
 
@@ -236,7 +237,7 @@ Duolingo operates at 8% margin with zero creator payouts. Our platform targets 1
 | **4.82M DAU** | **$10.07M** | **$3.36M** | **3.0x** | **PASSES** | **PASSES** (3x threshold) |
 | 10M DAU | $20.91M | $3.36M | 6.2x | PASSES | PASSES |
 
-**The 3x threshold for the Constraint Tax falls at approximately 4.8M DAU.** The series baseline of 3M DAU represents early-stage scale where infrastructure optimization is approaching viability (1.87x coverage - above breakeven but below the 3x threshold). This means at 3M DAU, the full set of recommendations is marginal - teams should prioritize the highest-ROI subset and defer lower-priority investments until ~5M DAU.
+**The 3x threshold for the Constraint Tax falls at approximately 4.8M DAU.** The series baseline of 3M DAU represents early-stage scale where infrastructure optimization is approaching viability (1.87x coverage: above breakeven, below the 3x threshold). This means at 3M DAU, the full set of recommendations is marginal, and teams should prioritize the highest-ROI subset and defer lower-priority investments until ~5M DAU.
 
 **Sensitivity to Operating Margin:**
 
@@ -254,7 +255,7 @@ Duolingo operates at 8% margin with zero creator payouts. Our platform targets 1
 \text{Incremental breakeven} = \frac{\$3.36\text{M}}{\$0.92/\text{DAU}} = 3.65\text{M DAU}
 {% end %}
 
-The incremental breakeven (3.65M DAU) is higher than the absolute breakeven (1.61M DAU) because the margin model assumes the Constraint Tax is funded from overall platform economics, while the incremental model requires the specific optimizations to self-fund. Both models agree: **below ~1.6M DAU, don't attempt these optimizations. Below ~5M DAU, they're marginal. Above 5M DAU, they're justified.**
+The incremental breakeven (3.65M DAU) is higher than the absolute breakeven (1.61M DAU) because the margin model assumes the Constraint Tax is funded from overall platform economics, while the incremental model requires the specific optimizations to self-fund. The two models set different thresholds: **the margin model breaks even at ~1.6M DAU and clears 3x at ~4.8M DAU, while the incremental model breaks even at ~3.65M DAU and clears 3x only at ~11M DAU.**
 
 **Decision Rule:** Before implementing any recommendation from this series, validate:
 
@@ -262,27 +263,27 @@ The incremental breakeven (3.65M DAU) is higher than the absolute breakeven (1.6
 \text{DAU} \times \$0.0573 \times 365 \times m_{\text{operating}} > \$3.36\text{M}
 {% end %}
 
-where \\(m_{\text{operating}}\\) is your platform's operating margin available for infrastructure. If this inequality fails, Check #1 (Economics) is violated - defer optimizations and focus on growth or unit economics. The platform must earn the right to optimize.
+where \\(m_{\text{operating}}\\) is your platform's operating margin available for infrastructure. If this inequality fails, Check #1 (Economics) is violated: defer optimizations and focus on growth or unit economics. The platform must earn the right to optimize.
 
 ---
 
 ## Causality vs Correlation: Is Latency Actually Killing Demand?
 
-Correlation ≠ causation. Alternative hypothesis: slow users have poor connectivity, which also causes low engagement - latency proxies for user quality, not the actual driver. Infrastructure investment requires proof that latency drives abandonment causally.
+Correlation does not establish causation. The alternative hypothesis: slow users have poor connectivity, which also causes low engagement, so latency would be a proxy for user quality. Infrastructure investment requires proof that latency drives abandonment causally.
 
 ### The Confounding Problem
 
 Users experiencing >300ms latency churn at 11% higher rate. But high-latency users may be systematically different (poor devices, unstable networks, low intent).
 
-**Confounding structure:** User Quality (U) causes Latency (L) and U causes Abandonment (A) — a backdoor path. Observed correlation = 11%, but de-confounded effect using Pearl's do-calculus is lower - illustrative estimate: ~8.7%.
+**Confounding structure:** User Quality (U) causes Latency (L) and U causes Abandonment (A): a backdoor path. Observed correlation = 11%, but de-confounded effect using Pearl's do-calculus is lower; an illustrative estimate is ~8.7%.
 
 ### Identifiability: Back-Door Adjustment
 
-Stratified analysis controls for device/network quality. The methodology: split users by device/network tier, measure latency-abandonment effect within each tier, then compute a weighted average. Illustrative causal effect by tier: High (+5.1%), Medium (+11.3%), Low (+8.4%). Weighted average: {% katex() %}\tau \approx 8.7\%{% end %}. After controlling for user quality, latency still drives abandonment - the confounding bias is modest (approximately 2pp of the 11% observed correlation). These illustrative values demonstrate the methodology; actual values require running this analysis on your platform's telemetry.
+Stratified analysis controls for device/network quality. The methodology: split users by device/network tier, measure latency-abandonment effect within each tier, then compute a weighted average. Illustrative causal effect by tier: High (+5.1%), Medium (+11.3%), Low (+8.4%). Weighted average: {% katex() %}\tau \approx 8.7\%{% end %}. After controlling for user quality, latency still drives abandonment; the confounding bias is modest (approximately 2pp of the 11% observed correlation). These illustrative values demonstrate the methodology; actual values require running this analysis on your platform's telemetry.
 
 ### Sensitivity Analysis: Unmeasured Confounding
 
-Rosenbaum sensitivity parameter {% katex() %}\Gamma{% end %} tests robustness to unmeasured confounders. In this framework, the effect remains significant up to {% katex() %}\Gamma=2.0{% end %} (strong confounding). This means the causal conclusion holds unless unmeasured confounders create {% katex() %}2.0\times{% end %} latency exposure difference between similar users - a high bar that is unlikely in practice.
+Rosenbaum sensitivity parameter {% katex() %}\Gamma{% end %} tests robustness to unmeasured confounders. In this framework, the effect remains significant up to {% katex() %}\Gamma=2.0{% end %} (strong confounding). This means the causal conclusion holds unless unmeasured confounders create {% katex() %}2.0\times{% end %} latency exposure difference between similar users, a high bar in practice.
 
 ### Within-User Analysis (Controls for User Quality)
 
@@ -290,7 +291,7 @@ Fixed-effects logistic regression compares same user's behavior across sessions.
 
 ### Self-Diagnosis: Is Latency Causal in YOUR Platform?
 
-This five-test pattern - **The Causality Test** - appears throughout the series. Each constraint (latency, encoding, cold start) has its own version, but the structure is identical: five orthogonal tests, \\(\\geq 3\\) PASS required for causal evidence. The pattern prevents investing in proxies.
+This five-test pattern, **The Causality Test**, appears throughout the series. Each constraint (latency, encoding, cold start) has its own version, but the structure is identical: five orthogonal tests, \\(\\geq 3\\) PASS required for causal evidence. The pattern keeps teams from investing in proxies.
 
 <style>
 #tbl_self_diagnosis_latency + table th:first-of-type { width: 20%; }
@@ -340,7 +341,7 @@ Don't allocate capital based on roadmaps or best practices. Use this math framew
 
 **Parameter Notation:**
 
-This series analyzes two distinct patience distributions - viewers (demand-side) and creators (supply-side). To avoid confusion, parameters carry cohort subscripts throughout:
+This series analyzes two distinct patience distributions: viewers (demand side) and creators (supply side). To avoid confusion, parameters carry cohort subscripts throughout:
 
 | Parameter | Viewer (Demand-side) | Creator (Supply-side) | Interpretation |
 | :--- | :--- | :--- | :--- |
@@ -350,51 +351,51 @@ This series analyzes two distinct patience distributions - viewers (demand-side)
 | Time scale | 100ms–1,000ms | 30s–300s | Operating regime |
 | Behavior | Gradual decay | Cliff at threshold | Optimization strategy |
 
-**Why \\(k\\) differs:** The shape parameter determines whether patience erodes gradually (\\(k < 3\\)) or collapses at a threshold (\\(k > 3\\)). Viewers experience *compounding frustration* across high-frequency sessions - every 100ms matters. Creators experience *binary tolerance* - acceptable until a threshold, then catastrophic. These different hazard profiles demand different architectural responses (analyzed in [Protocol Choice Locks Physics](/blog/microlearning-platform-part2-video-delivery/) and [GPU Quotas Kill Creators](/blog/microlearning-platform-part3-creator-pipeline/)).
+**Why \\(k\\) differs:** The shape parameter determines whether patience erodes gradually (\\(k < 3\\)) or collapses at a threshold (\\(k > 3\\)). Viewers experience *compounding frustration* across high-frequency sessions, where every 100ms counts. Creators experience *binary tolerance*: acceptable until a threshold, then catastrophic. These different hazard profiles demand different architectural responses: a gradual curve rewards every millisecond saved, while a cliff rewards staying safely below the threshold.
 
 ## Meet the Users: Three Personas
 
-What do these different hazard profiles look like in practice? Analysis of user behavior at 3M DAU scale reveals three archetypal patterns that expose the six failure modes:
+In practice, user behavior at 3M DAU scale falls into three archetypal patterns, and together they expose the six failure modes:
 
-- Kira (artistic swimmer) - Abandons if videos buffer during rapid switching.
-- Marcus (Excel tutorial creator) - Churns if uploads take >30s.
-- Sarah (ICU nurse) - Leaves if the app shows her basic content she already knows.
+- Kira (artistic swimmer): abandons if videos buffer during rapid switching.
+- Marcus (Excel tutorial creator): churns if uploads take >30s.
+- Sarah (ICU nurse): leaves if the app shows her basic content she already knows.
 
 ### Kira: The Rapid Switcher
 
-Kira is 14, swims competitively, and has 12 minutes between practice sessions to study technique videos. She doesn't watch linearly - she jumps around comparing angles.
+Kira is 14, swims competitively, and has 12 minutes between practice sessions to study technique videos. She jumps around comparing angles.
 
 Video 1 shows the correct eggbeater kick form. She swipes to Video 3 to see common mistakes, then back to Video 1 to compare, then to Video 5 for a different angle. In 12 minutes, she makes 28 video transitions.
 
-If any video takes more than 500ms to load, she closes the app. Not out of impatience - her working memory can't hold the comparison if there's a delay. By the time Video 3 loads (after 2 seconds of buffering), she's forgotten the exact leg angle from Video 1. The mental comparison loop breaks.
+If any video takes more than 500ms to load, she closes the app. Impatience has nothing to do with it: her working memory cannot hold the comparison across a delay. By the time Video 3 loads (after 2 seconds of buffering), she's forgotten the exact leg angle from Video 1, and the comparison she was building in her head falls apart.
 
-Buffering during playback triggers instant abandonment - she can't pause training for tech issues. Anything over 500ms feels broken compared to Instagram's instant loading. The pool has spotty WiFi, requiring offline mode or abandonment.
+Buffering during playback triggers instant abandonment, because she cannot pause training for tech issues. Anything over 500ms feels broken compared to Instagram's instant loading. The pool has spotty WiFi, requiring offline mode or abandonment.
 
-Kira represents the majority of daily users - the rapid-switching learner cohort. When videos are only 30 seconds long, a 2-second delay is a 7% latency tax. Over 28 switches in 12 minutes, that's not inefficiency. It feels broken.
+Kira represents the majority of daily users, the rapid-switching learner cohort. When videos are only 30 seconds long, a 2-second delay is a 7% latency tax. Over 28 switches in 12 minutes, the delay stops reading as friction and starts to feel broken.
 
 Kira also uses the app to procrastinate on homework, averaging 45 minutes/day even though she only "needs" 12.
 
 ### Marcus: The Creator
 
-Marcus creates Excel tutorials. Saturday afternoon, 2pm: he finishes recording a 5-minute VLOOKUP explainer. Hits upload. Transfer takes 8 seconds - fine. Encoding starts. Finishes in 30 seconds. Video goes live. Analytics page loads instantly. He's satisfied, moves on to the next tutorial.
+Marcus creates Excel tutorials. Saturday afternoon, 2pm: he finishes recording a 5-minute VLOOKUP explainer. He hits upload, and the transfer takes 8 seconds, which is fine. Encoding finishes in 30 seconds, the video goes live, and the analytics page loads instantly. He's satisfied and moves on to the next tutorial.
 
-This flow works when everything performs. But past 30 seconds, Marcus perceives the platform as "broken" - YouTube is instant. Past 2 minutes, he abandons the upload and tries a competitor.
+This flow works when everything performs. But past 30 seconds, Marcus perceives the platform as "broken", since YouTube is instant. Past 2 minutes, he abandons the upload and tries a competitor.
 
 What breaks: slow encoding (>30s), no upload progress indicator (creates anxiety), wrong auto-generated thumbnail (can't fix without re-encoding the whole video).
 
-Marcus represents a small fraction of users but has outsized impact - the creator cohort. Creators have alternatives. Each creator serves hundreds of learners. Lose one creator, lose their content consumption downstream.
+Marcus represents a small fraction of users but has outsized impact: he stands for the creator cohort. Creators have alternatives, and each one serves hundreds of learners, so losing a creator also loses all the viewing their content would have drawn.
 
 ### Sarah: The Cold Start Problem
 
-Sarah is an ICU nurse learning during night shift breaks. 2am, break room, 10 minutes available. She signs up, selects "Advanced EKG" as her skill level. App loads fast (under 200ms). Good.
+Sarah is an ICU nurse learning during night shift breaks. 2am, break room, 10 minutes available. She signs up and selects "Advanced EKG" as her skill level. The app loads fast, in under 200ms.
 
-Then it shows her "EKG Basics" - stuff she learned in nursing school. She skips within 15 seconds. Next video: "Basic Rhythms." Loads at 280ms but still too elementary. Skip. Third video: "Advanced Arrhythmias." Finally.
+Then it shows her "EKG Basics", material she learned in nursing school. She skips it within 15 seconds. The next video, "Basic Rhythms," loads at 280ms but is still too elementary, so she skips again. Only the third, "Advanced Arrhythmias," fits.
 
-She's wasted 90 seconds of her 10-minute break finding relevant content. When the right video appears, she engages deeply with zero buffering. But the damage is done - she's frustrated.
+She's wasted 90 seconds of her 10-minute break finding relevant content. When the right video appears, she engages deeply with zero buffering, but by then she is already frustrated.
 
-The problem: the platform doesn't know she's advanced until she's skipped three videos. No skill assessment quiz. No "I already know this" button. Classic cold start penalty.
+The platform doesn't know she's advanced until she's skipped three videos, because it offers no skill assessment quiz and no "I already know this" button. That is the classic cold start penalty.
 
-Sarah represents the new user cohort facing cold start. First session quality determines retention. Show advanced users elementary content and they leave immediately.
+Sarah represents the new user cohort facing cold start. First-session quality determines retention: advanced users who are shown elementary content leave immediately.
 
 ### Scope and Assumptions
 
@@ -408,14 +409,14 @@ Assumptions:
 
 **ROI definition:**
 
-ROI = revenue protected / annual cost. Revenue protected is the annual revenue saved by solving a constraint. We use a 3x threshold (industry standard for architectural bets, provides buffer for opportunity cost, technical risk, and revenue uncertainty - see "Why 3x ROI?" below for complete rationale) as the decision gate.
+ROI = revenue protected / annual cost. Revenue protected is the annual revenue saved by solving a constraint. We use a 3x threshold (industry standard for architectural bets, provides buffer for opportunity cost, technical risk, and revenue uncertainty; see "Why 3x ROI?" below for complete rationale) as the decision gate.
 
 **Infrastructure costs scale sub-linearly:** if users grow 10x, costs grow approximately 3x (empirically fitted scaling exponent \\(\\gamma \\approx 0.46\\), meaning \\(C \propto N^{0.46}\\); see "Infrastructure Cost Scaling Calculations" below for component breakdown).
 
 **How we get $2.77M Annual Impact at 3M DAU:**
-(Component breakdown in "Infrastructure Cost Scaling Calculations" section below; protocol details in [Protocol Choice Locks Physics](/blog/microlearning-platform-part2-video-delivery/), GPU encoding in [GPU Quotas Kill Creators](/blog/microlearning-platform-part3-creator-pipeline/))
+(Component breakdown in the "Infrastructure Cost Scaling Calculations" section below.)
 - Latency optimization: $0.38M (sub-1% abandonment reduction, Weibull derivation below)
-- Protocol upgrade (TCP to QUIC): $1.75M Safari-adjusted (connection migration $1.35M + base latency $0.22M + DRM prefetch $0.18M; see [Protocol Choice Locks Physics](/blog/microlearning-platform-part2-video-delivery/) for Market Reach Coefficient \\(C_{\text{reach}} = 0.58\\), Safari/MoQ limitation affecting 42% of mobile users)
+- Protocol upgrade (TCP to QUIC): $1.74M Safari-adjusted (connection migration $1.35M + base latency $0.22M + DRM prefetch $0.17M, each already scaled by the Market Reach Coefficient \\(C_{\text{reach}} = 0.58\\) because Safari does not support MoQ and Safari accounts for 42% of mobile users)
 - GPU encoding for creators: $0.86M (creator churn prevention, derived in "Persona Revenue Impact Analysis" section; 1% active uploaders)
 - Subtract overlap: -$0.22M (Safari-adjusted latency component already included in protocol total)
 - **Total: $2.77M/year**
@@ -423,7 +424,7 @@ ROI = revenue protected / annual cost. Revenue protected is the annual revenue s
 **Worked Example** (Latency optimization calculation): Reducing latency from 370ms to 100ms prevents \\(\Delta F_v = 0.606\\%\\) abandonment (from Weibull model \\(F_v(0.37\text{s}) - F_v(0.10\text{s})\\), see "Converting Milliseconds to Dollars" for complete derivation). Revenue protected = \\(3\text{M DAU} \times 12 \times 0.00606 \times \\$1.72/\text{month} = \\$0.38\text{M/year}\\). Safari browser adjustment: As of 2025, Safari supports QUIC but not MoQ (Media over QUIC), affecting 42% of mobile users who must fall back to HLS. The remaining 58% of mobile users (Android Chrome and other browsers) benefit from full MoQ optimization. Revenue calculations for protocol migration apply this adjustment factor.
 
 Example: 16.7x users (3M to 50M DAU) = only 3.8x costs ($3.50M to $13.20M) because:
-1. CDN tiered pricing provides volume discounts (5.5x cost for 16.7x bandwidth)
+1. CDN tiered pricing provides volume discounts (7.0x cost for 16.7x bandwidth)
 2. Engineering team grows modestly (8 to 14 engineers, not 16.7x)
 3. ML/monitoring infrastructure has fixed components
 
@@ -437,7 +438,7 @@ Revenue grows linearly with users ($2.77M to $46.17M = 16.7x), but costs grow su
 | **Infrastructure Cost/Year** | $3.50M | $5.68M | $8.80M | $13.20M |
 | **ROI (Protected/Cost)** | **0.8x** | **1.6x** | **2.6x** | **3.5x** |
 
-*Note: Overlap adjustment prevents double-counting - faster connections reduce latency naturally.*
+*Note: Overlap adjustment prevents double-counting, since faster connections reduce latency naturally.*
 
 ## Why 3x ROI?
 
@@ -445,7 +446,7 @@ Revenue grows linearly with users ($2.77M to $46.17M = 16.7x), but costs grow su
 
 Using Duolingo's model, the 3x threshold hits at ~40M DAU.
 
-At 3M DAU, infrastructure optimization yields 0.8x ROI - below the 3x threshold. Decision:
+At 3M DAU, infrastructure optimization yields 0.8x ROI, below the 3x threshold. Decision:
 - **Default:** defer until scale where ROI exceeds 3x (approximately 40M+ DAU with realistic infrastructure costs).
 - **Exception:** Strategic Headroom investments (see below) may justify sub-threshold spending when scale trajectory is clear.
 
@@ -453,7 +454,7 @@ At 3M DAU, infrastructure optimization yields 0.8x ROI - below the 3x threshold.
 
 **When is sub-threshold ROI justified?**
 
-Law 4 (3x ROI Threshold) applies to incremental optimizations with reversible alternatives. However, certain investments exhibit **non-linear ROI scaling** where sub-threshold returns at current scale become super-threshold at projected scale. These are "Strategic Headroom" investments - infrastructure bets that prepare the platform for scale it hasn't yet achieved.
+Law 4 (3x ROI Threshold) applies to incremental optimizations with reversible alternatives. However, certain investments exhibit **non-linear ROI scaling** where sub-threshold returns at current scale become super-threshold at projected scale. These are "Strategic Headroom" investments: infrastructure bets that prepare the platform for scale it hasn't yet achieved.
 
 **The Non-Linear ROI Model:**
 
@@ -469,13 +470,13 @@ Infrastructure costs scale sub-linearly (fixed + variable components, see "Infra
 C_{\text{infra}}(N) = C_{\text{fixed}} + C_{\text{variable}} \cdot \left(\frac{N}{N_0}\right)^{\gamma}, \quad \gamma \approx 0.46
 {% end %}
 
-ROI therefore scales super-linearly:
+ROI therefore rises with scale, between \\(N^{0.54}\\) and \\(N\\):
 
 {% katex(block=true) %}
 \text{ROI}(N) = \frac{R_{\text{protected}}(N)}{C_{\text{infra}}(N)} \propto \frac{N}{C_{\text{fixed}} + C_{\text{variable}} \cdot N^{0.46}}
 {% end %}
 
-At 3M DAU, an investment might return 1.5x. At 10M DAU, the same investment returns 4x. This non-linearity creates a window where early investment - despite sub-threshold current returns - captures value that would otherwise require scrambling later.
+At 3M DAU, an investment might return 1.5x. At 10M DAU, the same investment returns 4x. This non-linearity creates a window where early investment, despite sub-threshold current returns, captures value that would otherwise require scrambling later.
 
 **Strategic Headroom Criteria:**
 
@@ -483,40 +484,40 @@ An investment qualifies as Strategic Headroom if ALL conditions hold:
 
 | Criterion | Threshold | Rationale |
 | :--- | :--- | :--- |
-| **Current ROI** | {% katex() %} 1.0\times < \text{ROI} < 3.0\times {% end %} | Above break-even but below standard threshold |
+| **Current ROI** | {% katex() %} 0.5\times \leq \text{ROI} < 3.0\times {% end %} | Recovers at least half its cost today, so the loss while scale catches up is bounded |
 | **Scale multiplier** | {% katex() %} \text{ROI}_{10\text{M}} / \text{ROI}_{3\text{M}} > 2.5\times {% end %} | Non-linear scaling demonstrated |
-| **Projected ROI** | {% katex() %} \text{ROI}_{10\text{M}} > 5.0\times {% end %} | Super-threshold at achievable scale |
-| **Lead time** | Investment requires >6 months to implement | Cannot defer and deploy just-in-time |
+| **Projected ROI** | {% katex() %} \text{ROI}_{50\text{M}} > 5.0\times {% end %} | Super-threshold at the largest scale this series plans for |
+| **Lead time** | Investment requires at least 3 months to implement | Cannot defer and deploy just-in-time |
 | **Reversibility** | One-way door or high switching cost | Two-way doors don't need early investment |
 
 **Application to This Series:**
 
-| Investment | ROI @3M | ROI @10M | Scale Factor | Lead Time | Classification |
-| :--- | ---: | ---: | ---: | :--- | :--- |
-| LL-HLS Bridge ([Protocol Choice Locks Physics](/blog/microlearning-platform-part2-video-delivery/)) | 1.7x | 5.8x | 3.4x | 3-6 months | **Strategic Headroom** |
-| QUIC+MoQ Migration ([Protocol Choice Locks Physics](/blog/microlearning-platform-part2-video-delivery/)) | 0.60x | 2.0x | 3.3x | 18 months | **Strategic Headroom** |
-| Creator Pipeline ([GPU Quotas Kill Creators](/blog/microlearning-platform-part3-creator-pipeline/)) | 1.9x | 2.3x | 1.2x | 4-8 weeks | **Existence Constraint** (see below) |
+| Investment | ROI @3M | ROI @10M | ROI @50M | Scale Factor | Lead Time | Classification |
+| :--- | ---: | ---: | ---: | ---: | :--- | :--- |
+| LL-HLS Bridge | 0.72x | 2.4x | 12.1x | 3.3x | 3-6 months | **Strategic Headroom** |
+| QUIC+MoQ Migration | 0.60x | 2.0x | 10.0x | 3.3x | 18 months | **Strategic Headroom** |
+| Creator Pipeline | 1.9x | 2.3x | 2.8x | 1.2x | 4-8 weeks | **Existence Constraint** (see below) |
 
 **Why Creator Pipeline differs:**
 
-Creator Pipeline ROI scales only 1.2x (1.9x to 2.3x) because both revenue and costs scale with creator count. However, it qualifies under a stricter criterion: **Existence Constraints**. Without creators, there is no platform - the \\(\partial\text{Platform}/\partial\text{Creators} \to \infty\\) derivative makes ROI calculation irrelevant. See [GPU Quotas Kill Creators](/blog/microlearning-platform-part3-creator-pipeline/) for full analysis.
+Creator Pipeline ROI scales only 1.2x (1.9x to 2.3x) because both revenue and costs scale with creator count. However, it qualifies under a stricter criterion: **Existence Constraints**. Without creators, there is no platform: the \\(\partial\text{Platform}/\partial\text{Creators} \to \infty\\) derivative makes ROI calculation irrelevant.
 
 **Enabling Infrastructure Exception:**
 
-A third category exists: investments with negative standalone ROI that are prerequisites for other investments to function. These are **Enabling Infrastructure** - components that don't generate value directly but unlock the value of downstream systems.
+A third category exists: investments with negative standalone ROI that are prerequisites for other investments to function. These are **Enabling Infrastructure**: components that generate no value directly and unlock the value of downstream systems.
 
 | Investment | Standalone ROI | Enables | Combined ROI |
 | :--- | ---: | :--- | ---: |
-| Prefetch ML ([Cold Start Caps Growth](/blog/microlearning-platform-part4-ml-personalization/)) | 0.44x @3M | Recommendation pipeline latency budget | 6.3x (with recommendations) |
-| Feature Store ([Cold Start Caps Growth](/blog/microlearning-platform-part4-ml-personalization/)) | N/A (pure cost) | <10ms ranking model inference | Required for ML personalization |
-| CDC Event Stream ([Consistency Bugs Destroy Trust](/blog/microlearning-platform-part5-data-state/)) | N/A (pure cost) | Client-side state reconciliation | 25x (with full resilience stack) |
+| Prefetch ML | 0.44x @3M | Recommendation pipeline latency budget | 6.7x with recommendations, charging prefetch its 25% waste egress at tiered CDN rates (0.63x at gross list price) |
+| Feature Store | N/A (pure cost) | <10ms ranking model inference | Required for ML personalization |
+| CDC Event Stream | N/A (pure cost) | Client-side state reconciliation | 26x (with full resilience stack) |
 
-**Criterion:** An investment qualifies as Enabling Infrastructure if removing it breaks a downstream system that itself exceeds 3x ROI. The combined ROI of the dependency chain must exceed 3x, not the individual component.
+**Criterion:** An investment qualifies as Enabling Infrastructure if removing it breaks a downstream system that itself exceeds 3x ROI. The combined ROI of the dependency chain must exceed 3x; the individual component need not.
 
 **Intellectual Honesty Check:**
 
 This framework does NOT justify sub-threshold investments that:
-- Have ROI < 1.0x at current scale (destroys capital)
+- Have ROI < 0.5x at current scale (loses more than half the spend while waiting for scale)
 - Have flat ROI scaling (linear costs, linear revenue)
 - Can be implemented just-in-time (<3 months lead time)
 - Are two-way doors (reversible at low cost)
@@ -550,11 +551,11 @@ Where \\(E_{\text{base}} = 8\\) engineers at 3M DAU, \\(k = 1.5\\) (growth coeff
 C_{\text{CDN}} = C_{\text{base}} \cdot \left(\frac{\text{Traffic}}{\text{Traffic}_{\text{base}}}\right)^{0.75} \cdot D(\text{Traffic})
 {% end %}
 
-Traffic scales 16.7x (120TB to 2PB), but with enterprise discounts, CDN scales only 4.75x.
+Traffic scales 16.7x (120TB to 2PB), but with enterprise discounts, CDN scales only 7.0x.
 
 **3. Compute Scaling (Creator-Driven):**
 
-Compute scales with creator uploads (1% of DAU), not viewer traffic directly. With parallelization (3x) and VP9 compression (1.3x savings): 16.7x creators = 7.0x compute cost.
+Compute scales with creator uploads (1% of DAU), and only indirectly with viewer traffic. With parallelization (3x) and VP9 compression (1.3x savings): 16.7x creators = 7.0x compute cost.
 
 **4. Total Cost Scaling Law:**
 
@@ -562,13 +563,13 @@ Compute scales with creator uploads (1% of DAU), not viewer traffic directly. Wi
 C_{\text{total}}(\text{DAU}) = C_{\text{fixed}} \cdot \log_2\left(\frac{\text{DAU}}{\text{DAU}_0}\right) + C_{\text{variable}} \cdot \left(\frac{\text{DAU}}{\text{DAU}_0}\right)^{0.65}
 {% end %}
 
-Overall fitted scaling exponent \\(\gamma \approx 0.46\\): 16.7x users approximately 3.8x costs (fitted to cost projections above, not an empirical constant).
+Overall fitted scaling exponent \\(\gamma \approx 0.46\\): 16.7x users approximately 3.8x costs (fitted to the cost projections above; it is no empirical constant).
 
 ## Constraint Sequencing Theory: The Math Behind the Priority
 
 Kira, Marcus, and Sarah expose six different constraints. Fixing all six simultaneously is infeasible. The mathematical framework below prioritizes constraints systematically.
 
-To minimize investment, fix one bottleneck at a time (Theory of Constraints by Goldratt). At any moment, only ONE constraint limits throughput. Optimizing non-binding constraints is capital destruction - identify the active bottleneck, fix it, move to the next. Don't solve interesting problems. Solve the single bottleneck bleeding revenue right now.
+To minimize investment, fix one bottleneck at a time (Theory of Constraints by Goldratt). At any moment, only ONE constraint limits throughput. Optimizing non-binding constraints destroys capital. Identify the active bottleneck, fix it, and move to the next. The problem to solve is the one bleeding revenue right now, however dull it looks next to the interesting ones.
 
 Six failure modes kill platforms in this order:
 
@@ -583,7 +584,7 @@ Six failure modes kill platforms in this order:
 | 5 | Consistency bugs | Distributed system race conditions destroy trust | User progress lost due to data corruption |
 | 6 | Costs end company | Burn rate exceeds revenue growth | Platform burns cash faster than revenue scales |
 
-The table summarizes the failure sequence. But sequence alone doesn't capture how these modes interact - solving one can expose the next, and optimizing out of order destroys capital.
+The table summarizes the failure sequence. Sequence alone misses how these modes interact: solving one can expose the next, and optimizing out of order destroys capital.
 
 ## The Six Failure Modes: Detailed Analysis
 
@@ -593,7 +594,7 @@ The table summarizes the failure sequence. But sequence alone doesn't capture ho
 graph TD
     subgraph "Phase 1: Demand Side"
         M1["Mode 1: Latency Kills Demand<br/>$0.38M/year @3M DAU ($6.34M @50M)<br/>Users abandon before seeing content"]
-        M2["Mode 2: Protocol Choice Determines Physics Ceiling<br/>$1.75M/year @3M DAU ($29.17M @50M)<br/>Safari-adjusted (C_reach=0.58); one-time decision, 3-year lock-in"]
+        M2["Mode 2: Protocol Choice Determines Physics Ceiling<br/>$1.74M/year @3M DAU ($29.01M @50M)<br/>Safari-adjusted (C_reach=0.58); one-time decision, 3-year lock-in"]
     end
 
     subgraph "Phase 2: Supply Side"
@@ -616,35 +617,35 @@ graph TD
     M1 -.->|"Can skip if..."| M6
     M3 -.->|"Can kill before..."| M1
 
-    style M1 fill:#ffcccc
-    style M2 fill:#ffddaa
-    style M3 fill:#ffffcc
-    style M4 fill:#ddffdd
-    style M5 fill:#ddddff
-    style M6 fill:#ffddff
+    style M1 fill:#ddd6fe,stroke:#7c3aed,stroke-width:2px
+    style M2 fill:#ddd6fe,stroke:#7c3aed,stroke-width:2px
+    style M3 fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px
+    style M4 fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px
+    style M5 fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px
+    style M6 fill:#f8f6f4,stroke:#6b7280,stroke-width:1px
 {% end %}
 
-The sequence matters. Fixing GPU quotas before latency means faster encoding of videos users abandon before watching. Fixing cold start before protocol means ML predictions for sessions that timeout on handshake. Fixing consistency before supply means perfect data integrity with nothing to be consistent about. The converse is equally dangerous: fixing latency before GPU quotas means viewers arrive to a depleted catalog - the "Content Gap" pathway where creator loss (Mode 3) cascades into cold start degradation (Mode 4). This compounding failure is analyzed as the [Double-Weibull Trap](/blog/microlearning-platform-part3-creator-pipeline/) in GPU Quotas Kill Creators.
+Order matters here. Fixing GPU quotas before latency means faster encoding of videos users abandon before watching. Fixing cold start before protocol means ML predictions for sessions that timeout on handshake. Fixing consistency before supply means perfect data integrity with nothing to be consistent about. The converse is equally dangerous: fixing latency before GPU quotas means viewers arrive to a depleted catalog, the "Content Gap" pathway where creator loss (Mode 3) cascades into cold start degradation (Mode 4). Two Weibull curves compound here, viewer patience and creator patience, and the framework so far has no way to price that compounding.
 
-Skip rules exist but require validation. At <10K DAU, you can skip to costs - survival trumps optimization. Supply collapse can kill before latency matters if creator churn exceeds user churn. But these are exceptions, not defaults. Prove them with data before changing sequence.
+Skip rules exist but require validation. At <10K DAU, you can skip to costs, because survival comes before optimization. Supply collapse can kill before latency matters if creator churn exceeds user churn. These are exceptions; the default holds. Prove them with data before changing sequence.
 
 ---
 
 ## Advanced Platform Capabilities
 
-*These capabilities become viable after the six constraints are resolved; their analysis is deferred to a future post.*
+*These capabilities become viable only after the six constraints are resolved, and this post does not analyze them.*
 
-Solving constraints keeps users from leaving. But retention alone doesn't create value - the platform must deliver features worth staying for. Beyond resolving the six constraints, the platform delivers value through features that require users to remain engaged long enough to discover them.
+Solving constraints keeps users from leaving. Retention alone creates no value; the platform must deliver features worth staying for. Beyond resolving the six constraints, the platform delivers value through features that require users to remain engaged long enough to discover them.
 
 ### Gamification That Reinforces Learning Science
 
-Traditional gamification rewards volume ("watch 100 videos = gold badge"). Useless.
+Traditional gamification rewards volume ("watch 100 videos = gold badge"), which says nothing about what a learner can do.
 
 This platform aligns game mechanics with cognitive science:
 
 Spaced repetition streaks schedule Day 3 review to fight the forgetting curve (SM-2 algorithm). Distributed practice shows medium-to-large effect sizes over massed practice (\\(d \approx 0.4\\), Cepeda et al. 2006).
 
-Mastery-based badges require 80% quiz performance, not just watching. Digitally signed QR code shows syllabus, scores, completion date - shareable to Instagram (acquisition loop) or scanned by coaches (verifiable credentials). Verification uses cryptographic signatures (similar to Credly or Open Badges 3.0), not blockchain.
+Mastery-based badges require 80% quiz performance; watching is not enough. Digitally signed QR code shows syllabus, scores and completion date, shareable to Instagram (acquisition loop) or scanned by coaches (verifiable credentials). Verification uses cryptographic signatures (similar to Credly or Open Badges 3.0), with no blockchain.
 
 Skill leaderboards use cohort-based comparison ("Top 15% of artistic swimmers") to increase motivation without demotivating beginners. Peer effects show 0.2-0.4 standard deviation gains.
 
@@ -652,19 +653,19 @@ Skill leaderboards use cohort-based comparison ("Top 15% of artistic swimmers") 
 
 Offline learning: flight attendants and commuters download entire courses (280MB for 120 videos) on WiFi, watch during flights with zero connectivity, then sync progress in 800ms when back online. Requirements: bulk download, local progress tracking, background sync.
 
-Verifiable credentials: digitally signed certificates with QR codes (Open Badges 3.0 standard). Interviewers scan to verify completion, scores, full syllabus. Eliminates resume fraud.
+Verifiable credentials: digitally signed certificates with QR codes (Open Badges 3.0 standard). Interviewers scan the code to verify completion, scores and the full syllabus, which rules out resume fraud.
 
 ### Social Learning & Peer-to-Peer Knowledge Sharing
 
-Learners prefer peer recommendations over algorithms. When a teammate shares a video saying "this fixed my kick," completion rates run 15-25% higher than algorithmic recommendations (hypothesis based on social learning literature; requires A/B validation). Peer-shared content carries higher intent and context.
+Learners prefer peer recommendations over algorithms. When a teammate shares a video saying "this fixed my kick," completion rates run 15-25% higher than algorithmic recommendations (hypothesis based on social learning literature; requires A/B validation). A shared link arrives with intent and context that an algorithm cannot supply.
 
-Video sharing with deep links: Kira shares "Eggbeater Kick - Common Mistakes" directly with a teammate via SMS. The link opens at 0:32 timestamp, showing the exact technique error. No scrubbing, no hunting.
+Video sharing with deep links: Kira shares "Eggbeater Kick: Common Mistakes" directly with a teammate via SMS. The link opens at the 0:32 timestamp on the exact technique error, so the teammate never has to scrub through the video.
 
-Collaborative annotations: Sarah's nursing cohort adds timestamped notes to "2024 Sepsis Protocol Updates" video. Note at 1:15: "WARNING: This changed in March 2024." Community knowledge beats individual recall.
+Collaborative annotations: Sarah's nursing cohort adds timestamped notes to "2024 Sepsis Protocol Updates" video. A note at 1:15 reads "WARNING: This changed in March 2024." The cohort catches updates that any one nurse might miss.
 
-Study groups: Sarah creates "RN License Renewal Dec 2025" group with a shared progress dashboard. Peer accountability works - people complete courses when their name is on a public leaderboard.
+Study groups: Sarah creates "RN License Renewal Dec 2025" group with a shared progress dashboard. Peer accountability works: people complete courses when their name is on a public leaderboard.
 
-Expert Q&A: Marcus monitors questions on his Excel tutorials, upvotes the best answers. The cream rises.
+Expert Q&A: Marcus monitors questions on his Excel tutorials and upvotes the best answers, so the most useful ones rise to the top.
 
 ### Agentic Learning (AI Tutor-in-the-Loop)
 
@@ -677,7 +678,7 @@ Traditional quizzes show "Incorrect" without explaining WHY. The better approach
 > ...
 > *"Oh! They should be pointed inward."*
 
-Generic LLM data contains outdated protocols. RAG (Retrieval-Augmented Generation) ensures Sarah's sepsis questions use 2024 California RN curriculum, not Wikipedia. The AI navigates creator knowledge, not generates fiction. **In 2025, RAG is the standard safety protocol for high-stakes domains.**
+Generic LLM data contains outdated protocols. RAG (Retrieval-Augmented Generation) ensures Sarah's sepsis questions use 2024 California RN curriculum, not Wikipedia. The AI navigates creator knowledge and generates no fiction. **In 2025, RAG is the standard safety protocol for high-stakes domains.**
 
 ## User Ecosystem
 
@@ -697,17 +698,17 @@ The framework that drives every architectural decision: latency kills demand, pr
 
 ### Find the Bottleneck Bleeding Revenue
 
-The data dictates priority. Not roadmaps. Not intuition. The active constraint.
+The data sets priority by pointing at the active constraint. Roadmaps and intuition get no vote.
 
-Goldratt's Theory of Constraints boils down to: find the bottleneck bleeding the most revenue, fix only that. Once it's solved, the system reveals the next bottleneck. Repeat until the constraint becomes revenue optimization rather than technical bottlenecks.
+Goldratt's Theory of Constraints boils down to: find the bottleneck bleeding the most revenue, fix only that. Once it's solved, the system reveals the next bottleneck. Repeat until the binding constraint is revenue optimization instead of a technical bottleneck.
 
 **Critical distinction:** "Focus on the active constraint" doesn't mean "ignore the next constraint entirely." It means:
 - **Solving** non-binding constraints = capital destruction (produces zero value until predecessor constraints clear)
 - **Preparing** next constraints = smart planning when lead time exists (have infrastructure ready when current constraint clears)
 
-If GPU quota provisioning takes 8 weeks and protocol migration takes 18 months, starting GPU infrastructure at month 16 ensures supply-side is ready when demand-side completes. This is preparation, not premature optimization.
+If GPU quota provisioning takes 8 weeks and protocol migration takes 18 months, starting GPU infrastructure at month 16 ensures supply-side is ready when demand-side completes. This is preparation; premature optimization looks different.
 
-The trick: bottlenecks shift - what blocks you at 3M users won't be the same problem at 30M.
+The trick: bottlenecks shift, and what blocks you at 3M users will be a different problem at 30M.
 
 **Mathematical Formulation:**
 
@@ -722,13 +723,13 @@ Where:
 - \\(\mathbb{I}(\text{limiting})\\) = 1 if constraint currently blocks growth, 0 otherwise
 
 **Example @3M DAU:**
-If latency bleeds $0.38M/year and costs bleed $0.50M/year, **costs are the active constraint** at this scale. This illustrates why scale matters: at 3M DAU, focus on growth and cost control; at 30M DAU (where latency bleeds $11.35M/year), latency becomes the active constraint. Improvements outside the active constraint create no value.
+If latency bleeds $0.38M/year and costs bleed $0.50M/year, **costs are the active constraint** at this scale. This illustrates why scale matters: at 3M DAU, focus on growth and cost control; at 30M DAU (where latency bleeds $3.80M/year), latency becomes the active constraint. Improvements outside the active constraint create no value.
 
 ### One-Way Doors: When You Can't Turn Back
 
 Some decisions you can undo next week. Others lock you in for years. Knowing the difference is the skill that separates senior engineers from everyone else.
 
-Protocol migrations, database sharding, and monolith splits are **irreversible for 18-24 months.** Amazon engineering classifies decisions by reversibility - some doors only open one way.
+Protocol migrations, database sharding, and monolith splits are **irreversible for 18-24 months.** Amazon engineering classifies decisions by reversibility, because some doors only open one way.
 
 **Decision Types:**
 
@@ -769,9 +770,9 @@ With P(failure) = 1.0, this represents the maximum exposure if sharding fails ca
 
 Maximum blast radius (P=1.0, catastrophic failure): $94.1M. Realistic blast radius (P=0.10, partial degradation): $9.41M. Use the realistic figure for break-even analysis; use the maximum figure for risk-tolerance conversations with stakeholders.
 
-**Decision Rule:** One-way doors demand 100x more analysis than two-way doors. The multiplier derives from reversal cost ratio: if a two-way door costs $10K to reverse and a one-way door costs $1M (18-month re-architecture), the analysis investment should scale proportionally. Architectural choices like database sharding are permanent for 18 months - choose wrong, you're locked into unfixable technical debt.
+**Decision Rule:** One-way doors demand 100x more analysis than two-way doors. The multiplier derives from reversal cost ratio: if a two-way door costs $10K to reverse and a one-way door costs $1M (18-month re-architecture), the analysis investment should scale proportionally. Architectural choices like database sharding are permanent for 18 months: choose wrong, and you're locked into unfixable technical debt.
 
-**Adaptation for supply-side analysis:** The blast radius formula extends to creator economics in [GPU Quotas Kill Creators](/blog/microlearning-platform-part3-creator-pipeline/), where Creator LTV is derived from the content multiplier (\\(10{,}000 \text{ learner-days/creator/year} \times \\$0.0573 \text{ daily ARPU} = \\$573/\text{creator/year}\\)). The formula structure remains identical, substituting creator-specific values for user-level metrics.
+**Adaptation for supply-side analysis:** The blast radius formula extends to creator economics, where Creator LTV is derived from the content multiplier (\\(10{,}000 \text{ learner-days/creator/year} \times \\$0.0573 \text{ daily ARPU} = \\$573/\text{creator/year}\\)). The formula structure remains identical, substituting creator-specific values for user-level metrics.
 
 The 2x runway rule is survival math. An 18-month migration with 14-month runway means the company dies mid-surgery. No amount of ROI justifies starting what you can't finish. If runway < 2x migration time, extend runway first or accept the current architecture.
 
@@ -779,24 +780,24 @@ Blast radius calculation is mandatory. Before any one-way door, calculate \\(R_{
 
 ### One-Way Doors and Platform Death Checks: The Systems Interaction
 
-One-way door decisions don't exist in isolation - they interact with the Platform Death Decision Logic (Check 1-5). A decision that satisfies one check can simultaneously stress another. This is the core systems thinking challenge: optimizing for latency (Check 5) while monitoring the impact on economics (Check 1).
+One-way door decisions interact with the Platform Death Decision Logic (Check 1-5). A decision that satisfies one check can simultaneously stress another. This is the core systems thinking challenge: optimizing for latency (Check 5) while monitoring the impact on economics (Check 1).
 
 **Check Impact Matrix for One-Way Doors:**
 
-| One-Way Door | Satisfies | Stresses | Break-Even Condition | Series Reference |
+| One-Way Door | Satisfies | Stresses | Break-Even Condition | Constraint |
 | :--- | :--- | :--- | :--- | :--- |
-| **QUIC+MoQ migration** | Check 5 (Latency: 370ms to 100ms) | Check 1 (Economics: +$2.90M/year cost) | Revenue protected > $2.90M | [Protocol Choice](/blog/microlearning-platform-part2-video-delivery/) |
-| **Database sharding** | Check 3 (Data Integrity at scale) | Check 1 (Economics: +$0.80M/year ops) | Scale requires sharding | Future: Consistency Bugs |
-| **GPU pipeline (stream vs batch)** | Check 2 (Supply: <30s encoding) | Check 1 (Economics: +$0.12M/year) | Creator churn cost > $0.12M | [GPU Quotas](/blog/microlearning-platform-part3-creator-pipeline/) |
-| **Multi-region expansion** | Check 4 (PMF: geographic reach) | Check 1 (Economics), Check 3 (Data Integrity) | Regional revenue > regional cost | Future: Cold Start |
+| **QUIC+MoQ migration** | Check 5 (Latency: 370ms to 100ms) | Check 1 (Economics: +$2.90M/year cost) | Revenue protected > $2.90M | Transport protocol |
+| **Database sharding** | Check 3 (Data Integrity at scale) | Check 1 (Economics: +$0.80M/year ops) | Scale requires sharding | Data consistency |
+| **GPU pipeline (stream vs batch)** | Check 2 (Supply: <30s encoding) | Check 1 (Economics: +$0.12M/year) | Creator churn cost > $0.12M | Creator supply |
+| **Multi-region expansion** | Check 4 (PMF: geographic reach) | Check 1 (Economics), Check 3 (Data Integrity) | Regional revenue > regional cost | Personalization |
 
 **Worked Example: QUIC+MoQ Migration**
 
-The protocol migration decision (analyzed in [Protocol Choice Locks Physics](/blog/microlearning-platform-part2-video-delivery/)) illustrates the Check interaction:
+The protocol migration decision illustrates the Check interaction:
 
 **What QUIC+MoQ satisfies:**
 - **Check 5 (Latency):** Reduces p95 from 370ms to 100ms, well under 500ms threshold
-- Protects $1.75M/year Safari-adjusted revenue @3M DAU (connection migration $1.35M + base latency $0.22M + DRM prefetch $0.18M; Market Reach Coefficient \\(C_{\text{reach}} = 0.58\\))
+- Protects $1.74M/year Safari-adjusted revenue @3M DAU (connection migration $1.35M + base latency $0.22M + DRM prefetch $0.17M; Market Reach Coefficient \\(C_{\text{reach}} = 0.58\\))
 
 **What QUIC+MoQ stresses:**
 - **Check 1 (Economics):** Adds $2.90M/year dual-stack operational cost
@@ -813,21 +814,21 @@ The protocol migration decision (analyzed in [Protocol Choice Locks Physics](/bl
 \end{aligned}
 {% end %}
 
-At 3M DAU, QUIC+MoQ revenue ($1.75M Safari-adjusted) does NOT exceed the $2.90M cost. This is scale-dependent:
+At 3M DAU, QUIC+MoQ revenue ($1.74M Safari-adjusted) does NOT exceed the $2.90M cost. This is scale-dependent:
 
 | Scale | Revenue Protected | Cost | Net Impact | Check 1 (Economics) Status |
 | :--- | :--- | :--- | :--- | :--- |
 | 500K DAU | $0.29M | $2.90M | **-$2.61M** | **FAILS** (do not migrate) |
 | 1M DAU | $0.58M | $2.90M | **-$2.32M** | **FAILS** (do not migrate) |
-| 3M DAU | $1.75M | $2.90M | **-$1.15M** | **FAILS** (below breakeven) |
+| 3M DAU | $1.74M | $2.90M | **-$1.16M** | **FAILS** (below breakeven) |
 | 5.0M DAU | $2.90M | $2.90M | $0.00M | Break-even |
-| 10M DAU | $5.83M | $2.90M | +$2.93M | PASSES (strongly) |
+| 10M DAU | $5.80M | $2.90M | +$2.90M | PASSES (strongly) |
 
 **Decision rule:** Before any one-way door, verify it doesn't flip a death check from PASS to FAIL. QUIC+MoQ migration should not begin below ~5.0M DAU where Check 1 (Economics) first breaks even (Safari-adjusted).
 
 **Supply-Side Example: Analytics Architecture (Batch vs Stream)**
 
-The creator pipeline decision (analyzed in [GPU Quotas Kill Creators](/blog/microlearning-platform-part3-creator-pipeline/)) shows the Check 2 (Supply) ↔ Check 1 (Economics) tension:
+The creator pipeline decision shows the Check 2 (Supply) ↔ Check 1 (Economics) tension:
 
 **What stream processing satisfies:**
 - **Check 2 (Supply):** Real-time analytics (<30s) enables creator iteration workflow
@@ -853,11 +854,11 @@ The creator pipeline decision (analyzed in [GPU Quotas Kill Creators](/blog/micr
 
 One-way doors are not single-variable optimizations. Every protocol migration, database sharding decision, and infrastructure investment creates a Check interaction matrix. Map the interactions before committing.
 
-The hidden danger: optimizing Check 5 (Latency) while ignoring Check 1 (Economics) at insufficient scale is how startups die mid-migration. They pass Check 5 (Latency) beautifully - with a protocol that bankrupts them.
+Optimizing Check 5 (Latency) while ignoring Check 1 (Economics) at insufficient scale is how startups die mid-migration. They pass Check 5 (Latency) beautifully, with a protocol that bankrupts them.
 
 ### The Trade-Off Frontier: No Free Lunch
 
-Every architectural decision trades competing objectives. There's no "best" solution - only **Pareto optimal** points where improving one metric requires degrading another. Every real system lives on this frontier.
+Every architectural decision trades competing objectives. No single solution is best. There are only **Pareto optimal** points where improving one metric requires degrading another. Every real system lives on this frontier.
 
 **Definition:**
 
@@ -878,7 +879,7 @@ Solution **A** dominates solution **B** if:
 | CDN optimization | 50ms | $0.20M | **YES** |
 | Edge caching | 120ms | $0.50M | **YES** |
 | Full optimization | 270ms | $1.20M | **YES** |
-| Over-engineered | 280ms | $3.00M | **NO** |
+| Over-engineered | 280ms | $3.00M | **YES**, but poor marginal value (+10ms for +$1.8M) |
 
 {% mermaid() %}
 graph TD
@@ -892,13 +893,13 @@ graph TD
     Check -->|\> 200ms acceptable| CDN
     Check -->|< 200ms required| Full
 
-    Full --> Avoid[Avoid Over-Engineering<br/>Cost: $3M for only +10ms<br/>DOMINATED SOLUTION]
+    Full --> Avoid[Avoid Over-Engineering<br/>Cost: $3M for only +10ms<br/>POOR MARGINAL VALUE]
 {% end %}
 
-**The math determines which Pareto point fits your constraints.** Not preferences. Not hype.
+**The math determines which Pareto point fits your constraints.**
 ### Why Optimizing Parts Breaks the Whole
 
-**The Emergence Problem:** Optimizing individual components destroys system performance. Systems thinking reveals why.
+**The Emergence Problem:** optimizing individual components can destroy system performance, and systems thinking explains how.
 
 {% katex(block=true) %}
 \max_{\mathbf{x}} F_{\text{system}}(\mathbf{x}) \quad \neq \quad \sum_{i=1}^{n} \max_{x_i} f_i(x_i) \quad \text{(emergence)}
@@ -908,7 +909,7 @@ graph TD
 
 **Example (The Death Spiral):** Finance optimizes locally to cut CDN spend (\\(\max f_{cost}\\)). This increases latency, which spikes abandonment and collapses revenue. The system dies while every department hits its local KPIs.
 
-Death spiral mechanism at 10M DAU scale: Finance cuts CDN costs by 40% ($420K/year savings) by reducing edge PoPs (Points of Presence - the geographic server locations closest to users), celebrating quarterly metrics. Three months later, latency spikes from 300ms to 450ms. Abandonment increases 2.5x (from 0.40% to 1.00% using Weibull model, \\(\Delta = 0.60\text{pp}\\)). Revenue drops $1.25M/year. Finance responds with further cost cuts. The company bleeds out while every department hits quarterly targets.
+Death spiral mechanism at 10M DAU scale: Finance cuts CDN costs by 40% ($420K/year savings) by reducing edge PoPs (Points of Presence: the geographic server locations closest to users), celebrating quarterly metrics. Three months later, latency spikes from 300ms to 450ms. Abandonment increases 2.5x (from 0.40% to 1.00% using Weibull model, \\(\Delta = 0.60\text{pp}\\)). Revenue drops $1.25M/year, and Finance responds with further cost cuts. The company bleeds out while every department hits quarterly targets.
 
 {% mermaid() %}
 graph TD
@@ -919,11 +920,11 @@ graph TD
     E --> F[Pressure to Cut More]
     F --> A
 
-    style A fill:#ffe1e1
-    style E fill:#ff6666
-    style F fill:#cc0000,color:#fff
+    style A fill:#ddd6fe,stroke:#7c3aed,stroke-width:2px
+    style E fill:#ddd6fe,stroke:#7c3aed,stroke-width:2px
+    style F fill:#ddd6fe,stroke:#7c3aed,stroke-width:2px
 
-    classDef reinforcing fill:#ff9999,stroke:#cc0000,stroke-width:3px
+    classDef reinforcing fill:#ddd6fe,stroke:#7c3aed,stroke-width:2px
     class F reinforcing
 {% end %}
 
@@ -1015,13 +1016,13 @@ Revenue protected (estimated):
 
 #### Step 2: Apply Law 2 (Weibull Abandonment Model)
 
-Edge cache impact is **directly calculable** via Weibull CDF - the model was calibrated on latency-driven abandonment.
+Edge cache impact is **directly calculable** via Weibull CDF, because the model was calibrated on latency-driven abandonment.
 
-ML personalization impact is **indirect** - requires A/B testing to validate. The $1.32M estimate has \\(\pm 40\\%\\) confidence interval vs \\(\pm 15\\%\\) for edge cache.
+ML personalization impact is **indirect** and needs A/B testing to validate. The $1.32M estimate has \\(\pm 40\\%\\) confidence interval vs \\(\pm 15\\%\\) for edge cache.
 
 **Law 2 verdict:** Edge cache has predictable, quantifiable impact. ML has higher uncertainty.
 
-#### Step 3: Apply Law 3 (Theory of Constraints + KKT - Karush-Kuhn-Tucker conditions)
+#### Step 3: Apply Law 3 (Theory of Constraints + KKT, the Karush-Kuhn-Tucker conditions)
 
 **Identify active constraint** (bleeding revenue fastest):
 
@@ -1044,7 +1045,7 @@ The latency constraint is "binding" (actively limiting performance) because actu
 
 **Law 3 verdict:** Latency is the **proven binding constraint** (exceeds budget by 50%). Content relevance is speculative (no data).
 
-#### Step 4: Apply Law 4 (Optimization Justification - 3x Threshold)
+#### Step 4: Apply Law 4 (Optimization Justification: 3x Threshold)
 
 **Option A:**
 
@@ -1086,7 +1087,7 @@ Budget constraint: $1.50M/year available infrastructure cost.
 
 **ML personalization:** Partially reversible (team can pivot), but 6-month training data collection is sunk cost. Medium blast radius.
 
-**One-way door verdict:** Both are relatively reversible - not high-risk decisions.
+**One-way door verdict:** Both are relatively reversible, so neither is high-risk.
 
 #### Selected approach: Neither (Defer optimization)
 
@@ -1097,25 +1098,25 @@ Budget constraint: $1.50M/year available infrastructure cost.
 3. **Law 3:** Latency is proven binding constraint, but revenue impact at 800K DAU is limited
 4. **Law 4:** Neither passes 3x threshold (0.18x for edge cache, 1.1x for ML)
 
-5. **Pareto:** Neither dominates the other (A is cheaper and fixes latency, B has higher revenue impact) - and neither passes 3x threshold
+5. **Pareto:** Neither dominates the other (A is cheaper and fixes latency, B has higher revenue impact), and neither passes the 3x threshold
 6. **Reversible:** Low blast radius if assumptions wrong
 
-**Scale-dependent insight:** At 3M DAU, the same edge cache optimization would protect $413K/year (3.75x scale), making it marginally acceptable. At 10M DAU, it protects $1.67M/year with ROI of 2.8x. **The 800K DAU example demonstrates why premature optimization destroys capital** - the same investment becomes justified at higher scale.
+**Scale-dependent insight:** At 3M DAU, the same edge cache optimization would protect $413K/year (3.75x scale), still below breakeven (0.69x). At 10M DAU, it protects $1.38M/year with ROI of 2.3x. **The 800K DAU example demonstrates why premature optimization destroys capital** - the same investment becomes justified at higher scale.
 
 **Decision at 800K DAU:** Defer both investments. Neither passes the 3x threshold. Revisit when scale improves ROI:
-- At ~3M DAU: edge cache becomes marginally viable ($0.60M/year investment)
+- At ~3M DAU: edge cache approaches breakeven (0.69x on a $0.60M/year investment)
 - At ~10M DAU: ML personalization ROI approaches viability
 - Prerequisite for ML: latency constraint resolved (sub-300ms p95), content quality telemetry exists
 
-**This is how The Four Laws guide every architectural decision across all platform constraints.** They keep us from optimizing the wrong thing first - always pointing at the binding constraint: protocol physics, GPU supply limits, cold start growth caps, consistency trust issues, and cost survival threats.
+**This is how The Four Laws guide every architectural decision across all platform constraints.** They keep us from optimizing the wrong thing first by always pointing at the binding constraint: protocol physics, GPU supply limits, cold start growth caps, consistency trust issues, and cost survival threats.
 
 Neither option passing 3x threshold is the correct answer. The framework correctly identified that 800K DAU is too early. Deferring optimization preserves capital for when scale makes ROI viable. The worst outcome is spending $1.2M on ML that returns 1.1x when that capital could have extended runway.
 
-The "defer" decision requires discipline. Teams naturally want to "do something" when shown a problem. The math saying "wait until 3M DAU" feels like inaction. But capital preservation IS the action - choosing survival over premature optimization.
+The "defer" decision requires discipline. Teams naturally want to "do something" when shown a problem. The math saying "wait until 3M DAU" feels like inaction. Capital preservation IS the action: it chooses survival over premature optimization.
 
 ### When Optimal Solutions Don't Work
 
-Some Pareto-optimal solutions are **infeasible** due to hard constraints. Reality imposes limits - Constraint Satisfaction Problems (CSP) formalize this.
+Some Pareto-optimal solutions are **infeasible** due to hard constraints. Reality imposes limits, and Constraint Satisfaction Problems (CSP) formalize them.
 
 **Mathematical Formulation:**
 
@@ -1141,7 +1142,7 @@ g_3(x) &= P(\text{downtime}) - 0.001 \quad \text{(SLA requirement)}
 **Engineering approach:** Choose next-best feasible solution (regional CDN) from Pareto frontier that satisfies \\(g_j(x) \leq 0\\).
 ### Best Possible Given Reality
 
-You have $1.20M budget. Do you spend it all to minimize latency? Or save $0.20M and accept 280ms instead of 200ms? When is "good enough" optimal?
+You have a $1.20M budget. You could spend all of it to minimize latency, or save $0.20M and accept 280ms in place of 200ms, and the question is when "good enough" is the optimal answer.
 
 Karush-Kuhn-Tucker (KKT) conditions tell you when a constrained solution is optimal. The engineering insight: constraints are either binding (tight) or have slack (room).
 
@@ -1186,7 +1187,7 @@ graph TD
 **Step 3:** Apply decision rule
 - **Budget binding, latency slack:** Minimize cost (choose cheapest Pareto solution)
 - **Latency binding, budget slack:** Invest remaining budget to reduce latency
-- **Both binding:** Solution at limit - cannot improve without relaxing constraints
+- **Both binding:** Solution at limit; it cannot improve without relaxing constraints
 - **Both slack:** Choose balanced solution based on risk, time, other priorities
 
 **EXAMPLE:**
@@ -1248,9 +1249,7 @@ H(X) = -\sum_{i=1}^{n} P(x_i) \log_2 P(x_i) \quad \text{(bits)}
 **Application:** Latency validation (measure before optimizing), Infrastructure testing (incremental rollout), Geographic expansion (pilot before global)
 ### The 300ms Target: Why This Threshold
 
-Why exactly 300ms, not 250ms or 400ms?
-
-The 300ms target comes from competitive benchmarks and Weibull abandonment modeling, not from optimizing infrastructure costs. Infrastructure cost is primarily a function of **scale** (DAU), not latency target. The latency achieved depends on **protocol choice** (TCP vs QUIC), not spending optimization.
+The exact figure of 300ms, as opposed to 250ms or 400ms, comes from competitive benchmarks and Weibull abandonment modeling; infrastructure cost optimization plays no part. Infrastructure cost is primarily a function of **scale** (DAU), largely independent of the latency target. The latency achieved depends on **protocol choice** (TCP vs QUIC) more than on spending.
 
 **Practical Latency Regimes (Weibull Model):**
 
@@ -1269,23 +1268,23 @@ The 300ms target comes from competitive benchmarks and Weibull abandonment model
 | 700ms to 350ms (Bad to Baseline) | 2.14pp | $4.48M |
 | 1500ms to 700ms (Terrible to Bad) | 11.72pp | $24.52M |
 
-**Infrastructure Cost (from scale, not latency):**
+**Infrastructure Cost (driven by scale):**
 - 10M DAU: $5.68M/year (for full stack at ~300ms p95)
 - See "Infrastructure Cost Scaling Calculations" earlier in this document for complete component breakdown and mathematical derivations
 
-**Key Insight:** Latency target is determined by protocol physics, not cost optimization. TCP+HLS has a ~370ms floor. QUIC+MoQ has a ~100ms floor. You cannot "buy" lower latency on TCP - the protocol itself sets the ceiling.
+**Key Insight:** Latency target is determined by protocol physics. TCP+HLS has a ~370ms floor. QUIC+MoQ has a ~100ms floor. You cannot "buy" lower latency on TCP, because the protocol itself sets the ceiling.
 
-**Note:** The $1.11M base latency benefit (350ms to 100ms) represents only ONE component of protocol migration value. Full QUIC+MoQ benefits at 10M DAU include connection migration ($4.50M Safari-adjusted), DRM prefetch ($0.58M Safari-adjusted), and base latency ($0.73M Safari-adjusted), totaling $5.83M/year protected revenue (Market Reach Coefficient \\(C_{\text{reach}} = 0.58\\)). This analysis isolates base latency to show the Weibull abandonment model.
+**Note:** The $1.11M base latency benefit (350ms to 100ms) represents only ONE component of protocol migration value. Full QUIC+MoQ benefits at 10M DAU include connection migration ($4.49M Safari-adjusted), DRM prefetch ($0.58M Safari-adjusted), and base latency ($0.73M Safari-adjusted), totaling $5.80M/year protected revenue (Market Reach Coefficient \\(C_{\text{reach}} = 0.58\\)). This analysis isolates base latency to show the Weibull abandonment model.
 
-**Competitive Pressure:** TikTok/Instagram Reels deliver sub-150ms video start. YouTube Shorts: 200-300ms (these numbers are inferred from user-reported network traces and mobile app performance benchmarks, as platforms don't publish actual latency data). At 400ms+, users perceive the platform as "slow" relative to alternatives - driving abandonment beyond what Weibull predicts (brand perception penalty).
+**Competitive Pressure:** TikTok/Instagram Reels deliver ~220-240ms median video start (<300ms p95). YouTube Shorts: 200-300ms (these numbers are inferred from user-reported network traces and mobile app performance benchmarks, as platforms don't publish actual latency data). At 400ms+, users perceive the platform as "slow" relative to alternatives, driving abandonment beyond what Weibull predicts (brand perception penalty).
 
-Educational video users demonstrate identical latency sensitivity to entertainment users. App category does not affect user expectations: all video content must load with TikTok-level performance (150ms). Users do not segment expectations by content type.
+Educational video users demonstrate identical latency sensitivity to entertainment users. App category does not affect user expectations: all video content must load with TikTok-level performance (~220-240ms median, <300ms p95). Users do not segment expectations by content type.
 
 
 
 ## Converting Milliseconds to Dollars
 
-The abandonment analysis establishes causality. Using the Weibull parameters and formulas defined in "The Math Framework" section, we now convert latency improvements to annual impact - the engineering decision currency.
+The abandonment analysis establishes causality. Using the Weibull parameters and formulas defined in "The Math Framework" section, we now convert latency improvements to annual impact, the engineering decision currency.
 
 ### Weibull Survival Analysis
 
@@ -1294,14 +1293,14 @@ Users don't all abandon at exactly 3 seconds. Some leave at 2s, others tolerate 
 Data from Google (2018) and Mux research:
 - 6% abandon at 1s
 - 26% at 2s (20pp increase)
-- 53% at 3s (27pp increase - accelerating)
+- 53% at 3s (27pp increase, accelerating)
 - 77% at 4s (24pp increase)
 
 *Rates based on Google (2018) mobile load abandonment research and Mux platform benchmarks (approximately 47,000 session-timeout events). Full Weibull fit and goodness-of-fit validation in the Weibull Analysis section below.*
 
-The pattern: abandonment accelerates. Going from 2s to 3s loses MORE users than 1s to 2s. If abandonment were uniform, every 100ms would cost the same. But acceleration means every 100ms hurts more as latency increases.
+Abandonment accelerates: going from 2s to 3s loses MORE users than going from 1s to 2s. Under uniform abandonment every 100ms would cost the same; with acceleration, each 100ms below about 2.6 s hurts more than the one before.
 
-This is why sub-300ms targets aren't premature optimization - the Weibull curve punishes you harder the slower you get.
+Sub-300ms targets are therefore justified: the Weibull curve punishes you harder the slower you get.
 
 The Weibull distribution captures how abandonment risk accelerates with latency:
 
@@ -1317,7 +1316,7 @@ where \\(t \geq 0\\) is latency in seconds, and:
 - \\(k_v\\) = 2.28 = shape parameter (\\(k_v > 1\\) indicates accelerating impatience)
 - \\(S_v(t) \in [0,1]\\), \\(F_v(t) \in [0,1]\\) (probabilities)
 
-**Parameter Estimation** (Maximum Likelihood fitted to Google/Mux industry abandonment data - 6%/26%/53%/77% at 1/2/3/4 seconds):
+**Parameter Estimation** (Maximum Likelihood fitted to Google/Mux industry abandonment data: 6%/26%/53%/77% at 1/2/3/4 seconds):
 
 | Parameter | Estimate | Interpretation |
 |-----------|----------|----------------|
@@ -1366,7 +1365,7 @@ Weibull chosen over Gamma because:
 
 **The Shape Parameter Insight (\\(k_v\\)=2.28 > 1):**
 
-The shape parameter \\(k_v\\)=2.28 reveals **accelerating abandonment risk**. Going from 1s to 2s loses 19.9pp of users, but going from 2s to 3s loses 27.1pp - a 36% increase in abandonment despite the same 1-second delay. This non-linearity is why "every 100ms matters exponentially more as latency grows."
+The shape parameter \\(k_v\\)=2.28 reveals **accelerating abandonment risk**. Going from 1s to 2s loses 19.9pp of users, but going from 2s to 3s loses 27.1pp, a 36% increase in abandonment despite the same 1-second delay. This non-linearity is why "every 100ms matters exponentially more as latency grows."
 
 ### Revenue Calculation Worked Examples
 
@@ -1399,7 +1398,7 @@ Reducing latency from 370ms to 100ms saves 0.606% of users from abandoning. With
 \Delta R = 50\text{M} \times 365 \times 0.00606 \times \$0.0573 = \$6.34\text{M/year}
 {% end %}
 
-**Scaling insight:** The same 270ms latency improvement is worth $380K at 3M DAU, $1.27M at 10M DAU, and $6.34M at 50M DAU. Revenue impact scales linearly with user base - protocol optimizations deliver sub-3x ROI at small scale but become essential above 10M DAU.
+**Scaling insight:** The same 270ms latency improvement is worth $380K at 3M DAU, $1.27M at 10M DAU, and $6.34M at 50M DAU. Revenue impact scales linearly with user base: protocol optimizations deliver sub-3x ROI at small scale but become essential above 10M DAU.
 
 **Example 2: Connection Migration (1,650ms to 50ms for WiFi to 4G transition)**
 
@@ -1427,18 +1426,18 @@ Without prefetch, DRM license fetch adds 125ms to critical path:
 
 {% katex(block=true) %}
 \begin{aligned}
-F_v(0.425\text{s}) &= 1 - \exp\left[-\left(\frac{0.425}{3.39}\right)^{2.28}\right] = 0.00880 \\
-F_v(0.300\text{s}) &= 1 - \exp\left[-\left(\frac{0.300}{3.39}\right)^{2.28}\right] = 0.00399 \\
-\Delta F_v &= 0.00880 - 0.00399 = 0.00481 \text{ (0.481\%)}
+F_v(0.425\text{s}) &= 1 - \exp\left[-\left(\frac{0.425}{3.39}\right)^{2.28}\right] = 0.00875 \\
+F_v(0.300\text{s}) &= 1 - \exp\left[-\left(\frac{0.300}{3.39}\right)^{2.28}\right] = 0.00396 \\
+\Delta F_v &= 0.00875 - 0.00396 = 0.00479 \text{ (0.479\%)}
 \end{aligned}
 {% end %}
 
 **At 10M DAU:**
 {% katex(block=true) %}
-\Delta R = 10\text{M} \times 365 \times 0.00481 \times \$0.0573 = \$1.01\text{M/year}
+\Delta R = 10\text{M} \times 365 \times 0.00479 \times \$0.0573 = \$1.00\text{M/year}
 {% end %}
 
-Pre-fetching DRM licenses removes 125ms from the critical path, reducing abandonment by 0.481%. At 10M DAU, preventing that abandonment is worth $1.00M/year. This shows that even "small" optimizations (125ms) have material business impact at scale.
+Pre-fetching DRM licenses removes 125ms from the critical path, reducing abandonment by 0.479%. At 10M DAU, preventing that abandonment is worth $1.00M/year. This shows that even "small" optimizations (125ms) have material business impact at scale.
 
 ### Marginal Cost Analysis (Per-100ms)
 
@@ -1502,52 +1501,52 @@ The marginal cost is 4.4x lower at 300ms vs 1s, showing that the first 700ms of 
 
 **Point estimate:** $0.38M/year @3M DAU (370ms to 100ms latency reduction protects this revenue; scales to $6.34M @50M DAU)
 
-**Uncertainty bounds (95% confidence):** Using Delta Method error propagation with parameter uncertainties (N: \\(\pm 10\\%\\), T: \\(\pm 5\\%\\), ΔF: \\(\pm 14\\%\\), r: \\(\pm 8\\%\\) for Duolingo actual), the standard error is \\(\pm \\$0.05\text{M}\\).
+**Uncertainty bounds (95% confidence):** Using Delta Method error propagation with parameter uncertainties (N: \\(\pm 10\\%\\), T: \\(\pm 5\\%\\), ΔF: \\(\pm 14\\%\\), r: \\(\pm 8\\%\\) for Duolingo actual, each read as one standard deviation), the standard error is \\(\pm \\$0.075\text{M}\\).
 
-**Conservative range:** $0.28M - $0.48M/year (95% CI) @3M DAU
+**Conservative range:** $0.23M to $0.53M/year (95% CI) @3M DAU
 
-Even at the lower bound ($0.28M), when combined with all optimizations to reach $2.77M total annual impact, the ROI clears the 3x threshold at ~9M DAU scale.
+At the point estimate, combined with all optimizations to reach $2.77M total annual impact, the ROI clears the 3x threshold only at ~40M DAU scale, and the lower bound ($0.23M) moves that point slightly higher.
 
 **Variance decomposition (percentage contributions):**
-- ΔF (Weibull): 28.8%
-- r (ARPU): 52.9% (largest contributor - why accurate ARPU is critical)
-- N (DAU): 14.6%
-- T (conversion): 3.7%
+- ΔF (Weibull): 50.9% (largest contributor, which is why an accurate abandonment curve is critical)
+- N (DAU): 26.0%
+- r (ARPU): 16.6%
+- T (conversion): 6.5%
 
 **95% Confidence Interval:**
 {% katex(block=true) %}
-\text{CI}_{95\%} = \$0.38\text{M} \pm 1.96 \times \$0.05\text{M} = [\$0.28\text{M}, \$0.48\text{M}]
+\text{CI}_{95\%} = \$0.38\text{M} \pm 1.96 \times \$0.075\text{M} = [\$0.23\text{M}, \$0.53\text{M}]
 {% end %}
 
 **Conditional on:**
-- **[C1] Latency is causal** (not proxy for user quality) -  Test via diagnostic table in Causality section
+- **[C1] Latency is causal** (more than a proxy for user quality): test via diagnostic table in Causality section
 - **[C2] Modes 3-6 controlled** (supply exists, costs manageable, no bugs, cold start optimized)
 - **[C3] \\(3\text{M} \leq \text{DAU} \leq 50\text{M}\\)** -- Applicability range
-- **[C4] Churn elasticity stable** -  No regime shifts in user behavior
+- **[C4] Churn elasticity stable**: no regime shifts in user behavior
 
-**If [C1] false:** Latency is a proxy variable, not the causal driver - revenue impact approaches zero regardless of investment. Run diagnostic tests BEFORE $3.50M infrastructure optimization.
+**If [C1] false:** Latency is only a proxy variable, and revenue impact approaches zero regardless of investment. Run diagnostic tests BEFORE $3.50M infrastructure optimization.
 
 
-**Falsified If:** Production A/B test (artificial +200ms delay) shows annual impact <$0.28M/year (below 95% CI lower bound).
+**Falsified If:** Production A/B test (artificial +200ms delay) shows annual impact <$0.23M/year (below 95% CI lower bound).
 
-The \\(k_v\\)=2.28 shape parameter reveals the core insight: abandonment risk accelerates non-linearly with latency. First 700ms of optimization (1s to 300ms) delivers 4.4x more value per 100ms than the next 200ms. "Good enough" latency isn't good enough because every additional 100ms hurts more.
+The \\(k_v\\)=2.28 shape parameter reveals the core insight: abandonment risk accelerates non-linearly with latency. First 700ms of optimization (1s to 300ms) delivers 4.4x more value per 100ms than the next 200ms. "Good enough" latency falls short because every additional 100ms below about 2.6 s hurts more than the last.
 
-The 52.9% ARPU variance contribution is a warning. Your revenue calculation is only as good as your ARPU estimate. If blended ARPU is off by 20%, your ROI calculation is off by 10%. Get accurate revenue-per-user data before presenting infrastructure proposals.
+The 50.9% Weibull variance contribution is a warning. Your revenue calculation is only as good as your abandonment curve. If \\(\Delta F\\) is off by 20%, your ROI calculation is off by 20%. Fit the Weibull parameters to your own session data before presenting infrastructure proposals.
 
-The falsifiability clause protects you. If production A/B test contradicts the model, stop and investigate. The model is a prediction tool, not a guarantee. Update parameters when real-world data contradicts theoretical calculations.
+The falsifiability clause protects you: if a production A/B test contradicts the model, stop and investigate. The model is a prediction tool and guarantees nothing. Update parameters when real-world data contradicts theoretical calculations.
 
 ## Persona Revenue Impact Analysis
 
 Having established the mathematical framework for converting latency to abandonment rates and abandonment to dollar impact, the analysis quantifies revenue at risk for each persona.
 
-### Kira: The Learner - Revenue Quantification
+### Kira, The Learner: Revenue Quantification
 
 **Behavioral segment**: Learner cohort (70% of DAU)
 
 **Abandonment driver**: Buffering during video transitions
 
 **Weibull analysis**:
-- At 2-second delay: estimated 6.2% abandonment rate (empirical, from buffering-event telemetry; note this is lower than the Weibull \\(F_v(2.0) = 25.9\\%\\) because buffering is intermittent, not sustained)
+- At 2-second delay: estimated 6.2% abandonment rate (empirical, from buffering-event telemetry; note this is lower than the Weibull \\(F_v(2.0) = 25.9\\%\\) because buffering is intermittent)
 - Kira's tolerance threshold: ~500ms (instant feel expected from social apps)
 - Each buffering event triggers abandonment window
 
@@ -1562,16 +1561,16 @@ Having established the mathematical framework for converting latency to abandonm
 - @10M DAU: $9.08M/year
 - @50M DAU: $45.40M/year
 
-### Marcus: The Creator - Revenue Quantification
+### Marcus, The Creator: Revenue Quantification
 
-**Behavioral segment**: Active uploading creators (1% of DAU) - users who regularly upload content and trigger encoding pipelines. GPU quotas and encoding latency directly affect this population.
+**Behavioral segment**: Active uploading creators (1% of DAU): users who regularly upload content and trigger encoding pipelines. GPU quotas and encoding latency directly affect this population.
 
 **Churn driver**: Slow encoding (>30 seconds)
 
 **Creator economics**:
 - Active uploading creators at 10M DAU: 100K (\\(1\\% \times 10\text{M}\\))
 - Creator churn from slow encoding: 5% annual churn from poor upload experience (creators have low-friction alternatives like YouTube)
-- Content multiplier: 1 creator generates 10,000 learner-days of content consumption per year (derivation: \\(50 \text{ videos/year} \times 200 \text{ views/video} = 10{,}000 \text{ view-days}\\); consistent with [GPU Quotas Kill Creators](/blog/microlearning-platform-part3-creator-pipeline/))
+- Content multiplier: 1 creator generates 10,000 learner-days of content consumption per year (derivation: \\(50 \text{ videos/year} \times 200 \text{ views/video} = 10{,}000 \text{ view-days}\\))
 - Per-learner-day revenue: $0.0573 (daily ARPU, treating each view as one user-day of engagement)
 
 **Revenue calculation**:
@@ -1583,7 +1582,7 @@ Having established the mathematical framework for converting latency to abandonm
 - @10M DAU: $2.87M/year
 - @50M DAU: $14.33M/year
 
-### Sarah: The Adaptive Learner - Revenue Quantification
+### Sarah, The Adaptive Learner: Revenue Quantification
 
 **Behavioral segment**: New user cold start (20% of DAU experience this)
 
@@ -1618,7 +1617,7 @@ With the mathematical framework established and persona revenue quantified, the 
 
 **Total Platform Impact:** $2.77M/year @3M DAU (latency + protocol + GPU, overlap-adjusted) → $9.23M/year @10M DAU → $46.17M/year @50M DAU
 
-Individual persona numbers (Kira: $9.08M, Marcus: $2.87M, Sarah: $5.02M = $16.97M total) don't sum to platform total ($9.23M) because constraints overlap. Kira benefits from both latency AND protocol optimizations - counting both double-counts the win. The $9.23M figure removes overlap using constraint independence analysis. Specifically: protocol optimization captures the Safari-adjusted latency component ($0.73M @10M DAU) that's already counted in standalone latency, so we subtract this overlap to avoid double-counting.
+Individual persona numbers (Kira: $9.08M, Marcus: $2.87M, Sarah: $5.02M = $16.97M total) don't sum to platform total ($9.23M) because the platform total counts only the latency, protocol and GPU constraints (overlap-adjusted by $0.73M), and the persona figures measure different abandonment drivers. Kira benefits from both latency AND protocol optimizations, so counting both double-counts the win. The $9.23M figure removes overlap using constraint independence analysis. Specifically: protocol optimization captures the Safari-adjusted latency component ($0.73M @10M DAU) that's already counted in standalone latency, so we subtract this overlap to avoid double-counting.
 
 If Kira abandons in 300ms, Marcus's creator tools and Sarah's personalization never get used. User activation gates creator activation gates personalization activation. Fix demand-side latency before supply-side creator tools.
 
@@ -1644,11 +1643,11 @@ The abandonment prevention model quantifies the total value of hitting the <300m
 | Optimization | Latency Reduced | ΔF Prevented | @3M DAU | @50M DAU |
 | :--- | :--- | :--- | ---: | ---: |
 | Latency (370ms -> 100ms) | 270ms | 0.606% | $0.38M/yr | $6.34M/yr |
-| Migration (WiFi <-> 4G) | 1600ms | 3.70% | $2.32M/yr | $38.69M/yr |
-| DRM Prefetch | 125ms | 0.481% | $0.30M/yr | $5.00M/yr |
-| **Raw Subtotal** | | | **$3.00M/yr** | **$50.03M/yr** |
-| Safari adjustment (\\(C_{\text{reach}}=0.58\\)) | | | **-$1.25M/yr** | **-$20.86M/yr** |
-| **Safari-Adjusted Subtotal** | | | **$1.75M/yr** | **$29.17M/yr** |
+| Migration (WiFi <-> 4G) | 1600ms | 3.70% | $2.32M/yr | $38.67M/yr |
+| DRM Prefetch | 125ms | 0.479% | $0.30M/yr | $5.00M/yr |
+| **Raw Subtotal** | | | **$3.00M/yr** | **$50.02M/yr** |
+| Safari adjustment (\\(C_{\text{reach}}=0.58\\)) | | | **-$1.26M/yr** | **-$21.01M/yr** |
+| **Safari-Adjusted Subtotal** | | | **$1.74M/yr** | **$29.01M/yr** |
 
 **Platform-Layer Value:**
 
@@ -1659,7 +1658,7 @@ The abandonment prevention model quantifies the total value of hitting the <300m
 | Intelligent prefetch | 84% cache hit rate | $0.66M/yr | $10.95M/yr |
 | **Subtotal** | | **$1.55M/yr** | **$25.86M/yr** |
 
-*Note: Safari-adjusted infrastructure subtotal ($1.75M) + platform subtotal ($1.55M) = $3.30M @3M exceeds total because optimizations overlap. Protocol improvements capture some latency benefits; creator retention overlaps with intelligent prefetch. Overlap adjustment applied consistently across scales. Safari adjustment reflects Market Reach Coefficient (\\(C_{\text{reach}} = 0.58\\)): 42% of mobile users (Safari/iOS) fall back to TCP+HLS and cannot benefit from QUIC-dependent optimizations.*
+*Note: Safari-adjusted infrastructure subtotal ($1.74M) + platform subtotal ($1.55M) = $3.29M @3M exceeds total because optimizations overlap. Protocol improvements capture some latency benefits; creator retention overlaps with intelligent prefetch. Overlap adjustment applied consistently across scales. Safari adjustment reflects Market Reach Coefficient (\\(C_{\text{reach}} = 0.58\\)): 42% of mobile users (Safari/iOS) fall back to TCP+HLS and cannot benefit from QUIC-dependent optimizations.*
 
 **TOTAL PLATFORM VALUE:**
 
@@ -1684,7 +1683,7 @@ Component-level costs at 10M DAU. For mathematical derivations and scaling formu
 | **GPU encoding** | $0.80M | Video transcoding: H.264 for uploads (fast encoding), transcode to VP9 for delivery (30% bandwidth savings); H.264 fallback for older devices |
 | **ML infrastructure** | $0.28M | Recommendation engine + prefetch prediction |
 | **Monitoring + observability** | $0.30M | Datadog APM + infrastructure, Sentry, logging at 10M DAU scale |
-| **TOTAL** | **$5.68M/year** | Sub-linear scaling: 2.2x cost for 3.3x users vs 3M DAU baseline |
+| **TOTAL** | **$5.68M/year** | Sub-linear scaling: 1.6x cost for 3.3x users vs 3M DAU baseline |
 
 **TCP+HLS Infrastructure Costs for Comparison:**
 
@@ -1697,7 +1696,7 @@ Component-level costs at 10M DAU. For mathematical derivations and scaling formu
 | **Monitoring + observability** | $0.20M | Single-stack monitoring |
 | **TOTAL** | **$3.78M/year** | 500-800ms p95 latency (vs <300ms for QUIC) |
 
-**Cost Delta:** $1.90M/year more for QUIC+MoQ ($5.68M - $3.78M), but protects $9.23M/year at 10M DAU -- **4.9x ROI on the incremental investment**.
+**Cost Delta:** $1.90M/year more for QUIC+MoQ ($5.68M - $3.78M), but protects $5.80M/year of protocol-attributable revenue at 10M DAU: **about 3.1x ROI on the incremental investment**.
 
 ### Payback Period Formula
 
@@ -1732,11 +1731,11 @@ R &= 3\,000\,000 \times 365 \times 0.00606 \times \$0.0573 = \$0.38\text{M/year}
 \end{aligned}
 {% end %}
 
-At 100K DAU, latency optimization fails badly (0.01x ROI). At 10M DAU, ROI reaches 1.27x - still below 3x threshold. Latency optimization alone has limited ROI. The full value comes from protocol migration which unlocks connection migration ($1.35M Safari-adjusted @3M DAU), DRM prefetch ($0.18M), and base latency ($0.22M) together totaling $1.75M @3M DAU for 0.60x ROI, reaching 2.0x ROI at 10M DAU.
+At 100K DAU, latency optimization fails badly (0.01x ROI). At 10M DAU, ROI reaches 1.27x, still below the 3x threshold. Latency optimization alone has limited ROI. The full value comes from protocol migration which unlocks connection migration ($1.35M Safari-adjusted @3M DAU), DRM prefetch ($0.17M), and base latency ($0.22M) together totaling $1.74M @3M DAU for 0.60x ROI, reaching 2.0x ROI at 10M DAU.
 
 **Optimization thresholds:**
-- **VC-backed startups:** Require 3x annual ROI (4-month payback), only viable at 3M+ DAU (with corrected values)
-- **Profitable companies:** Require 1x ROI (break-even), viable at 1M+ DAU for 200ms+ improvements
+- **VC-backed startups:** Require 3x annual ROI (4-month payback), only viable at ~24M+ DAU (with corrected values)
+- **Profitable companies:** Require 1x ROI (break-even), viable at ~8M+ DAU for 200ms+ improvements
 
 ### The ROI Matrix: When Optimization Pays
 
@@ -1771,9 +1770,9 @@ The retention adjustment P(retain 12 months | fast load) = 0.65 is illustrative,
 
 The 65% figure has 95% confidence interval [62%, 68%]. Conservative revenue projections use the lower bound (62%) for additional safety margin.
 
-This reduces all ROI estimates by ~35%. At 3M DAU, full platform optimization is already below breakeven (0.8x ROI). At 10M DAU, the adjusted ROI would be approximately 1.0x - still marginal.
+This reduces all ROI estimates by ~35%. At 3M DAU, full platform optimization is already below breakeven (0.8x ROI). At 10M DAU, the adjusted ROI would be approximately 1.0x, still marginal.
 
-Optimizing latency when the real problem is content quality is a fatal mistake. Achieving sub-200ms p95 doesn't matter if users don't want to watch the videos. Fast delivery of garbage is still garbage. Measure D7 retention before optimizing infrastructure - if <40%, your problem isn't latency.
+Optimizing latency when the real problem is content quality is a fatal mistake. Achieving sub-200ms p95 doesn't matter if users don't want to watch the videos. Fast delivery of garbage is still garbage. Measure D7 retention before optimizing infrastructure. Below 40%, your problem lies elsewhere than latency.
 
 **"Opportunity cost: Latency vs features"**
 
@@ -1784,7 +1783,7 @@ Compare marginal ROI across investments:
 - Latency optimization (full platform): 0.8x ROI at 3M DAU, 1.6x at 10M DAU, 3.5x at 50M DAU
 - User acquisition (paid marketing): 3-5x ROI at product-market fit
 
-**DECISION RULE:** Rank by marginal return. If features deliver 8x and latency delivers 0.8x, build features first at small scale. Re-evaluate quarterly as scale changes ROI. At 50M DAU, latency optimization (3.5x) crosses the 3x threshold - but partial optimizations (CDN, caching) may pass at lower scale.
+**DECISION RULE:** Rank by marginal return. If features deliver 8x and latency delivers 0.8x, build features first at small scale. Re-evaluate quarterly as scale changes ROI. At 50M DAU, latency optimization (3.5x) crosses the 3x threshold, while partial optimizations (CDN, caching) may pass at lower scale.
 
 **"Total Cost of Ownership > one-time migration"**
 
@@ -1795,11 +1794,11 @@ Operational complexity has ongoing cost. Protocol migrations add permanent infra
 | Investment | One-Time Cost | Annual Ops Cost | 5-Year TCO |
 |------------|---------------|-----------------|------------|
 | **TCP+HLS (baseline)** | $0.40M | $0.15M/year | $1.15M |
-| **QUIC+MoQ (optimal)** | $0.80M | $0.30M/year | $2.30M |
+| **QUIC+MoQ (optimal)** | $0.80M | $2.90M/year (dual-stack) | $15.30M |
 
 Additional protocol options (LL-HLS, WebRTC) exist as intermediate solutions with different cost-latency trade-offs.
 
-QUIC+MoQ payback changes from "4.0 months" (one-time cost) to "7.8 months" (TCO including 3-year ops burden). Accept higher TCO when annual impact justifies it: $2.30M TCO vs $46.15M annual impact over 5 years at 10M DAU = 20x return.
+Judged on its $0.80M one-time cost, QUIC+MoQ looks trivially cheap; the $2.90M/year dual-stack burden makes the 5-year TCO 19 times larger. Accept higher TCO only when annual impact justifies it: $15.30M TCO vs $29.0M of protocol-attributable impact over 5 years at 10M DAU ($5.80M/year) = 1.9x return, below the 3x bar until roughly 16M DAU.
 ## Technical Requirements
 
 ### The Latency Budget: Where Every Millisecond Goes
@@ -1818,11 +1817,11 @@ QUIC+MoQ payback changes from "4.0 months" (one-time cost) to "7.8 months" (TCO 
 | **Network jitter (p95)** | 90ms | 20ms | -70ms | Tail latency variance, packet loss recovery |
 | **Total (p95)** | **530ms** | **110ms** | **-420ms** | Modern architecture gets you sub-300ms |
 
-**The Critical Insight:** Baseline architecture has 530ms floor. Eliminating a single component entirely (edge cache to 0ms) still leaves 470ms. **You cannot reach 300ms by optimizing individual components within legacy architecture.** Architecture determines the floor.
+The baseline architecture has a 530ms floor. Eliminating a single component entirely (edge cache to 0ms) still leaves 470ms. **You cannot reach 300ms by optimizing individual components within legacy architecture.** The floor is set by the architecture.
 
 ### Why 300ms When Research Shows 2-Second Thresholds?
 
-Published research shows clear abandonment thresholds at 2-3 seconds for traditional video streaming (Akamai, Mux). So why does this platform target <300ms - a threshold 6-7x more aggressive than industry benchmarks?
+Published research shows clear abandonment thresholds at 2-3 seconds for traditional video streaming (Akamai, Mux). This platform targets <300ms, a threshold 7-10x more aggressive than those benchmarks, for three reasons.
 
 **Three factors drive the 300ms requirement:**
 
@@ -1830,7 +1829,7 @@ Published research shows clear abandonment thresholds at 2-3 seconds for traditi
 
 Cognitive research shows visual working memory lasts 15-30 seconds before information decay. Patient H.M. retained visual shapes for 15 seconds but performance degraded sharply at 30 seconds, reaching random guessing by 60 seconds.
 
-For video comparison, Kira watches "eggbeater kick - correct form" (Video A), then swipes to "common mistakes" (Video B). If Video B takes 2 seconds to load, she's comparing against a 2-second-old visual memory. The leg angle details from Video A have started fading. At 3 seconds, the comparison becomes unreliable - she must re-watch Video A, doubling time spent.
+For video comparison, Kira watches "eggbeater kick: correct form" (Video A), then swipes to "common mistakes" (Video B). If Video B takes 2 seconds to load, she's comparing against a 2-second-old visual memory. The leg angle details from Video A have started fading. At 3 seconds, the comparison becomes unreliable: she must re-watch Video A, doubling time spent.
 
 The platform's usage pattern (28 video switches per 12-minute session, average 25 seconds per video) means users are constantly operating at the edge of working memory limits. Even 1-2 second delays break the comparison flow that makes learning work.
 
@@ -1838,7 +1837,7 @@ The platform's usage pattern (28 video switches per 12-minute session, average 2
 
 Traditional video research (Akamai, Google) studies single long-form videos where users tolerate 2-3 second startup because they'll watch 10+ minutes. Our pattern is inverted:
 
-- **Traditional:** \\(1 \text{ video} \times 10 \text{ minutes}\\) = tolerates 3s startup (3% overhead)
+- **Traditional:** \\(1 \text{ video} \times 10 \text{ minutes}\\) = tolerates 3s startup (0.5% overhead)
 - **This platform:** \\(20 \text{ videos} \times 30\text{s each}\\) = 20 startups (cumulative effect)
 
 If each video took 2 seconds to start:
@@ -1867,7 +1866,7 @@ While TikTok and Instagram Reels don't publish latency numbers, industry observa
 - **Short-form video:** <300ms (TikTok, Reels, observed)
 - **Our target:** <300ms p95 (match short-form expectations)
 
-**Engineering reality:** This analysis targets a threshold that's **above what published research validates** (2s) but **aligned with where user expectations have shifted** (p95 startup < 300ms from TikTok). This is a deliberate choice to compete in the short-form video ecosystem, not long-form streaming.
+**Engineering reality:** This analysis targets a threshold that's **above what published research validates** (2s) but **aligned with where user expectations have shifted** (p95 startup < 300ms from TikTok). This is a deliberate choice to compete in the short-form video ecosystem.
 
 The 300ms target is aspirational but justified: working memory constraints (15-30s), cumulative delay frustration (20 videos/session), and competitive parity with social video platforms that have reset user patience thresholds.
 
@@ -1906,7 +1905,7 @@ The 300ms target is aspirational but justified: working memory constraints (15-3
 
 ### Accessibility as Foundation (WCAG 2.1 AA Compliance)
 
-Accessibility is not a Phase 2 feature - it's a Day 1 architectural requirement. Corporate training platforms face legal mandates (ADA, Section 508), and universities require WCAG 2.1 AA compliance minimum. Beyond compliance, accessibility unlocks critical business value.
+Accessibility is a Day 1 architectural requirement. Corporate training platforms face legal mandates (ADA, Section 508), and universities require WCAG 2.1 AA compliance minimum. Beyond compliance, accessibility unlocks critical business value.
 
 **Non-Negotiable Accessibility Requirements**:
 
@@ -1928,13 +1927,13 @@ Accessibility is not a Phase 2 feature - it's a Day 1 architectural requirement.
 - **Audience expansion**: WCAG compliance reaches deaf/hard-of-hearing users and expands to institutional buyers (secondary market)
 - **SEO advantage**: Full transcripts improve search indexing (Google indexes video content via captions)
 
-- **Engagement lift**: Captions improve comprehension by 12-40% for ALL users, not just accessibility users (range depends on audience and content type)
+- **Engagement lift**: Captions improve comprehension by 12-40% for ALL users, accessibility users included (range depends on audience and content type)
 - **Legal protection**: Proactive compliance avoids ADA lawsuits ($0.01M-$0.10M settlements typical)
 ## Advanced Topics
 
 ### Active Recall System Requirements
 
-**Cognitive Science Foundation**: Testing (retrieval practice) is 3 times more effective for retention than passive review ([source](https://psycnet.apa.org/record/2006-20334-014)). The platform must integrate quizzes as a first-class learning mechanism, not a post-hoc assessment.
+**Cognitive Science Foundation**: Testing (retrieval practice) is 3 times more effective for retention than passive review ([source](https://psycnet.apa.org/record/2006-20334-014)). The platform must integrate quizzes as a first-class learning mechanism from the start.
 
 **System Requirements**:
 
@@ -1961,9 +1960,9 @@ While primarily a consumer social platform, the architecture supports private or
 
 **Decision**: Shared database with tenant ID + row-level security.
 
-**Judgement**: Database-per-tenant provides strongest isolation but doesn't scale operationally. Shared database with logical isolation via tenant IDs + encryption at rest + row-level security achieves isolation guarantees at 1% of operational cost. ML recommendation engine uses federated learning - trains on aggregate patterns without exposing individual tenant data.
+**Judgment**: Database-per-tenant provides strongest isolation but doesn't scale operationally. Shared database with logical isolation via tenant IDs + encryption at rest + row-level security achieves isolation guarantees at 1% of operational cost. ML recommendation engine uses federated learning, training on aggregate patterns without exposing individual tenant data.
 
-**Implementation**: Tenant ID on all content atoms (videos, quizzes), separate encryption keys per tenant, region-pinned storage for GDPR compliance (EU data stored in EU infrastructure). This region-pinning constraint extends to GPU encoding infrastructure - cross-region overflow routing (e.g., EU creator → US GPU) constitutes cross-border data transfer under GDPR Article 44, elevating multi-region encoding from a two-way door to a one-way door with $13.4M blast radius. See [GPU Quotas Kill Creators](/blog/microlearning-platform-part3-creator-pipeline/) for the ingress latency penalty analysis and region-pinned GPU pool architecture.
+**Implementation**: Tenant ID on all content atoms (videos, quizzes), separate encryption keys per tenant, region-pinned storage for GDPR compliance (EU data stored in EU infrastructure). This region-pinning constraint extends to GPU encoding infrastructure: cross-region overflow routing (e.g., EU creator → US GPU) constitutes cross-border data transfer under GDPR Article 44, elevating multi-region encoding from a two-way door to a one-way door with $13.4M blast radius. Keeping EU encoding inside the EU then costs ingress latency for every EU creator whose regional GPU pool is saturated, a penalty this post leaves unpriced.
 
 This keeps the door open for B2B2C partnerships (e.g., Hospital Systems purchasing bulk access for Nurses) without rewriting the data layer. The architecture serves consumer social learning first while maintaining the flexibility for institutional buyers to deploy private content alongside public creators.
 
@@ -1980,7 +1979,7 @@ This design targets production-scale operations from day one.
 | Geographic Distribution | 5 regions (US, EU, APAC, LATAM, MEA) | Sub-1-second global sync requires multi-region active-active |
 | Availability | 99.99% uptime | 4.3 minutes per month downtime tolerance |
 
-At 3M DAU baseline, every architectural decision matters. Simple solutions that break under load should be deferred - premature optimization wastes capital. The platform requires multi-region deployments, distributed state management, real-time ML inference, and global CDN infrastructure from day one.
+At 3M DAU baseline, every architectural decision matters. Defer simple solutions that would break under load, and build for scale from day one. The platform requires multi-region deployments, distributed state management, real-time ML inference, and global CDN infrastructure from day one.
 
 Business model with 8-10% freemium conversion (industry-leading platforms achieve 8-10%):
 
@@ -2000,15 +1999,15 @@ At 10M DAU:
 
 **Creator economics** (premium microlearning model):
 - Total views: 60M/day x 30 days = 1.8B views/mo (1.8M per thousand)
-- Creator revenue pool: **$1.35M/mo** (\\(1.8\text{B views} \times \\$0.75/1\text{K}\\) effective rate)
-- Effective rate: **$0.75 per 1,000 views**
+- Creator revenue pool: **$2.32M/mo** (45% of $5.16M monthly revenue)
+- Effective rate: **$1.29 per 1,000 views** (\\(\\$2.32\text{M} / 1.8\text{M thousand-view units}\\))
 - Distribution: Proportional to watch time across 30K active creators (rewards engagement quality)
 - Platform comparison:
- - This platform: $0.75/1K + integrated tools (encoding, analytics, A/B testing, transcription)
+ - This platform: $1.29/1K + integrated tools (encoding, analytics, A/B testing, transcription)
  - Long-form video platforms: $0.50-$2.00/1K (before $100-300/mo tool costs)
  - Short-form social video: $0.02-$0.04/1K (legacy programs) to $0.40-$1.00+/1K (newer creator programs)
  - Entertainment platforms: $0.03-$0.08/1K average
-- **Net creator advantage**: 10-40 times higher earnings than entertainment platforms, competitive with long-form video platforms when accounting for included professional tools valued at $100-300/mo per active creator
+- **Net creator advantage**: 16-43 times higher earnings than entertainment platforms, competitive with long-form video platforms when accounting for included professional tools valued at $100-300/mo per active creator
 - Payment terms: Monthly via direct deposit, $50 minimum payout threshold, 1,000 views/mo eligibility
 
 Microlearning creators receive 45% revenue share because:
@@ -2025,28 +2024,28 @@ Microlearning creators receive 45% revenue share because:
 - Blended LTV (all users): \\(\\$0.0573/\text{day} \times 365 \text{ days} \times 5 \text{ year avg lifespan} \approx\\) **$105** (conservative; premium users retain 12 months, free users retained longer at lower ARPU)
 - Churn protection: Single bad experience (outage, buffering, slow load) can trigger 1-3% incremental churn, making reliability a direct LTV protection mechanism
 
-Five user journeys revealed five architectural constraints. **Rapid Switchers** will close the app if buffering appears during rapid video switching. **Creators** will abandon the platform if encoding takes more than 30 seconds. **High-Intent Learners** will churn immediately if forced to watch content they already know. The performance targets are not arbitrary - they derive directly from user behavior that determines platform survival.
+Five user journeys revealed five architectural constraints. **Rapid Switchers** will close the app if buffering appears during rapid video switching. **Creators** will abandon the platform if encoding takes more than 30 seconds. **High-Intent Learners** will churn immediately if forced to watch content they already know. The performance targets derive directly from user behavior that determines platform survival.
 
-Two problems are hardest: delivering the first frame in under 300ms when content starts with zero edge cache presence, and personalizing recommendations for new users with zero watch history where 40% churn with generic feeds. Get CDN cold start wrong, and every new video's initial viewers abandon. Get ML cold start wrong, and nearly half of new users never return.
+Two problems are hardest: delivering the first frame in under 300ms when content starts with zero edge cache presence, and personalizing recommendations for new users with zero watch history, where 12% never return after a bad first session. Get CDN cold start wrong, and every new video's initial viewers abandon. Get ML cold start wrong, and 12% of new users never return after Day 1.
 
 
-At 3M DAU producing 60M daily views from 7K daily creator uploads, the system must meet social video-level performance expectations while allocating 45% of revenue to creators ($1.35M/mo) and staying under $0.20 per user per month for infrastructure.
+At 3M DAU producing 60M daily views from 7K daily creator uploads, the system must meet social video-level performance expectations while allocating 45% of revenue to creators ($2.32M/mo) and staying under $0.20 per user per month for infrastructure.
 ## The Decision That Locks Physics
 
 Kira swipes to the next video. Between her thumb leaving the screen and the first frame appearing, the protocol stack executes: DNS lookup, connection handshake, TLS negotiation, playlist fetch, segment request, buffer fill, decode, render.
 
 She doesn't know any of this. She knows only whether the video appears instantly or whether there's a pause that breaks her flow.
 
-The math is now clear. Latency is the binding constraint. The Weibull model quantifies exactly how much revenue each millisecond costs. The one-way door framework identifies which decisions lock in for years.
+The math now points one way: latency is the binding constraint. The Weibull model quantifies exactly how much revenue each millisecond costs. The one-way door framework identifies which decisions lock in for years.
 
 But knowing *that* latency matters doesn't answer *how* to fix it.
 
-TCP+HLS has a physics floor of 370ms - 23% over the 300ms budget before you've optimized anything else. QUIC+MoQ achieves 100ms - 67% under budget, leaving room for edge caching, DRM, and ML prefetch.
+TCP+HLS has a physics floor of 370ms, 23% over the 300ms budget before you've optimized anything else. QUIC+MoQ achieves 100ms, 67% under budget, leaving room for edge caching, DRM, and ML prefetch.
 
-The difference is 270ms. At 3M DAU, that translates to $1.75M/year in protected revenue. At 50M DAU, $29M/year.
+The difference is 270ms, and with connection migration and DRM prefetch the protocol switch protects $1.74M/year at 3M DAU, and at 50M DAU to $29M/year.
 
-But QUIC+MoQ costs $2.90M/year in infrastructure. Safari users - 42% of mobile traffic - get forced to HLS fallback anyway. The ROI doesn't clear 3x until ~15M DAU.
+But QUIC+MoQ costs $2.90M/year in infrastructure. Safari users, 42% of mobile traffic, get forced to HLS fallback anyway. The ROI doesn't clear 3x until ~15M DAU.
 
-Protocol choice is a one-way door. The decision made now determines the physics ceiling for the next three years. Choose TCP+HLS and you've accepted 370ms as your floor - no amount of edge optimization or ML prefetching can recover those milliseconds. Choose QUIC+MoQ and you've committed to dual-stack complexity, 18 months of migration, and infrastructure costs that may not pay back until you've grown 5x.
+Protocol choice is a one-way door. The decision made now determines the physics ceiling for the next three years. Choose TCP+HLS and you've accepted 370ms as your floor, and no amount of edge optimization or ML prefetching can recover those milliseconds. Choose QUIC+MoQ and you've committed to dual-stack complexity, 18 months of migration, and infrastructure costs that may not clear the 3x bar until you've grown 5x.
 
-The constraint is identified. The math is done. Now comes the architecture.
+With the constraint identified and the math done, the remaining work is architecture.

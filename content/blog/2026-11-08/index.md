@@ -1,8 +1,9 @@
 +++
 authors = ["Yuriy Polyulya"]
 title = "Headroom Bought by the Round"
-description = "The pod autoscaler asks only for what its ready pods justify, and the node autoscaler builds only what was asked for: two sensible rules that together make a surge wait for new nodes on every round. This post prices the spare capacity that removes the waits, finds where a little of it makes the surge slower than none, and settles when to keep leftover nodes, a choice as old as renting skis."
+description = "The pod autoscaler asks only for what its ready pods justify, and the node autoscaler builds only what was asked for: two sensible rules that together make a surge wait for new nodes on every round. Spare capacity removes the waits, though a little of it can make the surge slower than none. When to keep leftover nodes is a version of the classic ski-rental problem."
 date = 2026-11-08
+updated = 2026-12-13
 slug = "correct-in-isolation-part2-headroom-bought-by-the-round"
 draft = false
 
@@ -17,14 +18,14 @@ series_title = "Correct in Isolation: Why Correct Parts Fail Together, and How t
 series_repo = "https://github.com/immediatus/experiments/tree/main/correct-in-isolation"
 series_doi = "10.5281/zenodo.24808324"
 repo = "https://github.com/immediatus/experiments/blob/main/correct-in-isolation/docs/part2-headroom-bought-by-the-round.md"
-series_description = """<div class="series-lede">When every part meets its contract, the contract stops describing the system.</div>The most dangerous sentence in a design review is "every component is correct", because it is usually true. Every mechanism in a control plane passes its own tests, and its documentation warns about the pairings its authors thought of. This series is about the rest: the signal, the clock, the queue, the assumption and the order that correct parts share and nobody owns. Each part finds where the whole fails while every part keeps its word, and prices the patch the documentation offers. The last shows why a review of pairs finds the cause but not the blast radius, and what to test instead. Behind it is an open archived experiment: Kubernetes' documented rules simulated against exact math and formal models, measured on public cloud traces and the most starred Helm charts. Its admission failures are replayed, and sustained re-listing observed, on Kubernetes' own API server. Its models and simulations rerun byte for byte, and every part names the cluster observation that would prove it wrong."""
+series_description = """<div class="series-lede">When every part meets its contract, the contract stops describing the system.</div>The most dangerous sentence in a design review is "every component is correct", because it is usually true. Every mechanism in a control plane passes its own tests, and its documentation warns about the pairings its authors thought of. This series is about the rest: the signal, the clock, the queue, the assumption and the order that correct parts share and nobody owns. Each part finds where the whole fails while every part keeps its word, and tests the patch the documentation offers. Behind it is an open archived experiment: Kubernetes' documented rules simulated against exact math and formal models, measured on public cloud traces and the most starred Helm charts. Its admission failures are replayed, and sustained re-listing observed, on Kubernetes' API server."""
 +++
 
 Traffic to a service jumps thirtyfold. The pod autoscaler sees its pods saturated and doubles the replica count. The new pods do not start, because the nodes are full. The node autoscaler sees the pending pods and orders nodes for exactly those pods. Three and a half minutes later the nodes arrive, the pods start, and the pod autoscaler, seeing them ready and still saturated, doubles again. The new pods do not start, because the nodes are full.
 
 The surge takes four rounds to meet: six minutes with nodes to spare, and twenty with the two autoscalers taking turns.
 
-The numbers come from a model of the series' specimen: sixteen pods behind the Kubernetes Horizontal Pod Autoscaler (HPA) at a 50% CPU target. Each node holds eight pods, and the Cluster Autoscaler (CA) adds the nodes. A pod takes 90 seconds from the order to its first served request, the dead time [One Bit per Dead Time](@/blog/2026-10-04/index.md) used. A node takes 210 seconds, inside the three to four minutes the node autoscaler's documentation reports, and each controller follows its documented rule.
+The numbers come from a model of this part's specimen: sixteen pods behind the Kubernetes Horizontal Pod Autoscaler (HPA) at a 50% CPU target. Each node holds eight pods, and the Cluster Autoscaler (CA) adds the nodes. A pod takes 90 seconds from the order to its first served request, the dead time [One Bit per Dead Time](@/blog/2026-10-04/index.md) used. A node takes 210 seconds, inside the three to four minutes the node autoscaler's documentation reports, and each controller follows its documented rule.
 
 For a reader new to Kubernetes, a few terms carry the post. A pod is one running copy of a service, a deployment keeps a number of identical pods, its replicas, and pods run on nodes, the machines of a cluster. Each pod reserves a CPU request on its node and may use up to its limit. A free slot is room on an existing node for one more pod. A pod that fits on no node waits, pending and unschedulable, and a pod counts as ready once it can serve. A round is one cycle of the pod autoscaler asking for pods, nodes arriving for them if needed, and the pods becoming ready.
 
@@ -112,7 +113,7 @@ The belief under test is the one that licenses designing them apart. Herbert Sim
 
 {{ layer(n=2, type="Fit", id="one-round") }}The documentation's sum is right for one round. A surge small enough to be met by one request for capacity takes the pod autoscaler's reaction, then the node autoscaler's, then a node, then a pod, once each. It is the right model of a step that one round can size. A surge that takes several rounds to size, the case [One Bit per Dead Time](@/blog/2026-10-04/index.md) priced for the pod autoscaler alone, has no entry in that sum.
 
-{{ layer(n=1, type="Bound", id="the-faq-describes-the-other-loop") }}The same answer describes the other controller's timing: "HPA checks CPU load metrics in Metrics Server every 30 seconds. However, after changing the number of replicas, HPA backs off for 3 minutes before taking further action." The pod autoscaler's own documentation says its sync period is 15 seconds by default. It describes a stabilization window of five minutes for scaling down, with none for scaling up{{ cite(ref="4", title="The Kubernetes Authors (2026). Kubernetes documentation: autoscaling, scheduling and metrics, kubernetes.io") }}. Each mechanism's documentation is authoritative for itself, and this post takes each mechanism's timing from its own page. The disagreement is evidence of a different kind: one mechanism's documentation carries a model of the other, and the model has aged. Nested loops are designed apart, and their documentation is written apart.
+{{ layer(n=1, type="Bound", id="the-faq-describes-the-other-loop") }}The same answer describes the other controller's timing: "HPA checks CPU load metrics in Metrics Server every 30 seconds. However, after changing the number of replicas, HPA backs off for 3 minutes before taking further action." The pod autoscaler's documentation says its sync period is 15 seconds by default. It describes a stabilization window of five minutes for scaling down, with none for scaling up{{ cite(ref="4", title="The Kubernetes Authors (2026). Kubernetes documentation: autoscaling, scheduling and metrics, kubernetes.io") }}. Each mechanism's documentation is authoritative for itself, and this post takes each mechanism's timing from its own page. The disagreement is evidence of a different kind: one mechanism's documentation carries a model of the other, and the model has aged. Nested loops are designed apart, and their documentation is written apart.
 
 ## The Three Rules, as Documented
 
@@ -128,7 +129,7 @@ Three documented rules make the seam, on top of the pod autoscaler's basic ratio
 
 {{ layer(n=1, type="Bound", id="karpenter-reads-pending-too") }}The other node autoscaler that SIG Autoscaling maintains, Karpenter, launches nodes from the same signal. Its documentation says that it "simulates a tight bin-packing of pending pods to decide which nodes to launch", and its batching parameters "control how Karpenter batches an incoming stream of pending pods". A batch closes after one second without a new pending pod, or after ten seconds at most{{ cite(ref="5", title="Karpenter Authors (2026). Karpenter documentation: Scheduling, Disruption and Settings") }}. The batch window takes the place of the scan interval. What the node loop reads is unchanged, so rounds counted from the scan hold for either autoscaler, with the window in place of the scan. The two differ in how they give nodes back.
 
-> **Physical translation.** A restaurant seats guests only at tables that are set, and a waiter sets tables only for guests already waiting at the door. The host, who decides how many guests to let in, counts only the guests already eating. A coach party arrives. The host lets in a few, who wait for tables; the waiter sets those tables; the guests sit and start eating; the host, now seeing more mouths fed, lets in a few more. Every course of the party waits for tables, though the waiter is quick and the host is decisive.
+> A restaurant seats guests only at tables that are set, and a waiter sets tables only for guests already waiting at the door. The host, who decides how many guests to let in, counts only the guests already eating. A coach party arrives. The host lets in a few, who wait for tables; the waiter sets those tables; the guests sit and start eating; the host, now seeing more mouths fed, lets in a few more. Every course of the party waits for tables, though the waiter is quick and the host is decisive.
 
 Together the three rules make the two autoscalers a pair of a particular kind, which the rest of this post names and prices.
 
@@ -221,7 +222,7 @@ draw();window.addEventListener('resize',draw);var mq=window.matchMedia&&window.m
 
 {{ layer(n=2, type="Fit", id="nested-authority") }}Under the conditions of Proposition 8 the pod autoscaler's effective dead time per round is {% katex() %}\tau_{\text{pod}} + \tau_{\text{node}}{% end %}, and the nested time is {% katex() %}1 + \tau_{\text{node}}/\tau_{\text{pod}}{% end %} times the time with ample nodes. It is the nested form of the zero-authority result of [The Barrier the Scaler Cannot Hold](@/blog/2026-10-25/index.md): within its dead time an autoscaler cannot change the capacity it has ordered. Nested, the pod autoscaler's dead time is its own plus the node autoscaler's, so the interval in which it controls nothing grows by a node wait every round.
 
-{{ layer(n=3, type="Estimate", id="node-time-sweep") }}For a thirtyfold surge the ratio runs from 1.33 with 30-second nodes to 3.33 with the specimen's 210 seconds and 7.67 with 600-second nodes. The nested time climbs from 480 to 2,760 seconds while a node loop that saw the final need would climb from 390 to 960. The nested line rises four times as steeply because it pays the node time once per round. During a surge the fast loop therefore delivers capacity more slowly than the slow loop's own provisioning would.
+{{ layer(n=3, type="Estimate", id="node-time-sweep") }}For a thirtyfold surge the ratio runs from 1.33 with 30-second nodes to 3.33 with the specimen's 210 seconds and 7.67 with 600-second nodes. The nested time climbs from 480 to 2,760 seconds while a node loop that saw the final need would climb from 390 to 960. The nested line rises four times as steeply because it pays the node time once per round. During a surge the fast loop therefore delivers capacity more slowly than the slow loop's provisioning would.
 
 <div style="margin:1.5em 0;">
 <canvas id="chart-node-time" role="img" aria-label="Time until capacity meets a 30x surge against node provisioning time. Nested: 30 s: 480 s, 60 s: 600 s, 120 s: 840 s, 210 s: 1200 s, 300 s: 1560 s, 600 s: 2760 s. Node loop that sees the final need: 30 s: 390 s, 60 s: 420 s, 120 s: 480 s, 210 s: 570 s, 300 s: 660 s, 600 s: 960 s. Ample nodes: 360 s." style="width:100%;height:320px;display:block;"></canvas>
@@ -257,13 +258,13 @@ draw();window.addEventListener('resize',draw);var mq=window.matchMedia&&window.m
 </script>
 </div>
 
-> **Physical translation.** A relay team runs four legs, and each runner can start only when a stretcher-bearer has carried the previous runner off the track. The bearer is quick and the runners are fast. Each leg still costs a run and a carry, and the race costs four of each. A race in which the bearer cleared the whole track before the first leg would cost four runs and one carry.
+> A relay team runs four legs, and each runner can start only when a stretcher-bearer has carried the previous runner off the track. The bearer is quick and the runners are fast. Each leg still costs a run and a carry, and the race costs four of each. A race in which the bearer cleared the whole track before the first leg would cost four runs and one carry.
 
 ## The Target Sets the Number of Waits
 
 {{ layer(n=1, type="Bound", id="target-sets-rounds") }}Proposition 8 multiplies a node wait by the number of rounds, and the number of rounds is set by the growth factor {% katex() %}g = \ell/(r\,u_h){% end %}. The horizontal target, which reads like a cost setting, therefore decides how many node waits a surge pays.
 
-{{ layer(n=3, type="Estimate", id="target-sweep") }}[One Bit per Dead Time](@/blog/2026-10-04/index.md) counted the rounds a thirtyfold surge needs at each target, from two at 30% to nine at 70%.
+{{ layer(n=3, type="Estimate", id="target-sweep") }}[One Bit per Dead Time](@/blog/2026-10-04/index.md) counted the rounds a thirtyfold surge needs at each target, from two at 25% to nine at 70%.
 
 <details>
 <summary>The numbers in full</summary>
@@ -276,13 +277,13 @@ draw();window.addEventListener('resize',draw);var mq=window.matchMedia&&window.m
 
 ## No Node Loop Can See the Final Need
 
-{{ layer(n=2, type="Fit", id="why-not-separate") }}The separated case of Proposition 8 is a counterfactual, and it is worth saying why no documented setting reaches it. To provision for the final need, the node autoscaler would have to know it. The pod autoscaler does not know it either. A saturated metric reads the same at twice the load and at thirty times, so the pod autoscaler learns the surge's size one round at a time. The node autoscaler sees the pod autoscaler's requests, which are the pod autoscaler's best knowledge so far. A node loop that read the pod autoscaler's desired count in place of pending pods would see the same thing seconds earlier. The price is ordering nodes for pods the scheduler might have placed. The information that would separate the loops does not exist anywhere in the control plane while the surge is being sized.
+{{ layer(n=2, type="Fit", id="why-not-separate") }}The separated case of Proposition 8 is a counterfactual, and here is why no documented setting reaches it. To provision for the final need, the node autoscaler would have to know it. The pod autoscaler does not know it either. A saturated metric reads the same at twice the load and at thirty times, so the pod autoscaler learns the surge's size one round at a time. The node autoscaler sees the pod autoscaler's requests, which are the pod autoscaler's best knowledge so far. A node loop that read the pod autoscaler's desired count in place of pending pods would see the same thing seconds earlier. The cost is ordering nodes for pods the scheduler might have placed. The information that would separate the loops does not exist anywhere in the control plane while the surge is being sized.
 
 ## When the Slow Loop Is the Fast Loop's Actuator
 
 The engineering version of Simon's argument has a theorem behind it. Singular perturbation theory treats a system with fast and slow states: freeze the slow states, let the fast ones settle, and use the settled values when analyzing the slow ones. The justification is a condition that the fast subsystem have an isolated quasi-steady state for every frozen value of the slow states, and that the state be stable, the Tikhonov condition in the treatment of Kokotovic, Khalil and O'Reilly{{ cite(ref="6", title="Kokotovic, P.V., Khalil, H.K. & O'Reilly, J. (1986). Singular Perturbation Methods in Control: Analysis and Design, Academic Press; SIAM reprint 1999") }}.
 
-{{ layer(n=2, type="Fit", id="tikhonov-reading") }}Applied to a nested pair, the condition holds, and the theorem still does not rescue the belief. Freeze the node count below what a surge needs. The pod autoscaler then settles: it orders pods up to its factor per round, counts the ones that cannot start at zero, and orders no more. That state is isolated and stable. What the reduced model predicts is the trouble. With the fast loop settled, the node count grows by its factor once per node time, so the surge takes a node time for every round, which is the nested law above with the pod time set to zero. The belief needs the opposite arrangement. Cascade control puts the fast loop inside, driving the actuator the slow loop reads, and asks the inner loop to be several times faster than the outer. Here the slow loop is the fast loop's actuator, an inverted cascade, and no ratio of time scales repairs it. The rule that counts unready pods at zero is a form of anti-windup: it keeps the fast loop from asking on credit for capacity that has not arrived, and its price is the rounds.
+{{ layer(n=2, type="Fit", id="tikhonov-reading") }}Applied to a nested pair, the condition holds, and the theorem still does not rescue the belief. Freeze the node count below what a surge needs. The pod autoscaler then settles: it orders pods up to its factor per round, counts the ones that cannot start at zero, and orders no more. That state is isolated and stable. What the reduced model predicts is the trouble. With the fast loop settled, the node count grows by its factor once per node time, so the surge takes a node time for every round, which is the nested law above with the pod time set to zero. The belief needs the opposite arrangement. Cascade control puts the fast loop inside, driving the actuator the slow loop reads, and asks the inner loop to be several times faster than the outer. Here the slow loop is the fast loop's actuator, an inverted cascade, and no ratio of time scales repairs it. The rule that counts unready pods at zero is a form of anti-windup: it keeps the fast loop from asking on credit for capacity that has not arrived, and its cost is the rounds.
 
 ## Each Rule as a Property
 
@@ -302,7 +303,7 @@ The engineering version of Simon's argument has a theorem behind it. Singular pe
 
 {{ layer(n=3, type="Estimate", id="deadline-check") }}The model checks these deadlines over surge sizes from threefold to a hundredfold. A thirtyfold surge needs four rounds. With ample slots the pod autoscaler meets it in 360 seconds, four pod times of 90, against its deadline of 420, four rounds of a pod time and a 15-second sync. A node loop that saw the final need meets it in 570, against a deadline of 670 for that composite: four rounds of a pod time, a sync and a 10-second scan, plus one node time of 210. Nested, every surge is met, and the thirtyfold one takes 1,200 seconds.
 
-{{ layer(n=2, type="Fit", id="formal-composite") }}What composes is the weaker property. Each loop meets its deadline and the pair is live, so a verifier that checked each deadline alone and liveness together would pass all three. The pair's own deadline depends on the surge, through the number of rounds. A verifier that fixes the surge has fixed the one quantity this post varies.
+{{ layer(n=2, type="Fit", id="formal-composite") }}What composes is the weaker property. Each loop meets its deadline and the pair is live, so a verifier that checked each deadline alone and liveness together would pass all three. The pair's deadline depends on the surge, through the number of rounds. A verifier that fixes the surge has fixed the one quantity this post varies.
 
 {{ layer(n=1, type="Bound", id="tlc-check") }}The series checks the same deadlines with TLC, the model checker for TLA+{{ cite(ref="8", title="Yu, Y., Manolios, P. & Lamport, L. (1999). Model Checking TLA+ Specifications, CHARME 1999, LNCS 1703") }}. The specification runs the two rules in 30-second ticks, with pods at 3 ticks and nodes at 7, for seven surges that need from 2 to 50 times the running pods. At the specimen's 50% target a surge of size k needs k/2 times the running pods, so these are surges of 4 to 100 times the load. With free slots the pod loop meets its deadline of R pod times for each of them. A node loop that saw the final need meets R pod times plus one node time. Nested, TLC breaks the second deadline. A surge that needs three times the running pods, a sixfold surge of two rounds, has 32 of its 48 pods ready at tick 14, one tick past its deadline. The nested deadline of R (pod + node) holds for all seven, and so does liveness.
 
@@ -338,7 +339,7 @@ H_c = \min\!\left(n_0\,(g^c - 1),\; N^\ast - n_0\right)
 
 {{ layer(n=3, type="Estimate", id="headroom-steps") }}In the specimen scaled up to 64 running pods, with one pod per node so that slots are exact, no headroom gives 1,200 seconds. Covering one round brings it to 990, two rounds to 780, three to 570, and all four, with 896 free slots, to 360, the time with ample nodes.
 
-{{ layer(n=3, type="Estimate", id="headroom-steps-sooner") }}The steps come sooner than Proposition 9 prices them: at 56, 176, 416 and 896 free slots, where its {% katex() %}n_0(g^c - 1){% end %} asks for 64, 192, 448 and 896.
+{{ layer(n=3, type="Estimate", id="headroom-steps-sooner") }}The steps come sooner than Proposition 9 puts them: at 56, 176, 416 and 896 free slots, where its {% katex() %}n_0(g^c - 1){% end %} asks for 64, 192, 448 and 896.
 
 {{ layer(n=2, type="Fit", id="headroom-steps-why") }}Proposition 9 counts the slots that keep the first {% katex() %}c{% end %} rounds free of pending pods. Removing {% katex() %}c{% end %} node waits takes fewer, because the pod loop sizes each round from its ready pods. Once {% katex() %}n_0 + H{% end %} pods are ready the rounds continue from them, and the surge is {% katex() %}R - c{% end %} rounds from its need once {% katex() %}n_0 + H{% end %} reaches {% katex() %}N^\ast g^{c - R}{% end %}. The fewest slots that remove {% katex() %}c{% end %} node waits are therefore {% katex() %}\lceil N^\ast g^{c-R} \rceil - n_0{% end %}, and the simulation steps exactly there at tenfold, sixteenfold and thirtyfold surges. The two counts agree when the need is {% katex() %}n_0{% end %} times a power of the growth factor, as at sixteenfold.
 
@@ -405,7 +406,7 @@ draw();window.addEventListener('resize',draw);var mq=window.matchMedia&&window.m
 
 </details>
 
-{{ layer(n=2, type="Fit", id="what-the-penalty-means") }}The practical reading is narrow and worth keeping narrow. Headroom pays by the round. Headroom a little short of a round can buy nothing, or less than nothing, depending on the size of a surge nobody knows in advance. A team that sizes its overprovisioning from last month's peak is choosing a point on a frontier with cliffs, and a cliff can sit just under the point it chose.
+{{ layer(n=2, type="Fit", id="what-the-penalty-means") }}The practical reading is narrow. Headroom pays by the round. Headroom a little short of a round can buy nothing, or less than nothing, depending on the size of a surge nobody knows in advance. A team that sizes its overprovisioning from last month's peak is choosing a point on a frontier with cliffs, and a cliff can sit just under the point it chose.
 
 ## Node Size Is Headroom Too
 
@@ -426,7 +427,7 @@ draw();window.addEventListener('resize',draw);var mq=window.matchMedia&&window.m
 
 </details>
 
-{{ layer(n=2, type="Fit", id="a-buffer-is-priced-at-the-peak") }}The bill moves with the buffer. A percentage is charged at the size the deployment has. The 800% buffer that costs 128 slots at rest asks for 1,920 when the surge is met at 240 pods. The pod loop goes on to the 480 pods its 50% target asks for, and the buffer goes on to 3,840 slots, which it keeps asking for while the surge lasts. Static headroom is paid at rest and covers only a surge's first rounds, while a percentage buffer is cheap at rest and paid at the peak. Where that trade lands depends on how often surges come, which Proposition 9 does not price and the buffer's own documentation does not claim to.
+{{ layer(n=2, type="Fit", id="a-buffer-is-priced-at-the-peak") }}The bill moves with the buffer. A percentage is charged at the size the deployment has. The 800% buffer that costs 128 slots at rest asks for 1,920 when the surge is met at 240 pods. The pod loop goes on to the 480 pods its 50% target asks for, and the buffer goes on to 3,840 slots, which it keeps asking for while the surge lasts. Static headroom is paid at rest and covers only a surge's first rounds, while a percentage buffer is cheap at rest and paid at the peak. Where that trade lands depends on how often surges come, which Proposition 9 does not price and the buffer's documentation does not claim to.
 
 ## Headroom Left Behind
 
@@ -513,7 +514,7 @@ draw();window.addEventListener('resize',draw);var mq=window.matchMedia&&window.m
 </script>
 </div>
 
-{{ layer(n=3, type="Estimate", id="the-ramp-outruns-the-memory") }}The trace at a gap of 660 seconds shows the mechanism, with the documented bulk deletion. The ramp is the second surge's own climb through its rounds.
+{{ layer(n=3, type="Estimate", id="the-ramp-outruns-the-memory") }}The trace at a gap of 660 seconds shows the mechanism, with the documented bulk deletion. The ramp is the second surge's climb through its rounds.
 
 <details>
 <summary>The numbers in full</summary>
@@ -653,7 +654,7 @@ N_s\,\mu < \nu\,R\,\tau_{\text{node}}
 
 </details>
 
-> **Physical translation.** A shop expects its next rush at a random moment, as likely in the coming minute whether the shop has been quiet for one minute or for an hour. Keeping extra staff on for one more minute then buys the same chance of catching the rush at every minute. If the first minute was worth paying for, so is every later one, and if it was not, none is. A rule that keeps staff for exactly ten minutes and then sends them home is paying for a guess that the minutes after the tenth are worth less, and for a rush that comes at random they are not.
+> A shop expects its next rush at a random moment, as likely in the coming minute whether the shop has been quiet for one minute or for an hour. Keeping extra staff on for one more minute then buys the same chance of catching the rush at every minute. If the first minute was worth paying for, so is every later one, and if it was not, none is. A rule that keeps staff for exactly ten minutes and then sends them home is paying for a guess that the minutes after the tenth are worth less, and for a rush that comes at random they are not.
 
 {{ layer(n=2, type="Fit", id="memoryless-reading") }}The mechanism is memorylessness, and the question is older than autoscaling: power management met it first. Suppose the chance that the surge comes in the next minute does not depend on how long the quiet has lasted. Then holding one more minute is worth the same at every minute, so a hold worth starting is worth continuing. The ramp bends the cost only in its first {% katex() %}(R-1)\,\tau_{\text{pod}}{% end %} seconds, while the memory is buying the cheap rounds before the expensive one. That bend is the rise before the fall. The switch condition has a plain reading: hold if the spare nodes held through an average gap cost less than every round's node wait.
 
@@ -700,7 +701,7 @@ draw();window.addEventListener('resize',draw);var mq=window.matchMedia&&window.m
 </script>
 </div>
 
-{{ layer(n=2, type="Fit", id="real-gaps-are-not-memoryless") }}Real gaps are rarely memoryless. A daily cycle makes the next surge more likely as the hour approaches. A burst of retries makes it less likely the longer the quiet lasts. Either shape can make a finite hold the cheapest, and computing it needs the distribution of the cluster's own gaps. What the proposition settles is the default's justification. A fixed ten minutes cannot be the answer for gaps without memory, and nothing in the documentation says the gaps it was set for have one.
+{{ layer(n=2, type="Fit", id="real-gaps-are-not-memoryless") }}Real gaps are rarely memoryless. A daily cycle makes the next surge more likely as the hour approaches. A burst of retries makes it less likely the longer the quiet lasts. Either shape can make a finite hold the cheapest, and computing it needs the distribution of the cluster's gaps. What the proposition settles is the default's justification. A fixed ten minutes cannot be the answer for gaps without memory, and nothing in the documentation says the gaps it was set for have one.
 
 {{ layer(n=2, type="Fit", id="pods-under-memoryless") }}Proposition 12 holds the pod window at its default and varies only the node loop's time. Moving the memory into the window, as Proposition 11 recommends, changes the answer, because the window has a documented cap of an hour.
 
@@ -831,7 +832,7 @@ draw();window.addEventListener('resize',draw);var mq=window.matchMedia&&window.m
 </script>
 </div>
 
-{{ layer(n=1, type="Bound", id="implied-price-formula") }}Read the other way, the break-even of Proposition 14 prices any fixed setting. Solving {% katex() %}U_{\text{be}} = U{% end %} for the rate, a fixed unneeded time {% katex() %}U{% end %} is the break-even holding for exactly one exchange rate,
+{{ layer(n=1, type="Bound", id="implied-price-formula") }}Read the other way, the break-even of Proposition 14 judges any fixed setting. Solving {% katex() %}U_{\text{be}} = U{% end %} for the rate, a fixed unneeded time {% katex() %}U{% end %} is the break-even holding for exactly one exchange rate,
 
 {% katex(block=true) %}
 \nu_U = \frac{N_s\,U}{R\,\tau_{\text{node}}}
@@ -867,7 +868,7 @@ which is proportional to the spare nodes a surge leaves and inversely proportion
 
 </details>
 
-> **Physical translation.** After an earthquake, aftershocks are most likely in the first hours and grow rarer as the days pass. A rescue team stays on site for a while and then stands down, because each extra hour on site is worth less than the one before. A ferry that runs to a timetable is the opposite case: the longer since the last one, the sooner the next, and a crew either meets every ferry or none. A crew that waits half an hour and then leaves is paying for half an hour that is worth little and leaving just before the arrival it was waiting for.
+> After an earthquake, aftershocks are most likely in the first hours and grow rarer as the days pass. A rescue team stays on site for a while and then stands down, because each extra hour on site is worth less than the one before. A ferry that runs to a timetable is the opposite case: the longer since the last one, the sooner the next, and a crew either meets every ferry or none. A crew that waits half an hour and then leaves is paying for half an hour that is worth little and leaving just before the arrival it was waiting for.
 
 {{ layer(n=1, type="Bound", id="power-management-prior") }}Power management asked the same question of disks and wireless cards. Šimunić and three coauthors built event-driven managers for both in 2001{{ cite(ref="12", title="Šimunić, T., Benini, L., Glynn, P. & De Micheli, G. (2001). Event-Driven Power Management, IEEE Transactions on Computer-Aided Design of Integrated Circuits and Systems 20(7), 840-857") }}. Their earlier models could decide once per event because exponential and geometric distributions "are not history dependent (they are memoryless)". Their traces did not fit such a model: "the interarrival times between user requests are best modeled with a nonexponential distribution (a Pareto distribution shows the best fit, although our model applies to any distribution or direct data)." On those traces, a short timeout that forced the manager to reconsider its decision improved the results.
 
@@ -972,7 +973,7 @@ draw();window.addEventListener('resize',draw);var mq=window.matchMedia&&window.m
 
 <span id="prop-17"></span>
 <details>
-<summary>Proposition 17 (The Log Tames the Time, Not the Shortfall): with Pareto surge sizes the rounds have a geometric tail, while the pod-seconds served short keep the surge's own tail</summary>
+<summary>Proposition 17 (The Log Tames the Time, Not the Shortfall): with Pareto surge sizes the rounds have a geometric tail, while the pod-seconds served short keep the surge's tail</summary>
 
 **Proposition 17** (The Log Tames the Time, Not the Shortfall). *Let surge sizes be Pareto with exponent {% katex() %}a{% end %} above {% katex() %}k_{\min} = \ell/(r\,u_h){% end %}, the surge that just saturates the running pods at their limit, which equals the growth factor {% katex() %}g{% end %}, 2 in the specimen. The pods a surge needs, {% katex() %}N^\ast = k\,n_0\,r\,u_h/\ell{% end %}, are then Pareto above {% katex() %}n_0{% end %}, taken as continuous: the count at which the pods' limits cover the demand, not the replica count the pod autoscaler settles at after the surge. Under the conditions of Proposition 9, the rounds have a geometric tail and, with no round covered, a finite mean time for every {% katex() %}a > 0{% end %}:*
 
@@ -1050,11 +1051,11 @@ draw();window.addEventListener('resize',draw);var mq=window.matchMedia&&window.m
 
 {{ layer(n=2, type="Fit", id="sample-epistemics") }}This part of the problem is about knowledge. A team that measures its shortfall over a quarter has measured a sample. The heavier the tail, the lower a sample's average usually reads, because the surges that set the mean have not arrived yet. Below an exponent of 1 there is no mean to read low. A claim about a cluster's surge cost therefore needs its type stated. It may be a bound that holds for every surge, a fit with its exponent and the exponent's uncertainty, or a measurement from a sample of stated length. The series types every claim the same way, as a bound, a fit, a model estimate or a measurement, and here the typing decides whether a number means anything.
 
-> **Physical translation.** A ferry crosses a river in trips, and each trip can carry twice as many passengers as the last. A crowd of a thousand takes ten trips and a crowd of a million twenty, so even a huge crowd adds only a few trips. The passengers left waiting on the bank are another matter: their number grows with the crowd itself, trip after trip. A ferry company that counts trips sees a steady business. One that counts the hours its passengers waited sees the crowds.
+> A ferry crosses a river in trips, and each trip can carry twice as many passengers as the last. A crowd of a thousand takes ten trips and a crowd of a million twenty, so even a huge crowd adds only a few trips. The passengers left waiting on the bank are another matter: their number grows with the crowd itself, trip after trip. A ferry company that counts trips sees a steady business. One that counts the hours its passengers waited sees the crowds.
 
 ## A Frontier That Moves With the Tail
 
-{{ layer(n=2, type="Fit", id="frontier-question") }}Proposition 9 priced headroom by the round, and with a tail the price has to be paid in expectation. Hold slots that cover {% katex() %}c{% end %} rounds through the mean gap {% katex() %}\mu{% end %} between surges, at {% katex() %}\mu\,n_0(g^c - 1){% end %} slot-seconds per surge. Price every pod-second short at {% katex() %}\phi{% end %} slot-seconds. Like the exchange rate of Definition 10, the price is the team's to choose, and the results below hold for every value of it. It is a second price, not the first in other units: the exchange rate prices a second surge's delay in node-seconds per second, this one prices demand served short in slot-seconds per pod-second, and neither converts into the other.
+{{ layer(n=2, type="Fit", id="frontier-question") }}Proposition 9 priced headroom by the round, and with a tail the price has to be paid in expectation. Hold slots that cover {% katex() %}c{% end %} rounds through the mean gap {% katex() %}\mu{% end %} between surges, at {% katex() %}\mu\,n_0(g^c - 1){% end %} slot-seconds per surge. Price every pod-second short at {% katex() %}\phi{% end %} slot-seconds. Like the exchange rate of Definition 10, the cost is the team's to choose, and the results below hold for every value of it. It is a second price, not the first in other units: the exchange rate prices a second surge's delay in node-seconds per second, this one prices demand served short in slot-seconds per pod-second, and neither converts into the other.
 
 <span id="cor-3"></span>
 <details>
@@ -1165,7 +1166,7 @@ draw();window.addEventListener('resize',draw);var mq=window.matchMedia&&window.m
 </script>
 </div>
 
-{{ layer(n=3, type="Estimate", id="measured-surges-cost") }}Taken as Pareto laws, which overstates the far tail, and read as steps, which overstates their size, the measured exponents give upper bounds on the prices for the specimen through the derivation above. At 1.51 a nested surge takes 463 seconds on average and serves 31,876 pod-seconds short. The cheapest cover, at a price of 100, holds 112 slots. At 1.88 it takes 412 seconds and serves 11,968 short, and the cheapest cover holds 48.
+{{ layer(n=3, type="Estimate", id="measured-surges-cost") }}Taken as Pareto laws, which overstates the far tail, and read as steps, which overstates their size, the measured exponents give upper bounds on the prices for the specimen through the derivation above. At 1.51 a nested surge takes 462 seconds on average and serves 31,607 pod-seconds short. The cheapest cover, at a price of 100, holds 112 slots. At 1.88 it takes 412 seconds and serves 11,945 short, and the cheapest cover holds 48.
 
 ## A Controller That Reads the Tail
 
@@ -1248,7 +1249,7 @@ draw();window.addEventListener('resize',draw);var mq=window.matchMedia&&window.m
 
 - the pod autoscaler's desired replica count, whose steps are the rounds;
 - the scheduler's pending pods, and among them its unschedulable queue, the pods "that the scheduler attempted to schedule and failed";
-- the node autoscaler's own count of unschedulable pods, its nodes by state, ready or not yet started, and the nodes it considers unneeded.
+- the node autoscaler's count of unschedulable pods, its nodes by state, ready or not yet started, and the nodes it considers unneeded.
 
 {{ layer(n=1, type="Bound", id="not-the-dead-times") }}Two of the obvious measurements are not the dead times. The node autoscaler's metric of nodes scaled up counts a node as added "after updating node group size (without waiting for actual vm to spin up, run a kubelet, etc)"{{ cite(ref="3", title="The Kubernetes Authors (2026). Cluster Autoscaler FAQ and monitoring proposal") }}, where a kubelet is the agent that runs pods on a node. So it marks the order, and the capacity arrives later.
 
@@ -1358,7 +1359,7 @@ Each criterion names an observation on a real cluster that would refute this pos
 
 *Law:* Proposition 8: {% katex() %}R(\tau_{\text{pod}} + \tau_{\text{node}}){% end %} with no free slots and a cost of nesting of {% katex() %}(R-1)\tau_{\text{node}}{% end %}. Proposition 9: headroom by the round at {% katex() %}n_0(g^c - 1){% end %} slots, or fewer for a surge of known size. Proposition 10: nodes left behind by a surge cover the rounds of the next placed before {% katex() %}S + U{% end %}. Proposition 11: a memory kept as pods holds the same node-time and never serves later. Corollary 1: for a known gap only releasing at once and holding through the ramp are efficient. Proposition 12: for memoryless gaps before a repeat of the same surge the cheapest unneeded time is zero or forever. Proposition 13: with memoryless gaps and the one-hour cap the cheapest memory is none, an hour of pods, or an hour of pods and nodes kept. Corollary 2: holding pods for the break-even is plain rent or buy. Proposition 14: break-even holding at {% katex() %}\nu R\,\tau_{\text{node}}/N_s{% end %} stays under twice the hindsight cost. Proposition 15: keep the pods while the hazard of a surge, priced at the cold time, exceeds the spare nodes' rent. Proposition 16: past the hour, keep the nodes while the gap's density at the deletion time and a ramp before it, priced at a node wait, exceeds the rent. Each is tagged L1 · Bound.
 
-*Gap:* each loop meets its deadline alone and the nested pair stays live, while the pair's own deadline grows with the surge. Proposition 17: with Pareto surge sizes the mean time to capacity stays finite for every exponent, 600 seconds at 1. The mean pod-seconds short has no finite value at or below 1, and nesting multiplies its node-wait part by {% katex() %}1/(1 - g^{1-a}){% end %}. Corollary 3: the cheapest headroom moves from one round at an exponent of 3 to six at 1.1 and has no finite value at 1.
+*Gap:* each loop meets its deadline alone and the nested pair stays live, while the pair's deadline grows with the surge. Proposition 17: with Pareto surge sizes the mean time to capacity stays finite for every exponent, 600 seconds at 1. The mean pod-seconds short has no finite value at or below 1, and nesting multiplies its node-wait part by {% katex() %}1/(1 - g^{1-a}){% end %}. Corollary 3: the cheapest headroom moves from one round at an exponent of 3 to six at 1.1 and has no finite value at 1.
 
 *Intervention:* typed claims and twelve falsification criteria; the frontier of Corollary 3, sequenced as the tail grows. A controller that estimates the exponent after every surge holds within 1.5% of the cost of knowing it. Proposition 18: a replica cap read naively carries an exponent below 1 across it. The second actuator the law of requisite variety asks for is a bound on the surge accepted.
 
@@ -1370,7 +1371,7 @@ Each criterion names an observation on a real cluster that would refute this pos
 
 ### What Is Not Claimed
 
-The times, the steps of the headroom frontier and the penalty come from a model of one specimen. The bound of Proposition 8, the cost of nesting and the price of covering a round do not depend on those numbers; the traces do. Neither autoscaler is claimed to be slow or badly designed: each moves as fast as its signal allows, and the not-yet-ready rule removes a real instability, as the earlier series showed. Nor is it claimed that a node autoscaler reading the pod autoscaler's desired count would separate the loops; it would see the same partial knowledge a little earlier. Nor is it claimed that surge sizes in any cluster follow a Pareto law. The Borg trace measured what jobs consume, and the propositions on the tail state what follows for each exponent a cluster's own record supplies.
+The times, the steps of the headroom frontier and the penalty come from a model of one specimen. The bound of Proposition 8, the cost of nesting and the price of covering a round do not depend on those numbers; the traces do. Neither autoscaler is claimed to be slow or badly designed: each moves as fast as its signal allows, and the not-yet-ready rule removes a real instability, as the earlier series showed. Nor is it claimed that a node autoscaler reading the pod autoscaler's desired count would separate the loops; it would see the same partial knowledge a little earlier. Nor is it claimed that surge sizes in any cluster follow a Pareto law. The Borg trace measured what jobs consume, and the propositions on the tail state what follows for each exponent a cluster's record supplies.
 
 Two open questions are named on purpose. The comparison of pods with nodes counts node-time only, and in a cluster shared with other workloads, or with pods that carry costs of their own, it is not settled. And the node autoscaler's simulation, which the FAQ says may take several iterations, is modeled as exact.
 
@@ -1378,7 +1379,7 @@ Two open questions are named on purpose. The comparison of pods with nodes count
 
 The claims of this post leave their conditions in four recurring ways, and each is listed in full in the drawer below with its assumption and failure mode.
 
-**Limits on nodes.** A node group at its maximum size, or a quota that refuses nodes, leaves pods pending forever, and the pair is no longer live. Provisioning that varies lets pods that are ready early size a round from part of them, which can add a round, and the node autoscaler's own simulation may take several iterations.
+**Limits on nodes.** A node group at its maximum size, or a quota that refuses nodes, leaves pods pending forever, and the pair is no longer live. Provisioning that varies lets pods that are ready early size a round from part of them, which can add a round, and the node autoscaler's simulation may take several iterations.
 
 **How headroom is held.** Placeholder headroom refills one node time after it is used, so it covers only the first rounds. Deleting ten empty nodes per scan moves each step later by up to a minute, and the default scheduler spreads pods where packing would leave nodes empty. In a shared cluster an empty node can go to another workload, while an idle pod keeps its slot.
 
@@ -1453,10 +1454,9 @@ The loops in this post share a clock. Another seam is less polite: two safeguard
 
 {% cognitive_map(root="Headroom Bought by the Round") %}
 {
-  "intro": "A pod autoscaler nested in a node autoscaler cannot ask for more than its ready pods justify, and the node autoscaler sees only what has been asked for. This post derives what that costs from their documented rules and prices the spare capacity that removes the cost.",
   "groups": [
   {"theme": "The Belief and the Rules", "c": "mint", "points": [
-    [1, "One Round in the Documentation", "The node autoscaler's FAQ sums the two controllers' reactions, a node and a pod as one round, about five minutes, and calls the node autoscaler the least significant factor. Its description of the pod autoscaler's timing disagrees with the pod autoscaler's own page."],
+    [1, "One Round in the Documentation", "The node autoscaler's FAQ sums the two controllers' reactions, a node and a pod as one round, about five minutes, and calls the node autoscaler the least significant factor. Its description of the pod autoscaler's timing disagrees with the pod autoscaler's page."],
     [2, "Two Documented Rules Interlock", "The pod autoscaler counts not-yet-ready pods, pending ones included, at zero on scale-up; the node autoscaler adds nodes only for unschedulable pods. The fast loop cannot ask ahead, and the slow loop cannot see ahead."]
   ]},
   {"theme": "Every Round Waits", "c": "sky", "points": [
@@ -1464,7 +1464,7 @@ The loops in this post share a clock. Another seam is less polite: two safeguard
     [4, "The Fast Loop's Dead Time Is Not Its Own", "Nested, the pod autoscaler's effective dead time is its own plus the node autoscaler's: 3.33 times the ample-node time at 210-second nodes, 7.67 at 600."],
     [5, "The Cost of Nesting", "A node loop that saw the final need would take R tau_pod + tau_node, so nesting costs (R - 1) tau_node: 630 seconds at thirtyfold. No documented node loop can see the need, because the pod autoscaler does not know it either."],
     [6, "An Inverted Cascade", "Singular perturbation treats a fast loop as settled, and with nodes short the pod autoscaler does settle; the reduced model then predicts a node time per round. The pair is an inverted cascade: the slow loop is the fast loop's actuator."],
-    [7, "Deadlines Alone, Liveness Together", "Each loop meets a deadline in isolation. With ample slots a thirtyfold surge is met in 360 seconds against 420, and a node loop that saw the need meets it in 570 against 670. Nested, the pair stays live, so a verifier that checks each deadline alone and liveness together passes everything, while the pair's own deadline grows with the surge."]
+    [7, "Deadlines Alone, Liveness Together", "Each loop meets a deadline in isolation. With ample slots a thirtyfold surge is met in 360 seconds against 420, and a node loop that saw the need meets it in 570 against 670. Nested, the pair stays live, so a verifier that checks each deadline alone and liveness together passes everything, while the pair's deadline grows with the surge."]
   ]},
   {"theme": "Headroom by the Round", "c": "peach", "points": [
     [8, "A Geometric Price for a Linear Saving", "Free slots covering c rounds remove c node waits at a price of n0 (g^c - 1) slots; removing every wait of a thirtyfold surge takes fourteen times the running pods."],
@@ -1484,7 +1484,7 @@ The loops in this post share a clock. Another seam is less polite: two safeguard
   ]},
   {"theme": "The Tail and the Controller", "c": "mint", "points": [
     [20, "The Log Tames the Time", "With Pareto surge sizes the rounds have a geometric tail, and the mean nested time is finite at every exponent. It is 464 seconds at 1.5, 600 at 1 and 789 at the Borg trace's 0.69."],
-    [21, "Not the Shortfall", "The pod-seconds served short keep the surge's own tail: 32,776 on average at 1.5, 716,771 at 1.1, no finite mean at or below 1. Nesting multiplies the node-wait part by 1/(1 - g^(1 - a)), 2 at an exponent of 2 and 14.9 at 1.1, and a sample's average reads low the heavier the tail."],
+    [21, "Not the Shortfall", "The pod-seconds served short keep the surge's tail: 32,776 on average at 1.5, 716,771 at 1.1, no finite mean at or below 1. Nesting multiplies the node-wait part by 1/(1 - g^(1 - a)), 2 at an exponent of 2 and 14.9 at 1.1, and a sample's average reads low the heavier the tail."],
     [22, "A Frontier That Moves", "The cheapest headroom covers one round at an exponent of 3 and six at 1.1, 63 times the running pods, at a price of 100 slot-seconds per pod-second short. Each round keeps a fraction g^(1 - a) of the node-wait part, and at 1 no headroom bounds the cost."],
     [23, "A Controller That Reads the Tail", "Estimating the exponent after every surge and holding the optimal cover for it stays within 1.5% of knowing the exponent. Sizing from the largest surge seen costs 2.16 to 4.15 times as much."],
     [24, "A Cap That Hides the Transition", "Read as exact sizes, counts capped at the maximum replica count make a tail look lighter. At a cap of ten times the running pods, every exponent from 0.647 to 1 reads above 1. Below 1 the buffer pins at its limit, and only a bound on the surge accepted can answer the tail, a bound whose replica half is what hides the tail."]
@@ -1501,7 +1501,7 @@ The loops in this post share a clock. Another seam is less polite: two safeguard
 
 **The Belief and the Rules**
 
-1. The node autoscaler's FAQ sums the two controllers' reactions, a node and a pod as one round, about five minutes, and calls the node autoscaler the least significant factor. Its description of the pod autoscaler's timing disagrees with the pod autoscaler's own page.
+1. The node autoscaler's FAQ sums the two controllers' reactions, a node and a pod as one round, about five minutes, and calls the node autoscaler the least significant factor. Its description of the pod autoscaler's timing disagrees with the pod autoscaler's page.
 2. The pod autoscaler counts not-yet-ready pods, pending ones included, at zero on scale-up; the node autoscaler adds nodes only for unschedulable pods. The fast loop cannot ask ahead, and the slow loop cannot see ahead.
 
 **Every Round Waits**
@@ -1510,7 +1510,7 @@ The loops in this post share a clock. Another seam is less polite: two safeguard
 4. Nested, the pod autoscaler's effective dead time is its own plus the node autoscaler's: 3.33 times the ample-node time at 210-second nodes, 7.67 at 600.
 5. A node loop that saw the final need would take {% katex() %}R\,\tau_{\text{pod}} + \tau_{\text{node}}{% end %}, so nesting costs {% katex() %}(R - 1)\,\tau_{\text{node}}{% end %}: 630 seconds at thirtyfold. No documented node loop can see the need, because the pod autoscaler does not know it either.
 6. Singular perturbation treats a fast loop as settled, and with nodes short the pod autoscaler does settle; the reduced model then predicts a node time per round. The pair is an inverted cascade: the slow loop is the fast loop's actuator.
-7. Each loop meets a deadline in isolation. With ample slots a thirtyfold surge is met in 360 seconds against 420, and a node loop that saw the need meets it in 570 against 670. Nested, the pair stays live, so a verifier that checks each deadline alone and liveness together passes everything, while the pair's own deadline grows with the surge.
+7. Each loop meets a deadline in isolation. With ample slots a thirtyfold surge is met in 360 seconds against 420, and a node loop that saw the need meets it in 570 against 670. Nested, the pair stays live, so a verifier that checks each deadline alone and liveness together passes everything, while the pair's deadline grows with the surge.
 
 **Headroom by the Round**
 
@@ -1533,7 +1533,7 @@ The loops in this post share a clock. Another seam is less polite: two safeguard
 **The Tail and the Controller**
 
 20. With Pareto surge sizes the rounds have a geometric tail, and the mean nested time is finite at every exponent. It is 464 seconds at 1.5, 600 at 1 and 789 at the Borg trace's 0.69.
-21. The pod-seconds served short keep the surge's own tail: 32,776 on average at 1.5, 716,771 at 1.1, no finite mean at or below 1. Nesting multiplies the node-wait part by {% katex() %}1/(1 - g^{1-a}){% end %}, 2 at an exponent of 2 and 14.9 at 1.1, and a sample's average reads low the heavier the tail.
+21. The pod-seconds served short keep the surge's tail: 32,776 on average at 1.5, 716,771 at 1.1, no finite mean at or below 1. Nesting multiplies the node-wait part by {% katex() %}1/(1 - g^{1-a}){% end %}, 2 at an exponent of 2 and 14.9 at 1.1, and a sample's average reads low the heavier the tail.
 22. The cheapest headroom covers one round at an exponent of 3 and six at 1.1, 63 times the running pods, at a price of 100 slot-seconds per pod-second short. Each round keeps a fraction {% katex() %}g^{1-a}{% end %} of the node-wait part, and at 1 no headroom bounds the cost.
 23. Estimating the exponent after every surge and holding the optimal cover for it stays within 1.5% of knowing the exponent. Sizing from the largest surge seen costs 2.16 to 4.15 times as much.
 24. Read as exact sizes, counts capped at the maximum replica count make a tail look lighter. At a cap of ten times the running pods, every exponent from 0.647 to 1 reads above 1. Below 1 the buffer pins at its limit, and only a bound on the surge accepted can answer the tail, a bound whose replica half is what hides the tail.
@@ -1544,7 +1544,7 @@ The loops in this post share a clock. Another seam is less polite: two safeguard
 
 </details>
 
-**Compute it.** For every pair of loops in which one acts through the other, take the largest surge you plan for. Compute the rounds a saturated metric needs to meet it. Multiply by the sum of the two dead times; that is the time with no spare capacity. Then compute the free slots that cover each round, {% katex() %}n_0(g^c - 1){% end %}, and decide how many rounds of headroom are worth holding idle. Check that the headroom you hold is not a few slots short of a step. If your surges recur at a known gap, either keep the surge's pods through the gap or release them at once; a memory kept as empty nodes has to cover the ramp as well, {% katex() %}(R-1)\,\tau_{\text{pod}}{% end %} past the gap. If they do not, price a second short of capacity in node-seconds. Then keep the memory in the workload's own scale-down window first, for the break-even {% katex() %}S_{\text{be}} = \nu C/N_s{% end %} up to the hour the API allows, and in the cluster's unneeded time only beyond that. If the record of gaps shows surges clustering, set the window where their hazard falls to {% katex() %}N_s/(\nu C){% end %}.
+For every pair of loops in which one acts through the other, take the largest surge you plan for. Compute the rounds a saturated metric needs to meet it. Multiply by the sum of the two dead times; that is the time with no spare capacity. Then compute the free slots that cover each round, {% katex() %}n_0(g^c - 1){% end %}, and decide how many rounds of headroom are worth holding idle. Check that the headroom you hold is not a few slots short of a step. If your surges recur at a known gap, either keep the surge's pods through the gap or release them at once; a memory kept as empty nodes has to cover the ramp as well, {% katex() %}(R-1)\,\tau_{\text{pod}}{% end %} past the gap. If they do not, price a second short of capacity in node-seconds. Then keep the memory in the workload's scale-down window first, for the break-even {% katex() %}S_{\text{be}} = \nu C/N_s{% end %} up to the hour the API allows, and in the cluster's unneeded time only beyond that. If the record of gaps shows surges clustering, set the window where their hazard falls to {% katex() %}N_s/(\nu C){% end %}.
 
 Each loop answers within seconds. The surge waits for both of them, once per round.
 

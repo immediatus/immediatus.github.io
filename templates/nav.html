@@ -1,13 +1,17 @@
 <header id="site-nav">
     <nav aria-label="Main navigation">
         <ul>
-            {% for link in config.extra.nav.links %}
+            {%- set here = current_path | default(value="/") %}
+            {%- for link in config.extra.nav.links %}
+            {%- set url = link.url | replace(from='$BASE_URL', to=get_url(path='')) %}
+            {%- set external = link.url is starting_with("http") %}
+            {%- if link.name == "Blog" %}{% set active = here == "/" or here is starting_with("/blog") or here is starting_with("/series") or here is starting_with("/tags") %}{% elif not external %}{% set active = here is starting_with(link.url | replace(from='$BASE_URL', to='')) %}{% else %}{% set active = false %}{% endif %}
             <li>
-                <a href="{{ link.url | safe | replace(from='$BASE_URL', to=get_url(path='')) | safe }}">
-                    <i data-feather="{{ link.icon }}" class="ico"></i><span class="nav-text">&nbsp;{{link.name }}</span>
+                <a href="{{ url | safe }}"{% if active %} aria-current="page"{% endif %}{% if external %} target="_blank" rel="noopener"{% endif %}>
+                    <span class="nav-text">{{ link.name }}</span>{% if external %}<span class="nav-ext" aria-label="(opens on GitHub)">↗</span>{% endif %}
                 </a>
             </li>
-            {% endfor %}
+            {%- endfor %}
         </ul>
         <div id="cookies-preferences">
             <a href="#" id="open_preferences_center" aria-label="Cookie preferences">

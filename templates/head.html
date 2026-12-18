@@ -1,35 +1,59 @@
+{#- One title and one description for the title tag, the description and the link preview.
+    Taxonomy pages have neither a page nor a section, so a series takes both from its first part. -#}
+{%- set head_title = "" -%}
+{%- set root = get_section(path="_index.md") -%}
+{%- set head_desc = root.description -%}
+{%- if page.title -%}
+  {%- set_global head_title = page.title -%}
+{%- elif section.title -%}
+  {%- set_global head_title = section.title -%}
+{%- elif term -%}
+  {%- set_global head_title = "#" ~ term.name -%}
+  {%- set_global head_desc = "Posts tagged " ~ term.name ~ " on " ~ config.title ~ "." -%}
+  {%- for p in term.pages -%}
+    {%- if taxonomy.name == "series" and p.extra.series_title -%}{%- set_global head_title = p.extra.series_title -%}{%- endif -%}
+    {%- if taxonomy.name == "series" and p.extra.series_description -%}{%- set_global head_desc = p.extra.series_description | replace(from="</div>", to=" ") | striptags | trim | truncate(length=300) -%}{%- endif -%}
+  {%- endfor -%}
+{%- elif taxonomy -%}
+  {%- if taxonomy.name == "series" -%}{%- set_global head_title = "All Series" -%}{%- set_global head_desc = "Every series on " ~ config.title ~ ", newest first, with the posts in reading order." -%}{%- else -%}{%- set_global head_title = "All Tags" -%}{%- endif -%}
+{%- endif -%}
+{%- if page.description -%}{%- set_global head_desc = page.description -%}{%- elif section.description -%}{%- set_global head_desc = section.description -%}{%- endif -%}
 <head>
   <meta charset="UTF-8" />
   <meta http-equiv="X-UA-Compatible" content="IE=edge" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
 
   <!-- Generic Description Meta Tag -->
-  {% if page.description %}
-  <meta name="description" content="{{ page.description }}" />
-  {% elif section.description %}
-  <meta name="description" content="{{ section.description }}" />
-  {% else %}
-  <meta name="description" content="{{ config.description }}" />
-  {% endif %}
+  <meta name="description" content="{{ head_desc }}" />
 
   <!-- Open Graph -->
   <meta property="og:site_name" content="{{ config.title }}" />
-  <meta property="og:title" content="{%- if page.title -%}{{- page.title }} - {{ config.title -}}{%- elif section.title -%}{{- section.title }} - {{ config.title -}}{%- else -%}{{- config.title -}}{%- endif -%}" />
+  <meta property="og:title" content="{% if head_title %}{{ head_title }} - {% endif %}{{ config.title }}" />
   <meta property="og:url" content="{{ current_url | default(value='/') }}" />
-  <meta property="og:description" content="{{ page.description | default(value=config.description) }}" />
+  <meta property="og:description" content="{{ head_desc }}" />
+  <meta name="author" content="{{ config.author }}" />
+  {%- if section and section.extra.person %}
+  {%- set person = section.extra.person %}
+  <!-- Profile page: the author's public profile, readable by search engines and link previews -->
+  <meta property="og:type" content="profile" />
+  <meta property="profile:first_name" content="{{ person.given_name }}" />
+  <meta property="profile:last_name" content="{{ person.family_name }}" />
+  <meta property="og:image" content="{{ get_url(path=person.image) }}" />
+  <meta name="twitter:card" content="summary" />
+  {%- for link in person.same_as %}
+  <link rel="me" href="{{ link }}" />
+  {%- endfor %}
+  <script type="application/ld+json">
+  {"@context": "https://schema.org", "@type": "ProfilePage", "url": {{ current_url | json_encode() | safe }}, "mainEntity": {"@type": "Person", "name": {{ config.author | json_encode() | safe }}, "givenName": {{ person.given_name | json_encode() | safe }}, "familyName": {{ person.family_name | json_encode() | safe }}, "jobTitle": {{ person.job_title | json_encode() | safe }}, "description": {{ section.description | json_encode() | safe }}, "image": {{ get_url(path=person.image) | json_encode() | safe }}, "url": {{ config.base_url | json_encode() | safe }}, "sameAs": {{ person.same_as | json_encode() | safe }}, "knowsAbout": {{ person.knows_about | json_encode() | safe }}}}
+  </script>
+  {%- else %}
+  <meta property="og:type" content="{% if page %}article{% else %}website{% endif %}" />
+  {%- endif %}
 
-  <title>
-    {%- if page.title -%}
-      {{- page.title }} - {{ config.title -}}
-    {%- elif section.title -%}
-      {{- section.title }} - {{ config.title -}}
-    {%- else -%}
-      {{- config.title -}}
-    {%- endif -%}
-  </title>
+  <title>{% if head_title %}{{ head_title }} - {% endif %}{{ config.title }}</title>
 
   <link rel="canonical" href="{{ current_url | default(value='/') }}" />
-  <link rel="stylesheet" type="text/css" href="{{ get_url(path='css/main.css') }}" />
+  <link rel="stylesheet" type="text/css" href="{{ get_url(path='css/main.css') }}?h={{ get_hash(path='sass/css/main.scss', sha_type=256, base64=false) | truncate(length=12, end='') }}" />
   <link rel="apple-touch-icon" sizes="180x180" href="{{ get_url(path='icon/apple-touch-icon.png') }}" />
   <link rel="icon" type="image/png" sizes="32x32" href="{{ get_url(path='icon/favicon-32x32.png') }}" />
   <link rel="icon" type="image/png" sizes="16x16" href="{{ get_url(path='icon/favicon-16x16.png') }}" />
@@ -90,31 +114,65 @@
     };
 
     mermaid.initialize({
-      startOnLoad: true,
+      startOnLoad: false,
       theme: 'base',
       themeVariables: {
-        primaryColor: getCSSVariable('--mermaid-primary-color', '#ede9fe'),
-        primaryTextColor: getCSSVariable('--mermaid-primary-text-color', '#6d28d9'),
-        primaryBorderColor: getCSSVariable('--mermaid-primary-border-color', '#c4b5fd'),
-        lineColor: getCSSVariable('--mermaid-line-color', '#a78bfa'),
-        secondaryColor: getCSSVariable('--mermaid-secondary-color', '#f0fdf4'),
-        secondaryTextColor: getCSSVariable('--mermaid-secondary-text-color', '#047857'),
-        secondaryBorderColor: getCSSVariable('--mermaid-secondary-border-color', '#86efac'),
-        tertiaryColor: getCSSVariable('--mermaid-tertiary-color', '#fff7ed'),
-        tertiaryTextColor: getCSSVariable('--mermaid-tertiary-text-color', '#c2410c'),
-        tertiaryBorderColor: getCSSVariable('--mermaid-tertiary-border-color', '#fdba74'),
+        primaryColor: getCSSVariable('--mermaid-primary-color', '#ffffff'),
+        primaryTextColor: getCSSVariable('--mermaid-primary-text-color', '#1f2937'),
+        primaryBorderColor: getCSSVariable('--mermaid-primary-border-color', '#374151'),
+        lineColor: getCSSVariable('--mermaid-line-color', '#4b5563'),
+        secondaryColor: getCSSVariable('--mermaid-secondary-color', '#f8f6f4'),
+        secondaryTextColor: getCSSVariable('--mermaid-secondary-text-color', '#1f2937'),
+        secondaryBorderColor: getCSSVariable('--mermaid-secondary-border-color', '#6b7280'),
+        tertiaryColor: getCSSVariable('--mermaid-tertiary-color', '#fdfcfb'),
+        tertiaryTextColor: getCSSVariable('--mermaid-tertiary-text-color', '#374151'),
+        tertiaryBorderColor: getCSSVariable('--mermaid-tertiary-border-color', '#9ca3af'),
         edgeLabelBackground: getCSSVariable('--mermaid-edge-label-background', '#ffffff'),
-        edgeLabelColor: getCSSVariable('--mermaid-edge-label-color', '#4a5568'),
-        fontSize: '14px',
-        fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif'
+        edgeLabelColor: getCSSVariable('--mermaid-edge-label-color', '#374151'),
+        clusterBkg: 'transparent',
+        clusterBorder: '#6b7280',
+        titleColor: '#1f2937',
+        nodeTextColor: '#1f2937',
+        actorBkg: '#ffffff',
+        actorBorder: '#1f2937',
+        actorTextColor: '#1f2937',
+        actorLineColor: '#9ca3af',
+        signalColor: '#374151',
+        signalTextColor: '#1f2937',
+        labelBoxBkgColor: '#ffffff',
+        labelBoxBorderColor: '#374151',
+        noteBkgColor: '#fdfcfb',
+        noteBorderColor: '#6b7280',
+        noteTextColor: '#374151',
+        activationBkgColor: '#f8f6f4',
+        activationBorderColor: '#374151',
+        sectionBkgColor: '#f8f6f4',
+        altSectionBkgColor: '#ffffff',
+        taskBkgColor: '#f8f6f4',
+        taskBorderColor: '#6b7280',
+        taskTextColor: '#1f2937',
+        doneTaskBkgColor: '#ffffff',
+        doneTaskBorderColor: '#6b7280',
+        activeTaskBkgColor: '#f3f0ff',
+        activeTaskBorderColor: '#7c3aed',
+        critBkgColor: '#ddd6fe',
+        critBorderColor: '#7c3aed',
+        todayLineColor: '#7c3aed',
+        gridColor: '#e8e5e1',
+        fontSize: '13px',
+        fontFamily: '"IBM Plex Mono", "Hack", ui-monospace, Menlo, monospace'
       },
       flowchart: {
         padding: 8,
         nodeSpacing: 40,
         rankSpacing: 40,
-        curve: 'basis'
+        curve: 'basis',
+        wrappingWidth: 280
       },
       sequence: {
+        actorFontFamily: '"IBM Plex Mono", "Hack", ui-monospace, Menlo, monospace',
+        noteFontFamily: '"IBM Plex Mono", "Hack", ui-monospace, Menlo, monospace',
+        messageFontFamily: '"IBM Plex Mono", "Hack", ui-monospace, Menlo, monospace',
         diagramMarginX: 8,
         diagramMarginY: 8,
         actorMargin: 40,
@@ -132,6 +190,36 @@
         gridLineStartPadding: 30,
         fontSize: 12
       }
+    });
+    // Render after the site fonts load, so Mermaid sizes every box with the font it draws in.
+    // Diagrams fit the column; a click opens the drawing at full size in a scrollable viewer.
+    (document.fonts ? Promise.all(['400 13px "IBM Plex Mono"', '600 13px "IBM Plex Mono"'].map((f) => document.fonts.load(f))).then(() => document.fonts.ready) : Promise.resolve()).then(() => mermaid.run()).then(() => {
+      const viewer = document.createElement('dialog');
+      viewer.className = 'diagram-viewer';
+      viewer.innerHTML = '<button type="button" class="diagram-viewer-close" aria-label="Close diagram">Close</button><div class="diagram-viewer-sheet mermaid"></div>';
+      document.body.appendChild(viewer);
+      const sheet = viewer.querySelector('.diagram-viewer-sheet');
+      viewer.querySelector('.diagram-viewer-close').addEventListener('click', () => viewer.close());
+      viewer.addEventListener('click', (e) => { if (e.target === viewer) viewer.close(); });
+      viewer.addEventListener('close', () => { sheet.replaceChildren(); });
+      document.querySelectorAll('.mermaid').forEach((box) => {
+        const svg = box.querySelector('svg');
+        if (!svg) return;
+        box.classList.add('is-zoomable');
+        box.setAttribute('tabindex', '0');
+        box.setAttribute('role', 'button');
+        box.setAttribute('aria-label', 'Open diagram full size');
+        const open = () => {
+          const copy = svg.cloneNode(true);
+          const w = svg.viewBox && svg.viewBox.baseVal ? svg.viewBox.baseVal.width : 0;
+          copy.style.maxWidth = 'none';
+          if (w) copy.style.width = Math.round(w) + 'px';
+          sheet.replaceChildren(copy);
+          viewer.showModal();
+        };
+        box.addEventListener('click', open);
+        box.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
+      });
     });
   </script>
 

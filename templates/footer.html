@@ -2,5 +2,5 @@
   <p><small>Powered by <a href="https://www.getzola.org">Zola</a></small></p>
 </footer>
 
-<script src="{{ get_url(path='js/site.js') }}"></script>
-<script defer src="{{ get_url(path='js/cognitive-map.js') }}"></script>
+<script src="{{ get_url(path='js/site.js') }}?h={{ get_hash(path='static/js/site.js', sha_type=256, base64=false) | truncate(length=12, end='') }}"></script>
+<script defer src="{{ get_url(path='js/cognitive-map.js') }}?h={{ get_hash(path='static/js/cognitive-map.js', sha_type=256, base64=false) | truncate(length=12, end='') }}"></script>

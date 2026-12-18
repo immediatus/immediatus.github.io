@@ -1,13 +1,14 @@
 +++
 authors = [ "Yuriy Polyulya" ]
 title = "Real-Time Ads Platform: System Foundation & Latency Engineering"
-description = "Building the architectural foundation for ad platforms serving 1M+ QPS with 150ms P95 latency. Deep dive into requirements analysis, latency budgeting across critical paths, resilience through graceful degradation, and P99 tail latency defense using low-pause GC technology."
+description = "The architectural foundation for an ad platform serving 1M+ QPS with 150ms P95 latency: requirements analysis, latency budgeting across critical paths, resilience through graceful degradation, and low-pause garbage collection to defend the P99 tail."
 date = 2025-10-15
+updated = 2026-12-13
 slug = "ads-platform-part-1-foundation-architecture"
 draft = false
 
 [taxonomies]
-tags = ["distributed-systems", "system-architecture", "ads-tech"]
+tags = ["distributed-systems", "architecture", "capacity-planning"]
 series = ["architecting-ads-platforms"]
 
 [extra]
@@ -15,23 +16,23 @@ toc = false
 disclaimer = ""
 series_order = 1
 series_title = "Architecting Real-Time Ads Platform"
-series_description = "A comprehensive series exploring the design and architecture of real-time advertising platforms. From system foundations and ML inference pipelines to auction mechanisms and production operations, we dive deep into building systems that handle 1M+ QPS while maintaining sub-150ms latency at P99."
+series_description = "A series on the design and architecture of real-time advertising platforms that handle 1M+ QPS while holding sub-150ms latency at P95."
 
 +++
 
 ## Introduction: The Challenge of Real-Time Ad Serving at Scale
 
-Full disclosure: I've never built an ads platform before. This is a design exercise - a cognitive workout to keep engineering thinking sharp.
+Full disclosure: I've never built an ads platform before. This is a design exercise: a cognitive workout to keep engineering thinking sharp.
 
 **Why Real-Time Ads?**
 
-I chose this domain as a deliberate [cognitive workout](https://www.psychologytoday.com/us/blog/the-digital-self/202312/new-years-resolution-go-to-ais-cognitive-gym) - a concept from Psychology Today about training engineering thinking as AI tools get more powerful. Real-time ads forces specific mental disciplines: 150ms latency budgets train decomposition skills (you can't handwave "make it fast" when RTB takes 100ms alone), financial accuracy demands consistency modeling (which data needs strong consistency vs eventual), and 1M QPS coordination tests failure handling (when cache servers die, does the database melt down?). These aren't abstract exercises - they're the foundation for effective engineering decisions regardless of tooling.
+I chose this domain as a deliberate [cognitive workout](https://www.psychologytoday.com/us/blog/the-digital-self/202312/new-years-resolution-go-to-ais-cognitive-gym): a concept from Psychology Today about training engineering thinking as AI tools get more powerful. Real-time ads forces specific mental disciplines: 150ms latency budgets train decomposition skills (you can't handwave "make it fast" when RTB takes 100ms alone), financial accuracy demands consistency modeling (which data needs strong consistency vs eventual), and 1M QPS coordination tests failure handling (when cache servers die, does the database melt down?). These aren't abstract exercises: they're the foundation for effective engineering decisions regardless of tooling.
 
 What makes ad platforms compelling: every click has measurable value, every millisecond of latency has quantifiable revenue impact. A user opens an app, sees a relevant ad in under 150ms, clicks it, and the advertiser gets billed. Simple? Not when you're coordinating real-time auctions across 50+ bidding partners with 100ms timeouts, running ML predictions in <40ms, and handling 1M+ queries per second.
 
 **Target scale:**
 - **400M+ daily active users** generating continuous ad requests
-- **1M+ queries per second** during peak traffic (with **1.5M QPS platform capacity** - 50% headroom for burst traffic and regional failover)
+- **1M+ queries per second** during peak traffic (with **1.5M QPS platform capacity**: 50% headroom for burst traffic and regional failover)
 - **150ms p95 latency** for the entire request lifecycle
 - **Real-time ML inference** for click-through rate prediction
 - **Distributed auction mechanisms** coordinating with 50+ external bidding partners
@@ -41,26 +42,26 @@ What makes ad platforms compelling: every click has measurable value, every mill
 
 Building the architectural foundation requires making high-stakes decisions that cascade through every component. This post establishes the critical foundation:
 
-- **Requirements and constraints** - Translating business goals (maximize revenue, minimize latency) into quantifiable system requirements with clear trade-offs
-- **High-level system architecture** - The dual-source architecture that enables 100% fill rates while maintaining strict latency budgets
-- **Latency budgeting** - Decomposing 150ms into per-component allocations across network, databases, ML inference, and external RTB calls
-- **Resilience patterns** - Circuit breakers, graceful degradation, and multi-level fallback strategies that trade modest revenue loss for high availability
-- **P99 tail latency defense** - Deep dive into GC analysis showing how low-pause garbage collection technology prevents 10,000 requests/second from timing out
+- **Requirements and constraints**: Translating business goals (maximize revenue, minimize latency) into quantifiable system requirements with clear trade-offs
+- **High-level system architecture**: The dual-source architecture that enables 100% fill rates while maintaining strict latency budgets
+- **Latency budgeting**: Decomposing 150ms into per-component allocations across network, databases, ML inference, and external RTB calls
+- **Resilience patterns**: Circuit breakers, graceful degradation, and multi-level fallback strategies that trade modest revenue loss for high availability
+- **P99 tail latency defense**: How a GC pause requirement and a hard RTB cutoff keep 10,000 requests/second from timing out
 
 **Why this foundation is critical:**
 
 Every architectural decision made here creates constraints and opportunities for the entire system:
 
-- **Latency budgets** force parallel execution patterns and limit database round-trips - there's no room for sequential operations on the critical path
-- **Resilience requirements** allow aggressive optimization with safety nets - we can push components to their limits knowing degradation paths exist
-- **Scale requirements** (1M QPS) drive infrastructure sizing, caching strategies, and force distributed architecture - a single instance can't handle this load
-- **Financial accuracy requirements** dictate consistency models - eventual consistency for user profiles, strong consistency for advertiser budgets
+- **Latency budgets** force parallel execution patterns and limit database round-trips: there's no room for sequential operations on the critical path
+- **Resilience requirements** allow aggressive optimization with safety nets: we can push components to their limits knowing degradation paths exist
+- **Scale requirements** (1M QPS) drive infrastructure sizing, caching strategies, and force distributed architecture: a single instance can't handle this load
+- **Financial accuracy requirements** dictate consistency models: eventual consistency for user profiles, strong consistency for advertiser budgets
 
 Get these wrong and you're building the wrong system. Underestimate latency budgets and you violate SLOs, losing revenue. Misunderstand resilience needs and peak traffic brings cascading failures.
 
 The ad tech industry uses specialized terminology. Let's establish a common vocabulary before diving into the architecture.
 
-## Glossary - Ad Industry Terms
+## Glossary: Ad Industry Terms
 
 **Programmatic Advertising:** Automated buying and selling of ad inventory through real-time auctions. Contrasts with direct sales (guaranteed deals with fixed pricing).
 
@@ -113,27 +114,27 @@ Machine learning drives revenue optimization through:
 
 The system provides real-time performance metrics, A/B testing frameworks, frequency capping (limiting ad repetition), quality scoring, and policy compliance.
 
-### Architectural Drivers: The Three Non-Negotiables
+### Architectural Drivers: The Four Non-Negotiables
 
-Before diving into non-functional requirements, we need to establish the three **immutable constraints** that guide every design decision. Understanding these upfront helps explain the architectural choices throughout this post.
+Before diving into non-functional requirements, we need to establish the four **immutable constraints** that guide every design decision. Understanding these upfront helps explain the architectural choices throughout this post.
 
 **Driver 1: Latency (150ms p95 end-to-end)**
 
-**Why this matters:** Mobile apps timeout after 150-200ms. Users expect ads to load instantly - if your ad is still loading when the page renders, you show a blank space and earn no revenue.
+**Why this matters:** Mobile apps timeout after 150-200ms. Users expect ads to load instantly: if your ad is still loading when the page renders, you show a blank space and earn no revenue.
 
 Amazon's 2006 study found that every 100ms of added latency costs ~1% of sales (this widely-cited metric originates from Amazon's internal A/B testing, first publicly mentioned by Greg Linden and later referenced by Marissa Mayer at Google; see Kohavi & Longbotham 2007, ["Online Controlled Experiments at Large Scale"](https://ai.stanford.edu/~ronnyk/2009controlledExperimentsOnTheWebSurvey.pdf)). In advertising, this translates directly: slower ads = fewer impressions = less revenue.
 
 At our target scale of 1M queries per second, breaching the 150ms timeout threshold means mobile apps give up waiting, resulting in blank ad slots and complete revenue loss on those requests.
 
-**The constraint:** Maintain 150ms p95 end-to-end latency for the complete request lifecycle - from when the user opens the app to when the ad displays.
+**The constraint:** Maintain 150ms p95 end-to-end latency for the complete request lifecycle, from when the user opens the app to when the ad displays.
 
 **Driver 2: Financial Accuracy (Zero Tolerance)**
 
-**Why this matters:** Advertising is a financial transaction. When an advertiser sets a campaign budget, they expect to spend exactly that amount - not 5% more or 5% less.
+**Why this matters:** Advertising is a financial transaction. When an advertiser sets a campaign budget, they expect to spend exactly that amount: not 5% more or 5% less.
 
 Billing discrepancies above 2-5% are considered material in industry practice and can trigger lawsuits. Even 1% errors generate complaints and credit demands. Beyond legal risk, billing errors destroy advertiser trust.
 
-The specific billing accuracy thresholds (≤1% target, <2% acceptable, >5% problematic) come from **industry best practices** and contractual SLAs rather than explicit regulations, though regulatory frameworks (FTC, EU Digital Services Act) do mandate transparent billing.
+The specific billing accuracy thresholds (≤1% target, <2% acceptable, >5% problematic) come from **industry best practices** and contractual SLAs, with no explicit regulation behind them, though regulatory frameworks (FTC, EU Digital Services Act) do mandate transparent billing.
 
 **The constraint:** Achieve ≤1% billing accuracy for all advertiser spend. Under-delivery (spending less than budget) costs revenue; over-delivery (spending more than budget) causes legal and trust issues.
 
@@ -141,7 +142,7 @@ The specific billing accuracy thresholds (≤1% target, <2% acceptable, >5% prob
 
 **Why this matters:** Unlike many services where downtime is annoying but tolerable, ad platforms lose revenue for every second they're unavailable. No availability = no ads = no money.
 
-A 99.9% uptime target means 43 minutes of allowed downtime per month. This error budget must cover all sources of unavailability. However, through zero-downtime deployment and migration practices (detailed later in [Part 4](/blog/ads-platform-part-4-production/)), we can eliminate **planned** downtime entirely, reserving the full 43 minutes for **unplanned** failures.
+A 99.9% uptime target means 43 minutes of allowed downtime per month. This error budget must cover all sources of unavailability. However, through zero-downtime deployment and migration practices, we can eliminate **planned** downtime entirely, reserving the full 43 minutes for **unplanned** failures.
 
 **The constraint:** Maintain 99.9%+ availability with the system remaining operational even when individual components fail. All planned operations (deployments, schema changes, configuration updates) must be zero-downtime.
 
@@ -155,9 +156,9 @@ The traditional ad tech stack assumed: request arrives → look up user → pers
 - **Safari/Firefox**: Third-party cookies blocked entirely since 2020
 - **New users**: No historical data available regardless of consent
 
-**The constraint:** Design for **graceful signal degradation**. The system must serve relevant, revenue-generating ads across the full spectrum: from rich identity (logged-in users with full history) to zero identity (anonymous first-visit). This isn't an edge case - it's 40-60% of traffic on mobile inventory.
+**The constraint:** Design for **graceful signal degradation**. The system must serve relevant, revenue-generating ads across the full spectrum: from rich identity (logged-in users with full history) to zero identity (anonymous first-visit). This isn't an edge case: it's 40-60% of traffic on mobile inventory.
 
-**Impact on architecture:** The User Profile Service becomes a **dual-mode system** - identity-based enrichment when available, contextual-only targeting as the primary fallback. ML models must be trained on contextual features (page content, device type, time of day, geo) as first-class signals, not afterthoughts. Revenue expectations must account for lower CPMs on contextual-only inventory (typically 30-50% lower than behaviorally-targeted inventory, though conversion efficiency can be comparable).
+**Impact on architecture:** The User Profile Service becomes a **dual-mode system**, identity-based enrichment when available, contextual-only targeting as the primary fallback. ML models must be trained on contextual features (page content, device type, time of day, geo) as first-class signals, not afterthoughts. Revenue expectations must account for lower CPMs on contextual-only inventory (typically 30-50% lower than behaviorally-targeted inventory, though conversion efficiency can be comparable).
 
 **When These Constraints Conflict:**
 
@@ -167,7 +168,7 @@ When trade-offs are necessary, we prioritize:
 
 **Financial Accuracy > Availability > Signal Availability > Latency**
 
-Rationale: Legal and trust issues from billing errors have longer-lasting impact than temporary downtime; downtime has more severe consequences than privacy-compliant degradation; serving a slightly less personalized ad is better than timing out. Throughout this post, when you see architectural decisions that seem to sacrifice latency or personalization, they're usually protecting financial accuracy or privacy compliance.
+Rationale: Legal and trust issues from billing errors have longer-lasting impact than temporary downtime; downtime has more severe consequences than privacy-compliant degradation. Signal availability ranks above latency in its compliance sense: privacy rules are never traded for speed. Personalization depth is the part that gives way, since serving a slightly less personalized ad is better than timing out. Throughout this post, when you see architectural decisions that seem to sacrifice latency or personalization, they're usually protecting financial accuracy or privacy compliance.
 
 ### Non-Functional Requirements: Performance Modeling
 
@@ -194,16 +195,16 @@ The 150ms total accommodates industry-standard RTB timeout (100ms) while maintai
 
 **RTB Latency Reality Check:** The 100ms RTB budget is aggressive given global network physics (NY-London: 60-80ms RTT, NY-Asia: 200-300ms RTT). Understanding RTB timeouts requires distinguishing between specification and operational practice:
 
-- **100ms timeout (tmax)**: The OpenRTB specification timeout - the **failure deadline** when we give up waiting for DSP responses. This is the maximum time we'll wait.
-- **50-70ms operational target**: The **quality auction target** - the time by which we aim to have most responses. Waiting beyond 70ms yields only +1-2% additional revenue but adds 30ms latency.
+- **100ms timeout (tmax)**: The OpenRTB specification timeout, the **failure deadline** when we give up waiting for DSP responses. This is the maximum time we'll wait.
+- **50-70ms operational target**: The **quality auction target**, the time by which we aim to have most responses. Waiting beyond 70ms yields only +1-2% additional revenue but adds 30ms latency.
 
 Achieving practical 50-70ms operational targets while maintaining 100ms as fallback requires three optimizations:
 
-1. **Geographic sharding** - Regional ad server clusters call geographically-local DSPs only (15-25ms RTT)
-2. **Dynamic bidder health scoring** - De-prioritize or skip consistently slow/low-value DSPs
-3. **Adaptive early termination** - Progressive auction at 50ms, 70ms, 80ms cutoffs capturing 95-97% revenue
+1. **Geographic sharding**: Regional ad server clusters call geographically-local DSPs only (15-25ms RTT)
+2. **Dynamic bidder health scoring**: De-prioritize or skip consistently slow/low-value DSPs
+3. **Adaptive early termination**: Progressive auction at 50ms, 70ms, 80ms cutoffs capturing 95-97% revenue
 
-Without these optimizations, global DSP calls would routinely exceed 100ms. Geographic sharding and adaptive timeout strategies are covered in detail in [Part 2's RTB integration section](/blog/ads-platform-part-2-rtb-ml-pipeline/#rtb-geographic-sharding-and-timeout-strategy).
+Without these optimizations, global DSP calls would routinely exceed 100ms. Geographic sharding of DSP calls and adaptive timeouts are the two levers that keep them inside the budget; how to set them is still an open design question at this stage.
 
 **Throughput Requirements:**
 
@@ -222,7 +223,7 @@ $$A = \frac{\text{MTBF}}{\text{MTBF} + \text{MTTR}} \geq 0.999$$
 
 where MTBF = Mean Time Between Failures, MTTR = Mean Time To Recovery.
 
-This translates to **43 minutes** of allowed downtime per month. Through zero-downtime deployments (detailed in [Part 4](/blog/ads-platform-part-4-production/)), we eliminate **planned** downtime entirely, reserving the full error budget for **unplanned** failures.
+This translates to **43 minutes** of allowed downtime per month. Through zero-downtime deployments, we eliminate **planned** downtime entirely, reserving the full error budget for **unplanned** failures.
 
 **Consistency Requirements:**
 
@@ -246,7 +247,7 @@ Different data types require different consistency guarantees. Treating everythi
 
   Real-time dashboards showing "impressions served so far today" can tolerate 10-30 second staleness. Advertisers checking campaign progress don't need millisecond-accurate counts.
 
-**Key insight:** The challenge is reconciling strong consistency requirements for financial data with the latency constraints. Without proper atomic enforcement, race conditions could cause severe over-budget scenarios (e.g., multiple servers simultaneously allocating from the same budget). This is addressed through distributed budget pacing with atomic counters, covered in [Part 3](/blog/ads-platform-part-3-data-revenue/).
+**Key insight:** The challenge is reconciling strong consistency requirements for financial data with the latency constraints. Without proper atomic enforcement, race conditions could cause severe over-budget scenarios (e.g., multiple servers simultaneously allocating from the same budget). Distributed budget pacing with atomic counters is one way to rule this out, and its cost against the latency budget is still unknown at this point.
 
 ### Scale Analysis
 
@@ -267,7 +268,7 @@ To achieve acceptable response times, frequently accessed data needs to be cache
 
 Estimated cache needs: **~800GB** of hot data to serve most requests from memory.
 
-*Note: Detailed analysis of cache sizing, hit rate optimization, and distribution strategies is covered in [Part 3](/blog/ads-platform-part-3-data-revenue/).*
+*Note: This post sets the latency target for the cache tier; cache sizing, hit rate and distribution strategy remain open here.*
 
 ---
 
@@ -277,7 +278,7 @@ Before diving into detailed diagrams and flows, let's establish the fundamental 
 
 ### Service Architecture and Component Boundaries
 
-Before diving into individual components, let's establish the logical view of the system. The diagram below shows component boundaries and their relationships - this is a **conceptual overview** to build intuition. Detailed request flows, protocols, and integration patterns follow in subsequent sections.
+Before diving into individual components, let's establish the logical view of the system. The diagram below shows component boundaries and their relationships: this is a **conceptual overview** to build intuition. Detailed request flows, protocols, and integration patterns follow in subsequent sections.
 
 {% mermaid() %}
 graph TB
@@ -336,34 +337,34 @@ graph TB
 
     ML --> DATALAKE
 
-    style ORCH fill:#e1f5ff
-    style GW fill:#fff4e1
-    style CACHE fill:#f0f0f0
-    style DB fill:#f0f0f0
-    style DATALAKE fill:#f0f0f0
+    style ORCH fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px
+    style GW fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px
+    style CACHE fill:#f8f6f4,stroke:#6b7280,stroke-width:1px
+    style DB fill:#f8f6f4,stroke:#6b7280,stroke-width:1px
+    style DATALAKE fill:#f8f6f4,stroke:#6b7280,stroke-width:1px
 {% end %}
 
-**Note:** This diagram represents logical component boundaries, not physical deployment topology. In production, services are distributed across multiple regions with complex networking, service mesh, and data replication - those details are covered in [Part 4](/blog/ads-platform-part-4-production/) and [Part 5](/blog/ads-platform-part-5-implementation/).
+**Note:** This diagram represents logical component boundaries, not physical deployment topology. In production, services are distributed across multiple regions with complex networking, service mesh, and data replication, none of which this logical view shows.
 
 **Component Overview**
 
 The platform decomposes into focused, independently scalable services. Each service owns a specific domain with clear responsibilities:
 
-**Ad Server Orchestrator** - The central coordinator that orchestrates the entire ad request lifecycle. Receives requests, coordinates parallel calls to all downstream services (User Profile, Integrity Check, ML Inference, RTB Gateway), manages timeouts, runs the unified auction, and returns the winning ad. Stateless and horizontally scaled to handle 1M+ QPS.
+**Ad Server Orchestrator**: The central coordinator that orchestrates the entire ad request lifecycle. Receives requests, coordinates parallel calls to all downstream services (User Profile, Integrity Check, ML Inference, RTB Gateway), manages timeouts, runs the unified auction, and returns the winning ad. Stateless and horizontally scaled to handle 1M+ QPS.
 
-**User Profile Service** - Manages user targeting data through a **dual-mode architecture** designed for signal loss reality. When identity is available (stable user_id via login or device ID), enriches requests with demographics, interests, and behavioral history. When identity is unavailable (ATT opt-out, cookie-blocked browsers, new users), falls back to **contextual-only mode** using request-time signals: page URL/content, device type, geo-IP, time of day, and Topics API categories. Optimized for read-heavy workloads with aggressive caching (95%+ cache hit rate). Tolerates eventual consistency - profile updates can lag by seconds without business impact. The dual-mode design ensures 100% of requests receive targeting signals regardless of identity availability.
+**User Profile Service**: Manages user targeting data through a **dual-mode architecture** designed for signal loss reality. When identity is available (stable user_id via login or device ID), enriches requests with demographics, interests, and behavioral history. When identity is unavailable (ATT opt-out, cookie-blocked browsers, new users), falls back to **contextual-only mode** using request-time signals: page URL/content, device type, geo-IP, time of day, and Topics API categories. Optimized for read-heavy workloads with aggressive caching (a high cache hit rate). Tolerates eventual consistency: profile updates can lag by seconds without business impact. The dual-mode design ensures 100% of requests receive targeting signals regardless of identity availability.
 
-**Integrity Check Service** - Validates request authenticity, detects fraud patterns, enforces rate limits. First line of defense against bot traffic and malicious requests. Must be fast (5ms budget) to stay off critical path.
+**Integrity Check Service**: Validates request authenticity, detects fraud patterns, enforces rate limits. First line of defense against bot traffic and malicious requests. Must be fast (5ms budget) because it sits on the critical path.
 
-**Feature Store** - Serves pre-computed ML features for CTR prediction. Fed by batch and streaming pipelines that aggregate user engagement history, contextual signals, and temporal patterns. Caches features aggressively to meet 10ms latency budget.
+**Feature Store**: Serves pre-computed ML features for CTR prediction. Fed by batch and streaming pipelines that aggregate user engagement history, contextual signals, and temporal patterns. Caches features aggressively to meet 10ms latency budget.
 
-**ML Inference Service** - Runs gradient boosted decision trees (GBDT) for click-through rate prediction. Converts advertiser bids (CPM/CPC/CPA) into comparable eCPM scores for fair auction ranking. CPU-based inference for cost efficiency at 1M QPS scale.
+**ML Inference Service**: Runs gradient boosted decision trees (GBDT) for click-through rate prediction. Converts advertiser bids (CPM/CPC/CPA) into comparable eCPM scores for fair auction ranking. CPU-based inference for cost efficiency at 1M QPS scale.
 
-**RTB Gateway** - Broadcasts bid requests to 50+ external demand-side platforms (DSPs) via OpenRTB protocol. Handles connection pooling, timeout management, partial auction logic. Geographically distributed to minimize latency to DSP data centers.
+**RTB Gateway**: Broadcasts bid requests to 50+ external demand-side platforms (DSPs) via OpenRTB protocol. Handles connection pooling, timeout management, partial auction logic. Geographically distributed to minimize latency to DSP data centers.
 
-**Auction Service** - Executes the unified auction that ranks all bids (internal ML-scored + external RTB) by eCPM. Applies quality scores, reserve prices, and selects the winner. Stateless computation - no data persistence.
+**Auction Service**: Executes the unified auction that ranks all bids (internal ML-scored + external RTB) by eCPM. Applies quality scores, reserve prices, and selects the winner. Stateless computation: no data persistence.
 
-**Budget Service** - Enforces advertiser campaign budgets through distributed atomic operations. Requires strong consistency - cannot tolerate budget overspend. Uses distributed cache with atomic compare-and-swap operations and pre-allocation pattern to achieve 3ms latency.
+**Budget Service**: Enforces advertiser campaign budgets through distributed atomic operations. Requires strong consistency: cannot tolerate budget overspend. Uses distributed cache with atomic compare-and-swap operations and pre-allocation pattern to achieve 3ms latency.
 
 **Why these boundaries:**
 
@@ -377,7 +378,7 @@ Service boundaries align with data access patterns, consistency requirements, an
 
 ### Stateless Design Philosophy
 
-All request-handling services (Ad Server, Auction, ML Inference, RTB Gateway) are **stateless** - they hold no session state between requests. This enables:
+All request-handling services (Ad Server, Auction, ML Inference, RTB Gateway) are **stateless**: they hold no session state between requests. This enables:
 
 - **Horizontal scaling**: Add instances without coordination or data migration
 - **Fault tolerance**: Failed instances replaced instantly without state recovery
@@ -395,9 +396,9 @@ Services communicate synchronously (gRPC) but are designed to fail independently
 - **RTB Gateway** timeout doesn't prevent internal ML auction from proceeding
 - **Circuit breakers** isolate failures, preventing cascades
 
-This failure isolation is critical at 1M QPS - any service failure must degrade gracefully rather than propagate.
+This failure isolation is critical at 1M QPS: any service failure must degrade gracefully and stay contained.
 
-*Detailed implementation of RTB Gateway (OpenRTB protocol, DSP coordination, timeout handling) and ML Inference pipeline (Feature Store architecture, GBDT model serving, feature engineering) are covered in [Part 2](/blog/ads-platform-part-2-rtb-ml-pipeline/).*
+*This post fixes only the boundaries and latency budgets of the RTB Gateway and the ML Inference pipeline; their internals (OpenRTB protocol, DSP coordination, timeout handling, feature store, model serving, feature engineering) are left open.*
 
 ## Data Architecture
 
@@ -442,13 +443,13 @@ This tiered approach optimizes for both performance (eventual consistency where 
 
 ### Caching Strategy
 
-To meet the 10ms latency budget for user profile and feature lookups at 1M+ QPS, aggressive caching is mandatory. A multi-tier cache hierarchy reduces database load by 95%:
+To meet the 10ms latency budget for user profile and feature lookups at 1M+ QPS, aggressive caching is mandatory. A multi-tier cache hierarchy keeps most reads off the database:
 
 - **L1 (In-Process)**: Sub-millisecond reads, limited by JVM heap size
 - **L2 (Distributed)**: 1-2ms reads, shared across all service instances
 - **L3 (Database)**: Fallback for cache misses
 
-*[Part 3](/blog/ads-platform-part-3-data-revenue/) covers the complete data layer: specific technology selection for strongly-consistent transactional storage, distributed caching, and user profile storage, plus cache architecture implementation, hit rate optimization, invalidation strategies, and clustering patterns.*
+*This post states the data layer's requirements only. Technology selection for strongly consistent transactional storage, distributed caching and user profile storage, and the cache architecture itself (hit rate, invalidation, clustering), remain open.*
 
 ## Communication Architecture
 
@@ -464,7 +465,7 @@ All internal service-to-service calls (Ad Server → User Profile, Ad Server →
 - **Type safety**: Schema-based contracts provide compile-time validation between services
 - **Latency**: Sub-millisecond serialization overhead vs 2-5ms for JSON parsing
 
-**At 1M QPS scale**, JSON serialization would add 2-5ms per request - consuming 40-50% of the latency budget. Binary protocols keep serialization overhead under 1ms.
+**At 1M QPS scale**, JSON serialization would add 2-5ms per request: 1-3% of the 150ms latency budget on every hop. Binary protocols keep serialization overhead under 1ms.
 
 ### External Communication: REST/JSON
 
@@ -476,15 +477,15 @@ External integrations (RTB DSPs, client apps) use **REST with JSON** over HTTP/1
 - **Debugging**: JSON is human-readable, simplifying integration debugging
 - **Flexibility**: REST doesn't require schema sharing with external parties
 
-**Trade-off accepted**: External REST calls (RTB) have higher serialization overhead, but they're already consuming 100ms for network RTT - the 2-5ms JSON overhead is negligible compared to network latency.
+**Trade-off accepted**: External REST calls (RTB) have higher serialization overhead, but they're already consuming 100ms for network RTT; the 2-5ms JSON overhead is negligible compared to network latency.
 
 ### Why Not Asynchronous Messaging?
 
-The architecture is **synchronous request/response** rather than event-driven/async messaging.
+The architecture is **synchronous request/response**, with no event-driven/async messaging.
 
 **Why synchronous:**
 - **Latency requirements**: 150ms end-to-end budget doesn't allow time for message queue hops
-- **Request-scoped transactions**: Each ad request is independent - no shared state across requests
+- **Request-scoped transactions**: Each ad request is independent, no shared state across requests
 - **Failure handling**: Immediate timeout/retry decisions vs delayed processing in queues
 - **Debugging**: Synchronous stack traces are easier to debug than distributed event traces
 
@@ -495,14 +496,14 @@ The architecture is **synchronous request/response** rather than event-driven/as
 Services discover each other via **DNS-based service discovery** within the container orchestration platform.
 
 - Service names resolve to cluster IPs
-- No external service registry - platform-native DNS handles discovery
+- No external service registry: platform-native DNS handles discovery
 - Client-side load balancing via RPC framework built-in routing
 
-*[Part 5](/blog/ads-platform-part-5-implementation/) (Final Architecture) covers complete technology selection and configuration: gRPC setup, container orchestration architecture, connection pooling strategies, and service mesh implementation.*
+*Concrete technology selection and configuration (RPC framework, container orchestration, connection pooling, service mesh) is outside the scope of this post.*
 
 ## Deployment Architecture
 
-The platform deploys as a distributed system across multiple regions. This section establishes the deployment model and scaling principles - specific instance counts, cluster sizing, and resource allocation are covered in [Part 5](/blog/ads-platform-part-5-implementation/)'s implementation blueprint.
+The platform deploys as a distributed system across multiple regions. This section establishes the deployment model and scaling principles: specific instance counts, cluster sizing, and resource allocation are outside its scope.
 
 ### Horizontal Scaling Model
 
@@ -511,11 +512,11 @@ All request-handling services are **stateless** and scale horizontally by adding
 **Elastic capacity management:**
 - Add instances during traffic spikes (holidays, viral events, new publisher onboarding)
 - Remove instances during off-peak hours to reduce costs
-- No coordination required between instances - each handles requests independently
+- No coordination required between instances: each handles requests independently
 
 **Fault tolerance:**
 - Failed instances are replaced automatically without state recovery
-- No session affinity required - any instance can handle any request
+- No session affinity required: any instance can handle any request
 - Graceful degradation: losing 10% of instances reduces capacity by 10%, not catastrophic failure
 
 **Zero-downtime deployments:**
@@ -528,7 +529,7 @@ All request-handling services are **stateless** and scale horizontally by adding
 - **Atomic operation services** (Budget Service): Scale based on write throughput and contention metrics
 - **External integration services** (RTB Gateway): Scale based on DSP fanout and connection pool saturation
 
-**Why stateless matters:** At 1M+ QPS, stateful services create operational nightmares - instance failures require state migration, deploys need session draining, and horizontal scaling requires data sharding. Stateless design eliminates these concerns by pushing state to dedicated storage layers (distributed cache, database) that are designed for consistency and durability.
+**Why stateless matters:** At 1M+ QPS, stateful services create operational nightmares; instance failures require state migration, deploys need session draining, and horizontal scaling requires data sharding. Stateless design eliminates these concerns by pushing state to dedicated storage layers (distributed cache, database) that are designed for consistency and durability.
 
 ### Multi-Region Deployment
 
@@ -536,7 +537,7 @@ The platform deploys across **multiple geographic regions** to satisfy availabil
 
 **Why multi-region is mandatory:**
 - **Availability target**: 99.9% uptime (43 min/month error budget) cannot survive single-region failures. Cloud providers have multi-hour regional outages multiple times per year.
-- **Latency optimization**: Serving users from the nearest region reduces network RTT by 50-100ms. A US user reaching EU servers adds 80-120ms before processing even starts - violating the 150ms P95 budget.
+- **Latency optimization**: Serving users from the nearest region reduces network RTT by 50-100ms. A US user reaching EU servers adds 80-120ms before processing even starts: violating the 150ms P95 budget.
 - **Data residency**: GDPR requires EU user data stays in EU regions. Single-region deployment forces choosing between compliance violations or serving all traffic from EU (unacceptable latency for US/APAC users).
 - **Blast radius containment**: Regional isolation limits the impact of configuration errors, deployment bugs, or capacity exhaustion.
 
@@ -552,13 +553,13 @@ The platform deploys across **multiple geographic regions** to satisfy availabil
 
 **Failover behavior:** When a region fails health checks, GeoDNS redirects traffic to next-nearest healthy region within 2-5 minutes. The surviving regions absorb the additional load without user-visible degradation due to over-provisioned capacity.
 
-*Operational details of multi-region failover (GeoDNS health checks, split-brain prevention, regional budget pacing, RTO/RPO targets) are covered in [Part 4](/blog/ads-platform-part-4-production/). Specific regional sizing, instance counts, and cluster configurations are detailed in [Part 5](/blog/ads-platform-part-5-implementation/).*
+*This section fixes the deployment model only. Failover operations (GeoDNS health checks, split-brain prevention, regional budget pacing, RTO/RPO targets) and regional sizing remain open.*
 
 ### Financial Integrity: Immutable Audit Log
 
 **Compliance Requirement:**
 
-The operational ledger (CockroachDB) is mutable by design - rows can be updated for budget corrections, deleted during cleanup, or modified by database administrators. This violates SOX (Sarbanes-Oxley) and tax compliance requirements for non-repudiable financial records. Regulators and auditors require immutable, cryptographically verifiable transaction history that cannot be tampered with after the fact.
+The operational ledger (CockroachDB) is mutable by design: rows can be updated for budget corrections, deleted during cleanup, or modified by database administrators. This violates SOX (Sarbanes-Oxley) and tax compliance requirements for non-repudiable financial records. Regulators and auditors require immutable, cryptographically verifiable transaction history that cannot be tampered with after the fact.
 
 **Architectural Solution:**
 
@@ -570,7 +571,7 @@ Every financial operation publishes an event to Kafka `financial-events` topic, 
 
 **Trade-off:** Additional infrastructure complexity (Kafka cluster + ClickHouse deployment) and operational overhead (reconciliation monitoring) for regulatory compliance and audit confidence. Cost increase approximately 15-20% of database infrastructure budget, but eliminates compliance risk and enables advertiser dispute resolution with verifiable records.
 
-Detailed architecture covered in [Part 3's Immutable Audit Log section](/blog/ads-platform-part-3-data-revenue/#immutable-financial-audit-log-compliance-architecture), implementation details in [Part 5](/blog/ads-platform-part-5-implementation/#immutable-audit-log-technology-stack).
+This post states the requirement; the audit log's architecture and technology stack are left open here.
 
 ### Load Balancing and Traffic Distribution
 
@@ -637,10 +638,10 @@ graph TB
     end
 
     subgraph "Data Processing Pipeline - Background"
-        EVENT_STREAM[Event Streaming<br/>100K events/sec]
+        EVENT_STREAM[Event Streaming<br/>5M events/sec]
         STREAM_PROC[Stream Processing<br/>Real-time Aggregation]
         BATCH_PROC[Batch Processing<br/>Feature Engineering]
-        DATA_LAKE[(Object Storage<br/>Data Lake + Cold Archive<br/>500TB+ daily + 7-year retention)]
+        DATA_LAKE[(Object Storage<br/>Data Lake + Cold Archive<br/>~50TB daily + 7-year retention)]
     end
 
     subgraph "ML Training Pipeline - Offline"
@@ -700,11 +701,11 @@ graph TB
     AS -.-> METRICS
     AS -.-> TRACING
 
-    classDef client fill:#e1f5ff,stroke:#0066cc
-    classDef edge fill:#fff4e1,stroke:#ff9900
-    classDef service fill:#e8f5e9,stroke:#4caf50
-    classDef data fill:#f3e5f5,stroke:#9c27b0
-    classDef stream fill:#ffe0b2,stroke:#e65100
+    classDef client fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px
+    classDef edge fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px
+    classDef service fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px
+    classDef data fill:#f8f6f4,stroke:#6b7280,stroke-width:1px
+    classDef stream fill:#ddd6fe,stroke:#7c3aed,stroke-width:2px
 
     class CLIENT client
     class CDN,GLB edge
@@ -724,17 +725,17 @@ The diagram above shows both the **critical request path** (solid lines) and **b
 
 **2. Identity & Fraud Verification (15ms sequential)**
 - **User Profile Service (10ms):** Fetches user demographics, interests, browsing history from multi-tier cache hierarchy (L1/L2/L3)
-- **Integrity Check Service (<5ms):** Lightweight fraud detection - checks user against Bloom filter (known bad IPs), validates device fingerprint, applies basic behavioral rules. BLOCKS fraudulent requests BEFORE expensive RTB fan-out to 50+ DSPs. Critical placement prevents wasting bandwidth on bot traffic.
+- **Integrity Check Service (<5ms):** Lightweight fraud detection, checks user against Bloom filter (known bad IPs), validates device fingerprint, applies basic behavioral rules. BLOCKS fraudulent requests BEFORE expensive RTB fan-out to 50+ DSPs. Critical placement prevents wasting bandwidth on bot traffic.
 
 **3. Parallel Path Split (ML + RTB run simultaneously after fraud check)**
 
 **Path A: Internal ML Path (65ms after split)**
 - **Feature Store Service (10ms):** Retrieves pre-computed behavioral features (1-hour click rate, 7-day CTR, etc.) from feature serving layer
 - **Ad Selection Service (15ms):** Queries internal ad database for candidate ads from direct deals, guaranteed campaigns, and house ads. Filters by user interests and features.
-  - *Note: Retrieves internal inventory only - RTB ads come from external DSPs in the parallel path*
-- **ML Inference Service (40ms):** Scores internal ad candidates using CTR prediction model, converts base CPM to eCPM
+  - *Note: Retrieves internal inventory only, RTB ads come from external DSPs in the parallel path*
+- **ML Inference Service (40ms):** Scores internal ad candidates using CTR prediction model, converts the negotiated base price (CPM or CPC) to eCPM
 
-**Path B: External RTB Auction (100ms after split - CRITICAL PATH)**
+**Path B: External RTB Auction (100ms after split, CRITICAL PATH)**
 - **RTB Auction Service (100ms):** Broadcasts OpenRTB bid requests to 50+ external Demand-Side Platforms (DSPs). DSPs run their own ML and return bids. Runs in parallel with ML path because it only needs user context from User Profile, operates on independent ad inventory from external partners.
 
 **4. Unified Auction and Response (13ms avg, 15ms p99)**
@@ -742,7 +743,7 @@ The diagram above shows both the **critical request path** (solid lines) and **b
   - Combines ML-scored internal ads with external RTB bids
   - Runs unified first-price auction to select highest eCPM across both sources (3ms)
   - Atomically checks and deducts from campaign budget via distributed cache atomic operations (3ms avg, 5ms p99)
-  - Overhead: 2ms (detailed in [budget pacing section of Part 3](/blog/ads-platform-part-3-data-revenue/#budget-pacing-distributed-spend-control))
+  - Overhead: 2ms (atomic budget check-and-deduct)
 - **Response Serialization (5ms):** Formats winning ad with tracking URLs, returns to client
 
 **Total: 143ms avg (145ms p99)** (15ms ingress + 10ms User Profile + 5ms Integrity Check + 100ms RTB + 13ms auction/budget/response, with ML path completing in parallel at 65ms after split)
@@ -789,7 +790,7 @@ $$T_{total} = T_{network} + T_{gateway} + T_{services} + T_{serialization}$$
 
 **API Gateway Requirements:**
 
-> **Architectural Driver: Latency** - The API gateway must operate within a 5ms latency budget while providing authentication, rate limiting, and traffic routing at 1M+ QPS scale.
+> **Architectural Driver: Latency**. The API gateway must operate within a 5ms latency budget while providing authentication, rate limiting, and traffic routing at 1M+ QPS scale.
 
 **Key requirements:**
 - **Sub-5ms latency overhead** for the entire gateway layer (TLS, auth, rate limiting, routing)
@@ -806,7 +807,7 @@ $$T_{total} = T_{network} + T_{gateway} + T_{services} + T_{serialization}$$
 - Request routing and enrichment: ~1.5ms
 - **Total target: <5ms**
 
-*Specific technology selection (gateway products, configuration, and deployment patterns) is covered in [Part 5](/blog/ads-platform-part-5-implementation/).*
+*Specific gateway products, configuration and deployment patterns are outside the scope of this post.*
 
 **Service-Level SLA Summary**
 
@@ -814,7 +815,7 @@ Consolidated latency targets driving technology selection, deployment architectu
 
 | Service | Target Latency | Percentile | Critical Path | Notes |
 |---------|---------------|------------|---------------|-------|
-| **Overall Orchestrator** | **150ms** | **P99** | **Yes** | **End-to-end SLO** (143ms avg, 145ms p99 actual) |
+| **Overall Orchestrator** | **150ms** | **P95** | **Yes** | **End-to-end SLO** (143ms avg, 145ms p99 actual) |
 | Network Overhead | 10ms | Average | Yes | Client→Edge (5ms) + Edge→Service (5ms) |
 | API Gateway | 5ms | Average | Yes | Auth (2ms) + Rate Limit (1ms) + Routing (2ms) |
 | User Profile Service | 10ms | Target | Yes | Identity + contextual data retrieval |
@@ -843,10 +844,10 @@ Rate limiting protects infrastructure from overload while ensuring fair resource
 **Rate Limiting vs Fraud Detection:**
 
 These are complementary mechanisms:
-- **Rate limiting**: Volume-based control - "Are you requesting too much?" → throttle with HTTP 429
-- **Fraud detection**: Pattern-based control - "Is your behavior malicious?" → permanent block
+- **Rate limiting**: Volume-based control, "Are you requesting too much?" → throttle with HTTP 429
+- **Fraud detection**: Pattern-based control, "Is your behavior malicious?" → permanent block
 
-*Pattern-based fraud detection (device fingerprinting, behavioral analysis, bot detection) is covered in [Part 4](/blog/ads-platform-part-4-production/#fraud-detection-pattern-based-abuse-detection).*
+*Pattern-based fraud detection beyond this inline check (device fingerprinting, behavioral analysis, bot detection) is left open here.*
 
 **Multi-Tier Architecture:**
 
@@ -865,7 +866,7 @@ The core architectural challenge: enforcing global rate limits across 100+ distr
 
 - **Each advertiser** gets a token bucket (capacity = rate limit)
 - **Token consumption** happens via atomic cache operations
-- **Token refill** runs periodically (every 1-10 seconds depending on smoothness requirements)
+- **Token refill** runs periodically (every 100ms to 10 seconds depending on smoothness requirements)
 - **Distributed enforcement**: All gateway nodes share the same distributed token counters
 
 **Key trade-off:**
@@ -881,8 +882,8 @@ The core architectural challenge: enforcing global rate limits across 100+ distr
 - Network overhead + Gateway: 15ms
 - User Profile (shared): 10ms
 - Integrity Check (fraud filter): 5ms
-- Critical service path: 100ms (RTB dominates - runs in parallel with ML)
-  - *Note: RTB phase includes 1ms DSP selection lookup (performance tier filtering for egress cost optimization) + 99ms DSP auction. See [Part 2's Egress Bandwidth Cost Optimization](/blog/ads-platform-part-2-rtb-ml-pipeline/#egress-bandwidth-cost-optimization-predictive-dsp-timeouts) for details on DSP Performance Tier Service.*
+- Critical service path: 100ms (RTB dominates, runs in parallel with ML)
+  - *Note: RTB phase includes 1ms DSP selection lookup (performance tier filtering for egress cost optimization) + 99ms DSP auction. The 1ms lookup reads a precomputed performance tier per DSP, so slow or low-value DSPs are skipped before any bytes leave the platform.*
 - ML path (parallel): 65ms (completes before RTB)
 - Auction logic + Budget check + Serialization: 13ms avg (15ms p99)
 - **Total: 143ms avg (145ms p99)** with 5ms buffer to 150ms SLO
@@ -896,7 +897,7 @@ The platform serves ads from **two independent inventory sources** that compete 
 
 Both sources compete in final auction. Highest eCPM wins (internal or external). This dual-source model enables parallel execution: ML scores internal inventory while RTB collects external bids simultaneously.
 
-> **Architectural Driver: Revenue Optimization** - Unified auction maximizes revenue per impression by ensuring best ad wins regardless of source. Industry standard: Google Ad Manager, Amazon Publisher Services, Prebid.js.
+> **Architectural Driver: Revenue Optimization**. Unified auction maximizes revenue per impression by ensuring best ad wins regardless of source. Industry standard: Google Ad Manager, Amazon Publisher Services, Prebid.js.
 
 **Why parallel execution works:** ML and RTB operate on independent ad inventories. ML doesn't need RTB results (scoring internal ads from our database). RTB doesn't need ML results (DSPs bid independently). Only synchronize at final auction when both paths complete.
 
@@ -926,13 +927,13 @@ graph TB
     G -->|5ms| H[Unified Auction<br/>Combine Source 1 + Source 2<br/>Select highest eCPM<br/>Winner: internal OR external]
     H -->|5ms| I[Response]
 
-    style F fill:#ffcccc
-    style IC fill:#ffdddd
-    style C fill:#ffe6e6
-    style FS fill:#e6f3ff
-    style G fill:#fff4cc
-    style H fill:#e6ffe6
-    style REJECT fill:#ff9999
+    style F fill:#ddd6fe,stroke:#7c3aed,stroke-width:2px
+    style IC fill:#ddd6fe,stroke:#7c3aed,stroke-width:2px
+    style C fill:#ddd6fe,stroke:#7c3aed,stroke-width:2px
+    style FS fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px
+    style G fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px
+    style H fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px
+    style REJECT fill:#ddd6fe,stroke:#7c3aed,stroke-width:2px
 {% end %}
 
 **Critical Path (from diagram):** Gateway (5ms) → User Profile (10ms) → Integrity Check (5ms) → RTB Auction (100ms) → Sync → Final Auction (8ms avg, 10ms p99) → Response (5ms) = **133ms avg service layer (135ms p99)**
@@ -941,14 +942,14 @@ graph TB
 
 **Note:** Diagram shows service layer only. Add 10ms network overhead at the start for **143ms avg total request latency (145ms p99)** with 5ms buffer to 150ms SLO.
 
-> **Critical Design Decision: Integrity Check Placement** - The 5ms Integrity Check Service runs BEFORE the RTB fan-out to 50+ DSPs. This prevents wasting bandwidth and DSP processing time on fraudulent traffic. Cost impact: blocking 20-30% bot traffic before RTB eliminates massive egress bandwidth costs (RTB requests to external DSPs incur data transfer charges). At scale (1M QPS, 50+ DSPs, 2-4KB payloads), early fraud filtering saves **thousands of times more** in annual bandwidth costs than the 5ms latency investment costs in lost impressions.
+> **Critical Design Decision: Integrity Check Placement**. The 5ms Integrity Check Service runs BEFORE the RTB fan-out to 50+ DSPs. This prevents wasting bandwidth and DSP processing time on fraudulent traffic. Cost impact: blocking 20-30% bot traffic before RTB eliminates massive egress bandwidth costs (RTB requests to external DSPs incur data transfer charges). At scale (1M QPS, 50+ DSPs, 2-4KB payloads), early fraud filtering saves **thousands of times more** in annual bandwidth costs than the 5ms latency investment costs in lost impressions.
 
 **Component explanations** (referencing dual-source architecture above):
 - **User Profile (10ms)**: L1/L2/L3 cache hierarchy retrieves user demographics, interests, browsing history. Shared by both paths. Uses hedge requests (Defense Strategy 3 below) for P99.9 tail latency protection against network jitter.
-- **Integrity Check (5ms)**: Lightweight fraud detection using Bloom filter (known bad IPs), device fingerprint validation, and basic behavioral rules. Runs BEFORE expensive RTB calls to prevent wasting bandwidth on bot traffic. Multi-tier fraud detection is detailed in [Part 4](/blog/ads-platform-part-4-production/#fraud-detection-pattern-based-abuse-detection). Blocks 20-30% of fraudulent requests here.
+- **Integrity Check (5ms)**: Lightweight fraud detection using Bloom filter (known bad IPs), device fingerprint validation, and basic behavioral rules. Runs BEFORE expensive RTB calls to prevent wasting bandwidth on bot traffic. Blocks 20-30% of fraudulent requests here; the rest must be caught by slower, deeper analysis outside the request path.
 - **Feature Store (10ms)**: Retrieves pre-computed behavioral features (1-hour click rate, 7-day CTR, etc.) from distributed feature cache. Used only by ML path.
 - **Ad Selection (15ms)**: Queries **internal ad database** (transactional database) for top 100 candidates from direct deals, guaranteed campaigns, and house ads. Filters by user profile and features. Does NOT include RTB ads (those come from external DSPs).
-- **ML Inference (40ms budget, ~20ms actual)**: GBDT model predicts CTR for internal ad candidates (~20ms inference). Converts base CPM to eCPM using formula: `eCPM = predicted_CTR × base_CPM × 1000`. Output: List of internal ads with eCPM scores. The 40ms budget allocation provides safety margin.
+- **ML Inference (40ms budget, ~20ms actual)**: GBDT model predicts CTR for internal ad candidates (~20ms inference). Converts CPC bids to eCPM using formula: `eCPM = predicted_CTR × CPC_bid × 1000`. Output: List of internal ads with eCPM scores. The 40ms budget allocation provides safety margin.
 - **RTB Auction (100ms)**: Broadcasts OpenRTB request to 50+ external DSPs, collects bids. DSPs do their own ML internally. Output: List of external bids with prices.
 - **Synchronization Point**: System waits here until BOTH paths complete. ML path (85ms total from start) finishes 35ms before RTB path (120ms total from start). Internal ads are cached while waiting for external RTB bids.
 - **Final Auction (8ms avg, 10ms p99)**: Runs unified auction combining ML-scored internal ads (Source 1) with external RTB bids (Source 2). Selects winner with highest eCPM across both sources (3ms), then atomically checks and deducts campaign budget via atomic distributed cache operations (3ms avg, 5ms p99), plus overhead (2ms). Winner could be internal OR external ad.
@@ -967,8 +968,8 @@ graph TB
 **Unified auction algorithm:**
 
 1. **Calculate eCPM for internal ads:**
-   - eCPM = predicted_CTR × base_CPM × 1000
-   - Example: 0.05 CTR × base_CPM of 3 × 1000 = eCPM of 150
+   - eCPM = predicted_CTR × CPC_bid × 1000
+   - Example: 0.05 CTR × CPC bid of 3 × 1000 = eCPM of 150
 
 2. **Use eCPM from RTB bids:**
    - DSP bids are already in eCPM format
@@ -985,19 +986,19 @@ graph TB
 - Nike (internal): eCPM of 150
 - Adidas (internal): eCPM of 120
 
-Publisher earns highest bid for this impression. If an internal ad scored eCPM of 190 (highly personalized match), it would beat RTB - ensuring maximum revenue regardless of source.
+Publisher earns highest bid for this impression. If an internal ad scored eCPM of 190 (highly personalized match), it would beat RTB: ensuring maximum revenue regardless of source.
 
 **Latency comparison:**
-- Sequential (ML after RTB): 100ms RTB + 40ms ML = 140ms (exceeds budget, no buffer)
-- Parallel (independent sources): max(100ms RTB, 65ms ML) = 100ms (**35ms savings**)
+- Sequential (ML after RTB): 100ms RTB + 65ms ML path = 165ms (exceeds budget)
+- Parallel (independent sources): max(100ms RTB, 65ms ML) = 100ms (**65ms savings**)
 
 **Why we can't start auction earlier:** We need BOTH ML-scored ads AND RTB bids for complete auction. Starting before RTB completes excludes external bidders, losing potential revenue.
 
 ### Resilience: Graceful Degradation and Circuit Breaking
 
-The critical path analysis above assumes all services operate within their latency budgets. But what happens when they don't? The 150ms SLO leaves only a 15ms buffer - if any critical service exceeds its budget, the entire request fails.
+The critical path analysis above assumes all services operate within their latency budgets. But what happens when they don't? The 150ms SLO leaves only a 5ms buffer at p99: if any critical service exceeds its budget, the entire request fails.
 
-> **Architectural Driver: Availability** - Serving a less-optimal ad quickly beats serving no ad at all. When services breach latency budgets, degrade gracefully through fallback layers rather than timing out.
+> **Architectural Driver: Availability**. Serving a less-optimal ad quickly beats serving no ad at all. When services breach latency budgets, degrade gracefully through fallback layers before timing out.
 
 **Example scenario:** ML inference allocated 40ms, but CPU load spikes push p99 latency to 80ms. Options:
 - **Wait for slow ML response:** Violates 150ms SLA → mobile timeouts → blank ads → 100% revenue loss
@@ -1030,7 +1031,7 @@ Each critical-path service has a **latency budget** and a **degradation ladder**
 - **ML degradation is gradual**: 4 levels allow fine-grained fallback (100% → 92% → 85% → 75%)
 - **User Profile degradation is binary**: Either fresh data or stale/default (fewer intermediate states needed)
 - **RTB degradation is aggressive**: Each level significantly reduces scope to meet latency budget
-- **Latency improvements are substantial**: Level 1 degradations save 25-35ms, buying time for recovery
+- **Latency improvements are substantial**: Level 1 degradations save 5-15ms of measured latency (35ms against the ML budget), buying time for recovery
 
 **Mathematical Model of Degradation Impact:**
 
@@ -1107,7 +1108,7 @@ Degradation shouldn't require manual intervention. Implement **circuit breakers*
 |---------|--------|---------------|----------|----------------|
 | **ML Inference** | 40ms | p99 > 45ms<br/>for 60s | Cached CTR predictions | -8% |
 | **User Profile** | 10ms | p99 > 15ms<br/>for 60s | Stale cache (5min TTL) | -5% |
-| **RTB Auction** | 100ms | p95 > 105ms<br/>for 60s | Top 20 DSPs only<br/>(Note: p99 protected by 120ms absolute cutoff*) | -6% |
+| **RTB Auction** | 100ms | p95 > 105ms<br/>for 60s | Top 30 DSPs only<br/>(Note: p99 protected by 120ms absolute cutoff*) | -5% |
 | **Ad Selection** | 15ms | p99 > 20ms<br/>for 60s | Skip personalization, use category matching | -12% |
 
 *\*RTB p99 protection: The 120ms absolute cutoff forces immediate fallback to internal inventory or House Ad when RTB exceeds the hard timeout, preventing P99 tail requests (10,000 req/sec at 1M QPS) from timing out at the mobile client. See [P99 Tail Latency Defense](#p99-tail-latency-defense-the-unacceptable-tail) for complete strategy.*
@@ -1116,8 +1117,8 @@ Degradation shouldn't require manual intervention. Implement **circuit breakers*
 
 If **all services degrade simultaneously** (worst case, e.g., during regional failover):
 
-$$R_{total} = R_{baseline} \times (1 - 0.08) \times (1 - 0.05) \times (1 - 0.06) \times (1 - 0.12)$$
-$$R_{total} \approx 0.92 \times 0.95 \times 0.94 \times 0.88 = 0.728 R_{baseline}$$
+$$R_{total} = R_{baseline} \times (1 - 0.08) \times (1 - 0.05) \times (1 - 0.05) \times (1 - 0.12)$$
+$$R_{total} \approx 0.92 \times 0.95 \times 0.95 \times 0.88 = 0.731 R_{baseline}$$
 
 **Result:** ~27% revenue loss under full degradation, but **system stays online**. Compare to outage scenario: 100% revenue loss.
 
@@ -1136,7 +1137,7 @@ Asymmetric thresholds (5ms tolerance vs 5ms buffer, 60s vs 300s duration) preven
 
 **Monitoring Degradation State:**
 
-Track composite degradation score: \\(Score = \sum_{i \in \text{services}} w_i \times \text{Level}_i\\) where \\(w_i\\) reflects revenue impact (ML=0.4, RTB=0.3, Profile=0.2, AdSelection=0.1). Alert on: any service at Level 2+ for >10min (P2), composite score >4 (P1 - cascading failure risk), revenue <85% forecast (P1), circuit flapping >3 transitions/5min.
+Track composite degradation score: \\(Score = \sum_{i \in \text{services}} w_i \times \text{Level}_i\\) where \\(w_i\\) reflects revenue impact (ML=0.4, RTB=0.3, Profile=0.2, AdSelection=0.1). Alert on: any service at Level 2+ for >10min (P2), composite score >2 (P1, cascading failure risk), revenue <85% forecast (P1), circuit flapping >3 transitions/5min.
 
 **Testing Degradation Strategy:**
 
@@ -1148,7 +1149,7 @@ Validate via chaos engineering: (1) Inject 50ms latency to 10% ML requests, veri
 
 You might ask: "Why not just auto-scale ML inference pods when latency spikes?"
 
-**Problem:** Provisioning new CPU pods takes **15-30 seconds** with modern tooling (pre-warmed container images, model pre-loading) - instance boot + model loading into memory + JVM warmup. During traffic spikes, you'll still breach SLAs for 15-30 seconds before new capacity comes online.
+**Problem:** Provisioning new CPU pods takes **15-30 seconds** with modern tooling (pre-warmed container images, model pre-loading), instance boot + model loading into memory + JVM warmup. During traffic spikes, you'll still breach SLAs for 15-30 seconds before new capacity comes online.
 
 **Note:** Without optimization (cold container pulls, full model loading from object storage, cold JVM), cold start can take **60-90 seconds**. The 15-30s baseline assumes modern best practices: pre-warmed images, model streaming, and container image caching.
 
@@ -1176,14 +1177,14 @@ You might ask: "Why not just auto-scale ML inference pods when latency spikes?"
 
 ### P99 Tail Latency Defense: The Unacceptable Tail
 
-At 1 million QPS, the **P99 tail represents 10,000 requests per second** - a volume too large to ignore. Without P99 protection, these requests risk timeout, resulting in blank ads and complete revenue loss on the tail.
+At 1 million QPS, the **P99 tail represents 10,000 requests per second**: a volume too large to ignore. Without P99 protection, these requests risk timeout, resulting in blank ads and complete revenue loss on the tail.
 
-> **Architectural Driver: Revenue Protection** - The P99 tail is dominated by garbage collection pauses and the slowest RTB bidder. Protecting these 10,000 req/sec requires infrastructure choices (low-pause GC) and operational discipline (hard timeouts with forced failure).
+> **Architectural Driver: Revenue Protection**. The P99 tail is dominated by garbage collection pauses and the slowest RTB bidder. Protecting these 10,000 req/sec requires infrastructure choices (low-pause GC) and operational discipline (hard timeouts with forced failure).
 
 **Two Primary P99 Contributors:**
 
 1. **Garbage Collection Pauses**: Traditional garbage collectors can produce 10-50ms stop-the-world pauses, consuming 7-33% of the 150ms latency budget
-2. **Slowest RTB Bidder**: With 25-30 DSPs per auction, a single slow bidder (110-120ms) can push total latency over the SLO
+2. **Slowest RTB Bidder**: With up to 50 DSPs per auction, a single slow bidder (110-120ms) can push total latency over the SLO
 
 **Defense Strategy 1: Low-Pause GC Technology**
 
@@ -1198,31 +1199,31 @@ At 1M QPS serving hundreds of thousands of requests per second per instance, man
 - **Low-pause runtimes**: Languages with sub-millisecond GC or no GC at all
 - **Trade-off**: Typically 10-15% throughput reduction for pause time predictability
 
-*[Part 5](/blog/ads-platform-part-5-implementation/) (Final Architecture) covers complete GC technology selection: specific collectors (low-pause concurrent GC, incremental GC), runtime comparisons (JVM vs Go vs Rust), configuration details, and performance validation.*
+*This section sets the GC pause requirement; choosing a collector and runtime (JVM, Go, Rust) that meets it, and validating that choice, remains open.*
 
 **Defense Strategy 2: RTB 120ms Absolute Cutoff**
 
 **Hard timeout at 120ms** forces the Ad Server to cancel all pending RTB requests and fail over to fallback inventory:
 
-- **Fallback Level 1**: Internal inventory only (preserves ~40% of revenue vs complete loss)
+- **Fallback Level 1**: Internal inventory only (preserves ~65% of revenue vs complete loss, the Level 3 RTB row of the degradation table)
 - **Fallback Level 2**: House Ad (0% ad revenue, but preserves user experience and prevents CTR degradation)
 
-**Why 120ms?** This ensures total latency stays within 153ms even at P99 (Gateway 5ms + User Profile 10ms + Integrity Check 5ms + RTB 120ms + Auction 8ms + Response 5ms = 153ms). A 3ms SLO violation is acceptable; a mobile timeout (>200ms) is not.
+**Why 120ms?** This bounds the service layer at 153ms even at P99 (Gateway 5ms + User Profile 10ms + Integrity Check 5ms + RTB 120ms + Auction 8ms + Response 5ms = 153ms), or 163ms end to end with the 10ms network hop. A 13ms SLO violation on the slowest tail is acceptable; a mobile timeout (>200ms) is not.
 
 **Trade-off Analysis:**
 
-Better to serve a guaranteed ad at 120ms than wait for a perfect RTB bid that might never arrive. The P99 tail (1% of traffic) sacrifices 40-60% of optimal revenue to prevent 100% loss from timeouts and the compounding UX damage of blank ads (which reduces CTR across ALL traffic by 0.5-1%).
+Better to serve a guaranteed ad at 120ms than wait for a perfect RTB bid that might never arrive. The P99 tail (1% of traffic) sacrifices about 35% of optimal revenue to prevent 100% loss from timeouts and the compounding UX damage of blank ads (which reduces CTR across ALL traffic by 0.5-1%).
 
-*[Part 4](/blog/ads-platform-part-4-production/) covers implementation details: request cancellation patterns, fallback logic, monitoring strategies, and chaos testing for P99 defense.*
+*Request cancellation, fallback logic, monitoring and chaos testing for P99 defense are implementation questions this post leaves open.*
 
 **Defense Strategy 3: Hedge Requests for Read Paths**
 
-While ZGC eliminates GC pauses and hard timeouts handle slow RTB bidders, neither addresses **application logic stalls** or **network jitter** on internal read paths. A single slow User Profile or Feature Store lookup can push P99 over budget despite all other optimizations.
+While a low-pause collector holds GC pauses under 2ms and hard timeouts handle slow RTB bidders, neither addresses **application logic stalls** or **network jitter** on internal read paths. A single slow User Profile or Feature Store lookup can push P99 over budget despite all other optimizations.
 
 **The pattern:** Hedge requests, introduced by Dean and Barroso in ["The Tail at Scale" (2013)](https://cseweb.ucsd.edu/classes/sp18/cse124-a/post/schedule/p74-dean.pdf), send the same read request to **two replicas**, taking the first response and discarding the second. Google demonstrated this reduces 99.9th percentile latency from 1,800ms to 74ms with only 2% additional load.
 
 **Where to apply hedge requests:**
-- **User Profile Service (10ms budget)**: Read-heavy, idempotent, replicated across 3+ instances — **Primary application: Ad Server → User Profile gRPC client configuration for P99.9 protection against network jitter**
+- **User Profile Service (10ms budget)**: Read-heavy, idempotent, replicated across 3+ instances. **Primary application: Ad Server → User Profile gRPC client configuration for P99.9 protection against network jitter**
 - **Feature Store (10ms budget)**: Pre-computed features, read-only, easily replicated
 
 **Where NOT to apply:**
@@ -1239,8 +1240,8 @@ Hedging executes requests multiple times on the server. gRPC documentation expli
 **Implementation safety:** Use explicit service allowlist in gRPC configuration to prevent accidental hedging. Only enable for services explicitly designed as read-only and idempotent (UserProfileService, FeatureStoreService).
 
 **Trade-off analysis:**
-- **Cost:** 2× read load on hedged services (but reads are cheap - cache hits in <1ms)
-- **Benefit:** P99.9 latency protection against network jitter - reduces tail latency by 30-40% on hedged paths, validated by production measurements:
+- **Cost:** up to 2× read load on the hedged requests, about 5% overall with the P95 trigger below (reads are cheap, cache hits in <1ms)
+- **Benefit:** P99.9 latency protection against network jitter, reduces tail latency by 30-40% on hedged paths, validated by production measurements:
   - [Google tied requests](https://cacm.acm.org/research/the-tail-at-scale/): 40% reduction at P99.9 in real production system
   - [Global Payments with AWS DynamoDB](https://aws.amazon.com/blogs/database/how-global-payments-inc-improved-their-tail-latency-using-request-hedging-with-amazon-dynamodb/): 30% reduction at P99
   - [Grafana Tempo distributed tracing](https://grafana.com/blog/2021/08/27/grafana-tempo-1.1-released-new-hedged-requests-reduce-latency-by-45/): 45% reduction in tail latency
@@ -1253,9 +1254,9 @@ The pattern uses asynchronous request handling with timeout-based triggers. The 
 - Configure gRPC client with hedge policy enabled for read-only operations
 - Set hedge delay to P95 latency threshold (User Profile: ~3ms)
 - Enable automatic replica selection from service discovery
-- Client-side only implementation - requires only client configuration, no server architecture changes (though servers must handle cancellation cooperatively for full benefit)
+- Client-side only implementation: requires only client configuration, no server architecture changes (though servers must handle cancellation cooperatively for full benefit)
 
-**When to trigger hedge:** Per the original paper, defer hedge requests until the primary has been outstanding longer than the **95th percentile latency** for that service. For User Profile (P95 ~3ms), trigger hedge at 3ms. This limits additional load to ~5% while substantially shortening the tail - only requests in the slow tail trigger the hedge.
+**When to trigger hedge:** Per the original paper, defer hedge requests until the primary has been outstanding longer than the **95th percentile latency** for that service. For User Profile (P95 ~3ms), trigger hedge at 3ms. This limits additional load to ~5% while substantially shortening the tail: only requests in the slow tail trigger the hedge.
 
 **Monitoring:** Track `hedge_request_rate` and `hedge_win_rate`. If hedge requests win >20% of the time, investigate why primary is consistently slow.
 
@@ -1265,19 +1266,19 @@ The baseline hedge implementation adds ~5% load (requests in the slow tail). Two
 
 **1. Load-Aware Hedge Routing via Service Mesh**
 
-Leverage service mesh built-in load balancing rather than random replica selection:
+Leverage service mesh built-in load balancing in place of random replica selection:
 - **Linkerd approach:** EWMA (Exponentially Weighted Moving Average) algorithm automatically tracks per-replica latency and routes hedge requests to faster instances
 - **Istio approach:** Configure least-request load balancing policy, which routes to replicas with fewest active requests
-- **Why not custom logic:** Building custom "choose lowest queue depth" algorithms creates oscillation risk - the least-loaded replica receives all hedges, becomes most-loaded, causing hedges to shift to next replica in unstable pattern
+- **Why not custom logic:** Building custom "choose lowest queue depth" algorithms creates oscillation risk; the least-loaded replica receives all hedges, becomes most-loaded, causing hedges to shift to next replica in unstable pattern
 - **Benefit:** Service mesh naturally avoids slow replicas, increasing hedge win rate from 5% to 8-12% without custom code
 - **Production validation:** Linkerd measured as fastest service mesh for low-latency workloads (RPS < 500), with sub-millisecond median latencies
 
 **2. Request Cancellation on First Response**
 
 Cancel the slower request immediately when first response arrives:
-- **Mechanism:** gRPC supports request cancellation - client sends `RST_STREAM` frame to cancel in-flight request
+- **Mechanism:** gRPC supports request cancellation; client sends `RST_STREAM` frame to cancel in-flight request
 - **Server handling requirement:** Server MUST detect cancellation and stop processing. In gRPC/Java, service implementation should periodically check `ServerCallStreamObserver.isCancelled()` and abort work when true
-- **Critical caveat:** Cancellation is cooperative - if server ignores cancellation signal, it continues processing to completion even though client stopped listening. This wastes server resources (CPU, memory, DB connections)
+- **Critical caveat:** Cancellation is cooperative; if server ignores cancellation signal, it continues processing to completion even though client stopped listening. This wastes server resources (CPU, memory, DB connections)
 - **Benefit (if properly implemented):** Reduces actual compute cost from 2× to ~1.05-1.1× (only requests in slow tail complete duplicate work)
 - **Implementation:** Client-side cancellation via gRPC context is automatic. Server-side requires explicit cancellation handling in service code
 
@@ -1285,7 +1286,7 @@ Cancel the slower request immediately when first response arrives:
 
 Prevent thundering herd during system degradation:
 
-**The problem adaptive thresholds tried to solve - and why they fail:**
+**The problem adaptive thresholds tried to solve, and why they fail:**
 
 Initial intuition suggests: "During degradation, hedge more aggressively to maintain SLOs." This leads to adaptive thresholds that lower the hedge trigger (P95 → P90) when P50 latency increases, raising hedge rate from 5% to 10%. **This is backwards.** When User Profile Service is degraded (e.g., Valkey partial outage slows L2 cache), ALL requests exceed the P95 threshold → hedge rate spikes to 100% → effective load doubles (2× every request) → replicas saturate → P50 increases further → more hedging → cascading failure.
 
@@ -1293,19 +1294,19 @@ No production systems use adaptive hedge thresholds. Instead, they use circuit b
 
 **The Netflix/Hystrix pattern:**
 
-Circuit breaker monitors hedge rate and **throttles immediately** rather than waiting for system to break:
+Circuit breaker monitors hedge rate and **throttles immediately**, before the system breaks:
 - **Monitor:** Track hedge request rate over rolling 60-second window
 - **Threshold:** If hedge rate exceeds 15-20% for sustained period (60 seconds)
 - **Action:** Disable hedging entirely for 5 minutes (circuit open)
 - **Resume:** Re-enable hedging and monitor (circuit half-open → closed if healthy)
 - **Additional safety:** Disable hedging during multi-region failover (when more than 1 region down)
 
-**Why 15-20% threshold:** Baseline hedge rate should be ~5% (only slow tail requests). If rate climbs to 15-20%, it indicates widespread degradation where hedging adds load without benefit - primary and hedge requests are both slow.
+**Why 15-20% threshold:** Baseline hedge rate should be ~5% (only slow tail requests). If rate climbs to 15-20%, it indicates widespread degradation where hedging adds load without benefit: primary and hedge requests are both slow.
 
 **Production precedent:** Netflix Hystrix emphasizes that "concurrency limits and timeouts are the proactive portion that prevent anything from going beyond limits and throttle immediately, rather than waiting for statistics or for the system to break." The circuit breaker is "icing on the cake" that provides the safety valve.
 
 **Combined impact:**
-- Service mesh load-aware routing: +50% hedge win rate (5% → 8%) without custom code
+- Service mesh load-aware routing: +60% hedge win rate (5% → 8%) without custom code
 - Request cancellation: -50% wasted compute (2× → 1.05×) when properly implemented
 - Circuit breaker: Prevents cascading failures during degradation (essential safety mechanism)
 - **Net result:** Maintain ~5% average hedge rate with protection against overload. Total capacity increase: +4-6 pods per region to handle hedge overhead.
@@ -1348,20 +1349,20 @@ Hedging requests to different replicas with L1 in-process caches introduces data
 **Why no simple fix exists:**
 
 Two standard approaches, both with drawbacks:
-1. **Reduce L1 TTL** (60s → 10s): Increases L2 Valkey load 6× (60% of requests now miss L1 instead of hitting it)
+1. **Reduce L1 TTL** (60s → 10s): Increases L2 Valkey load 6× (each key refreshes six times as often)
 2. **Active invalidation** (publish cache eviction events): Adds latency (15ms Kafka publish + propagation), adds complexity (event streaming infrastructure), still has eventual consistency window (100ms instead of 60s)
 
 **Recommended approach:**
 
-Accept 60-second max staleness as trade-off for 30-40% P99.9 latency improvement. For critical updates requiring immediate consistency (GDPR opt-out, account suspension), implement active invalidation via L2 cache eviction events - trigger explicit Valkey DELETE when these updates occur, forcing all replicas to fetch fresh data from L3.
+Accept 60-second max staleness as trade-off for 30-40% P99.9 latency improvement. For critical updates requiring immediate consistency (GDPR opt-out, account suspension), implement active invalidation via L2 cache eviction events: trigger explicit Valkey DELETE when these updates occur, forcing all replicas to fetch fresh data from L3.
 
-**This is a fundamental distributed caching trade-off, not specific to hedging** - any multi-tier cache with in-process L1 faces this challenge. Hedging simply makes the inconsistency more visible by potentially serving requests from replicas in different cache states within single user session.
+**This is a fundamental distributed caching trade-off, not specific to hedging**: any multi-tier cache with in-process L1 faces this challenge. Hedging simply makes the inconsistency more visible by potentially serving requests from replicas in different cache states within single user session.
 
 ---
 
 ## External API Architecture
 
-The platform exposes three distinct API surfaces for different user personas. Each API has different latency requirements, security models, and rate limiting strategies. Understanding these external interfaces is critical - they're not implementation details but architectural concerns that shape request flow, authentication overhead, and operational complexity.
+The platform exposes three distinct API surfaces for different user personas. Each API has different latency requirements, security models, and rate limiting strategies. Understanding these external interfaces is critical: they're not implementation details but architectural concerns that shape request flow, authentication overhead, and operational complexity.
 
 **Why APIs matter architecturally:** The API layer sits on the critical path (contributing 5ms to latency budget), enforces security boundaries (preventing unauthorized access to high-value revenue streams), and manages external load (rate limiting 1M+ QPS from thousands of publishers). Get API design wrong and you either violate latency SLOs, create security vulnerabilities, or waste engineering time debugging integration issues.
 
@@ -1370,17 +1371,17 @@ The platform exposes three distinct API surfaces for different user personas. Ea
 - **Advertiser Campaign Management API**: Non-critical management operations (500ms latency acceptable, 10K req/min)
 - **Event Tracking API**: High-volume async analytics (5M events/sec, best-effort delivery)
 
-These APIs integrate with Part 1's system architecture (API Gateway → Ad Server Orchestrator), [Part 3's cache invalidation patterns](/blog/ads-platform-part-3-data-revenue/#cache-invalidation-strategies) (budget updates propagate through L1/L2/L3), and [Part 4's security model](/blog/ads-platform-part-4-production/#security-and-compliance) (zero-trust, encryption at rest/transit).
+These APIs integrate with this post's system architecture (API Gateway → Ad Server Orchestrator); budget updates must also propagate through the L1/L2/L3 cache tiers and run under a zero-trust security model with encryption at rest and in transit.
 
-### Publisher Ad Request API - Critical Path
+### Publisher Ad Request API: Critical Path
 
 **Purpose and Requirements**
 
 This API serves the core ad request flow: mobile apps and websites request ads in real-time. It's the highest-traffic, most latency-sensitive endpoint in the entire platform.
 
-**Latency constraint:** P95 < 150ms (matches internal SLO from [Part 1's latency budget decomposition](/blog/ads-platform-part-1-foundation-architecture/#latency-budget-decomposition))
-**Throughput:** 1M QPS baseline, 1.5M QPS burst capacity (from Part 1's scale requirements)
-**Availability:** 99.9% uptime (43 min/month error budget - same as overall platform SLA)
+**Latency constraint:** P95 < 150ms (matches the internal SLO from [this post's latency budget decomposition](/blog/ads-platform-part-1-foundation-architecture/#latency-budget-decomposition))
+**Throughput:** 1M QPS baseline, 1.5M QPS burst capacity (from this post's scale requirements)
+**Availability:** 99.9% uptime (43 min/month error budget, same as overall platform SLA)
 
 **Why this is critical path:** Every millisecond counts. Mobile apps timeout after 150-200ms. If this API breaches budget, users see blank ad slots and we earn zero revenue on those requests.
 
@@ -1390,7 +1391,7 @@ This API serves the core ad request flow: mobile apps and websites request ads i
 **Path:** `/v1/ad/request`
 **Authentication:** API Key via `X-Publisher-ID` header
 
-**Why API key instead of OAuth:** Latency. OAuth token validation requires JWT signature verification (RSA-2048: 2-3ms) plus potential token introspection calls (5-10ms if not cached). API keys validate via simple distributed cache lookup (0.5ms). At 1M QPS, this 2ms difference consumes 13% of the gateway's 5ms latency budget.
+**Why API key instead of OAuth:** Latency. OAuth token validation requires JWT signature verification (RSA-2048: 2-3ms) plus potential token introspection calls (5-10ms if not cached). API keys validate via simple distributed cache lookup (0.5ms). At 1M QPS, this 2ms difference consumes 40% of the gateway's 5ms latency budget.
 
 **Rate Limiting:** 10K QPS per publisher (tied to SLA tier)
 
@@ -1400,7 +1401,7 @@ Publishers are tiered (Bronze: 1K QPS, Silver: 5K, Gold: 10K, Platinum: 50K+). R
 
 The request payload contains four categories of data:
 
-**User Identity Section (Optional - Signal Loss Reality):**
+**User Identity Section (Optional, Signal Loss Reality):**
 - `user_id` (hashed, **optional**): SHA-256 hash of device ID or email when available
 - `demographics`: Age range (18-24, 25-34, etc.), gender (inferred or declared)
 - `interests`: Array of categories ([sports, technology, travel]) from behavioral signals
@@ -1410,11 +1411,11 @@ The request payload contains four categories of data:
 **Contextual Signals Section (Always Available):**
 - `page_url`: Current page URL for content-based targeting (news.com/sports → sports advertisers)
 - `page_categories`: Publisher-declared content categories (IAB taxonomy)
-- `topics`: Chrome Topics API categories (when available) - privacy-preserving interest signals
+- `topics`: Chrome Topics API categories (when available), privacy-preserving interest signals
 - `referrer`: Traffic source for intent inference
 - `session_depth`: Pages viewed this session (engagement signal)
 
-**Why contextual signals are first-class:** These signals are always available regardless of identity. While contextual inventory commands lower CPMs than behaviorally-targeted inventory (typically 30-50% lower, though premium placements approach parity), contextual targeting delivers comparable conversion performance - [a GumGum/Dentsu study](https://gumgum.com/blog/landmark-study-proves-the-effectiveness-of-contextual-over-behavioral-targeting) found 48% lower cost-per-click and similar conversion rates. This makes contextual the economically viable fallback for the 40-60% of traffic without stable user_id.
+**Why contextual signals are first-class:** These signals are always available regardless of identity. While contextual inventory commands lower CPMs than behaviorally-targeted inventory (typically 30-50% lower, though premium placements approach parity), contextual targeting delivers comparable conversion performance: [a GumGum/Dentsu study](https://gumgum.com/blog/landmark-study-proves-the-effectiveness-of-contextual-over-behavioral-targeting) found 48% lower cost-per-click and similar conversion rates. This makes contextual the economically viable fallback for the 40-60% of traffic without stable user_id.
 
 **Placement Section:**
 - `format`: banner, video, interstitial, native, rewarded-video
@@ -1426,7 +1427,7 @@ The request payload contains four categories of data:
 - `os`: iOS 17.2, Android 14, Windows 11 (for creative compatibility)
 - `ip`: Client IP address for fraud detection and geo-targeting
 
-**Why IP included:** Essential for two critical functions: (1) Fraud detection ([Part 4's Integrity Check Service](/blog/ads-platform-part-4-production/#fraud-detection-pattern-based-abuse-detection)) - correlate IP with device fingerprint to detect bot farms, (2) Geo-targeting - advertisers pay premium for location-based campaigns (NYC restaurant targets Manhattan users).
+**Why IP included:** Essential for two critical functions: (1) Fraud detection (the Integrity Check Service), correlate IP with device fingerprint to detect bot farms, (2) Geo-targeting, advertisers pay premium for location-based campaigns (NYC restaurant targets Manhattan users).
 
 **Payload size constraint:** < 4KB
 
@@ -1446,19 +1447,19 @@ The response contains the winning ad plus tracking instrumentation:
 - `click_url`: Pre-signed URL for click event
 - `viewability_url`: Optional URL for viewability tracking (50%+ pixels visible for 1+ seconds)
 
-**Why pre-signed URLs:** Prevents tracking pixel fraud. Without signatures, malicious publishers could forge impression events by repeatedly calling `/v1/events/impression` with fabricated data. Pre-signed URLs use HMAC-SHA256 with secret key and 5-minute expiry - only the Ad Server can generate valid tracking URLs.
+**Why pre-signed URLs:** Prevents tracking pixel fraud. Without signatures, malicious publishers could forge impression events by repeatedly calling `/v1/events/impression` with fabricated data. Pre-signed URLs use HMAC-SHA256 with secret key and 5-minute expiry: only the Ad Server can generate valid tracking URLs.
 
 **TTL (Time-To-Live):** 300 seconds default
 
-Advertisers want fresh targeting data (user's interests from 5 minutes ago, not 24 hours ago), but excessive freshness increases server load. 300s (5min) balances these concerns - cache hit rate remains high (80%+) while targeting stays reasonably current.
+Advertisers want fresh targeting data (user's interests from 5 minutes ago, not 24 hours ago), but excessive freshness increases server load. 300s (5min) balances these concerns: cache hit rate remains high (80%+) while targeting stays reasonably current.
 
 **Integration with System Architecture**
 
 Request flow: `Client → API Gateway (5ms) → Ad Server Orchestrator → [User Profile, ML, RTB, Auction] → Response`
 
-Reference [Part 1's request flow diagram](/blog/ads-platform-part-1-foundation-architecture/#system-components-and-request-flow) - the Publisher API is the entry point to the entire ad serving critical path. The 5ms gateway latency budget includes API key validation (0.5ms), rate limiting (1ms), and request enrichment (3.5ms for adding geo-location from IP, parsing headers, sanitizing inputs).
+Reference [this post's request flow diagram](/blog/ads-platform-part-1-foundation-architecture/#system-components-and-request-flow): the Publisher API is the entry point to the entire ad serving critical path. The 5ms gateway latency budget includes API key validation (0.5ms), rate limiting (1ms), and request enrichment (3.5ms for adding geo-location from IP, parsing headers, sanitizing inputs).
 
-**Why synchronous:** Publishers need immediate responses to render ad content. Asynchronous processing (accept request, return job ID, poll for result) would require publishers to implement complex retry logic and delays ad display by seconds - unacceptable for user experience.
+**Why synchronous:** Publishers need immediate responses to render ad content. Asynchronous processing (accept request, return job ID, poll for result) would require publishers to implement complex retry logic and delays ad display by seconds: unacceptable for user experience.
 
 ### Advertiser Campaign Management API
 
@@ -1467,24 +1468,24 @@ Reference [Part 1's request flow diagram](/blog/ads-platform-part-1-foundation-a
 Advertisers use this API to create campaigns, adjust budgets, query real-time stats, and manage targeting parameters. Unlike the Publisher API (critical path), these are management operations where 500ms latency is acceptable.
 
 **Latency constraint:** P95 < 500ms (non-critical path, acceptable to be slower than ad serving)
-**Throughput:** 10K req/min (much lower than 1M QPS ad serving - advertisers make tens of API calls per campaign, not millions)
+**Throughput:** 10K req/min (much lower than 1M QPS ad serving; advertisers make tens of API calls per campaign, not millions)
 **Use cases:** Dashboard integrations, programmatic campaign optimization, bulk operations
 
 **Endpoint Catalog**
 
-**POST `/v1/campaigns`** - Create campaign
+**POST `/v1/campaigns`**: Create campaign
 - Request: Campaign name, budget, targeting criteria (interests, demographics, geo), creative assets, pricing model (CPM/CPC/CPA)
 - Response: Campaign ID, initial status (pending_review → advertiser must await approval before serving)
 
-**GET `/v1/campaigns/{id}/stats`** - Query real-time performance
+**GET `/v1/campaigns/{id}/stats`**: Query real-time performance
 - Request: Campaign ID, time range (last_hour, today, last_7_days), metrics (impressions, clicks, spend)
 - Response: Aggregated stats with 10-30 second staleness (eventual consistency acceptable)
 
-**PATCH `/v1/campaigns/{id}/budget`** - Adjust spending
+**PATCH `/v1/campaigns/{id}/budget`**: Adjust spending
 - Request: New budget amount, pacing strategy (even_distribution, frontloaded)
 - Response: Updated budget, estimated time to depletion
 
-**DELETE `/v1/campaigns/{id}`** - Pause/stop campaign
+**DELETE `/v1/campaigns/{id}`**: Pause/stop campaign
 - Request: Campaign ID
 - Response: Confirmation, final spend report
 
@@ -1493,32 +1494,32 @@ Advertisers use this API to create campaigns, adjust budgets, query real-time st
 **OAuth 2.0 Authorization Code Flow**
 
 **Why OAuth instead of API keys:** Long-lived sessions. Advertisers log into web dashboards for 30-60 minute sessions. OAuth provides:
-- Access tokens (15 min expiry) - prevents token replay attacks
-- Refresh tokens (rotation on use) - enables long sessions without storing credentials
-- Scope-based permissions (read-only, billing-only, admin) - granular access control
+- Access tokens (15 min expiry): prevents token replay attacks
+- Refresh tokens (rotation on use): enables long sessions without storing credentials
+- Scope-based permissions (read-only, billing-only, admin): granular access control
 
 OAuth's 2-3ms latency overhead is acceptable here because we have 500ms budget (vs 150ms for Publisher API).
 
 **Scope-based permissions:**
-- `campaigns:read` - View campaigns and stats
-- `campaigns:write` - Create, update, pause campaigns
-- `billing:read` - View invoices and spend
-- `billing:write` - Update payment methods (admin only)
+- `campaigns:read`: View campaigns and stats
+- `campaigns:write`: Create, update, pause campaigns
+- `billing:read`: View invoices and spend
+- `billing:write`: Update payment methods (admin only)
 
 **Stats API Deep-Dive**
 
-**The challenge:** Advertisers expect stats within 5 seconds (not 30 seconds from batch processing), but querying billions of impression/click events in real-time would violate latency budget and overwhelm the transactional database.
+**The challenge:** Advertisers expect stats within tens of seconds (not the hours of batch processing), but querying billions of impression/click events in real-time would violate latency budget and overwhelm the transactional database.
 
 **Solution:** Separate analytics path with pre-aggregated data
 
 Introduce a columnar analytics database (ClickHouse or Apache Druid) optimized for time-series aggregations:
 - **Raw events:** Stream from Kafka to analytics database (not transactional database)
-- **Pre-aggregation:** Hourly rollups compute `SUM(impressions), SUM(clicks), SUM(spend)` grouped by campaign_id
+- **Pre-aggregation:** The stream processor keeps running per-minute aggregates of `SUM(impressions), SUM(clicks), SUM(spend)` grouped by campaign_id; hourly rollups compact older data off the query path
 - **Query time:** Fetch pre-aggregated hourly data (1000× faster than scanning raw events)
 
-**Trade-off:** 10-20 seconds staleness (eventual consistency). Events flow: User clicks ad → Kafka → Stream Processor → Analytics DB → Hourly rollup job → Stats API cache. Total pipeline latency: 10-20 seconds.
+**Trade-off:** 10-20 seconds staleness (eventual consistency). Events flow: User clicks ad → Kafka → Stream Processor (running aggregates) → Analytics DB → Stats API cache. Total pipeline latency: 10-20 seconds.
 
-**Why acceptable:** Advertisers checking campaign progress don't need millisecond-accurate counts. Showing 99.6% budget utilization with 20-second lag is fine. Critical financial accuracy (budget enforcement) uses separate strongly-consistent path ([Part 3's atomic operations](/blog/ads-platform-part-3-data-revenue/#budget-pacing-distributed-spend-control)).
+**Why acceptable:** Advertisers checking campaign progress don't need millisecond-accurate counts. Showing 99.6% budget utilization with 20-second lag is fine. Critical financial accuracy (budget enforcement) uses a separate strongly consistent path built on atomic operations.
 
 **Budget Update Workflow**
 
@@ -1528,26 +1529,26 @@ Advertiser updates budget via `PATCH /v1/campaigns/{id}/budget`:
 2. **Database write:** Update campaign budget in transactional database (strong consistency required)
 3. **Cache invalidation cascade:** Propagate change through L1/L2/L3 cache hierarchy
 
-**Cache invalidation mechanics** (reference [Part 3's cache hierarchy](/blog/ads-platform-part-3-data-revenue/#multi-tier-cache-hierarchy)):
-- L1 (in-process Caffeine cache on 300 Ad Server instances): Pub/sub message triggers `cache.invalidate(campaign_id)` - propagation time <60 seconds
-- L2 (distributed Valkey cache): `DEL campaign:{id}:budget` - immediate
+**Cache invalidation mechanics:**
+- L1 (in-process Caffeine cache on 300 Ad Server instances): Pub/sub message triggers `cache.invalidate(campaign_id)`, propagation time 10-20 seconds, with the 60-second TTL as the backstop if a message is lost
+- L2 (distributed Valkey cache): `DEL campaign:{id}:budget`, immediate
 - L3 (transactional database): Already updated (source of truth)
 
 **Propagation time:** 10-20 seconds for all instances to see new budget
 
-**Why this doesn't violate financial accuracy:** Budget enforcement uses pre-allocated windows ([Part 3's atomic pacing](/blog/ads-platform-part-3-data-revenue/#budget-pacing-distributed-spend-control)). Even if some servers see stale budget for 20 seconds, the atomic budget counter in distributed cache enforces spending limits with ≤1% variance. Worst case: slight over-delivery during propagation window, but bounded by pre-allocation limits.
+**Why this doesn't violate financial accuracy:** Budget enforcement uses pre-allocated windows with atomic pacing. Even if some servers see stale budget for 20 seconds, the atomic budget counter in distributed cache enforces spending limits with ≤1% variance. Worst case: slight over-delivery during propagation window, but bounded by pre-allocation limits.
 
 ### Event Tracking API
 
 **Purpose and Requirements**
 
-Track impressions (ad displayed), clicks (user tapped ad), and conversions (user installed app or made purchase). This API handles the highest volume - 5× the ad request rate due to retries, duplicates, and background analytics beacons.
+Track impressions (ad displayed), clicks (user tapped ad), and conversions (user installed app or made purchase). This API handles the highest volume: 5× the ad request rate due to retries, duplicates, and background analytics beacons.
 
 **Volume:** 5M events/sec (5× ad request rate)
 - 1M ad requests/sec → 1M impressions/sec (100% display rate)
-- × 2-3% CTR = 30K clicks/sec
-- × Retry/duplicate multiplier (2-3×) = 90K events/sec
-- + Background analytics = 5M events/sec total
+- × 2-3% CTR = 20-30K clicks/sec
+- + Background analytics beacons (viewability, video quartiles, SDK heartbeats), assumed at about 1.5 per impression = 1.5M events/sec
+- Subtotal about 2.5M events/sec, × retry/duplicate multiplier (about 2×) = 5M events/sec total
 
 **Latency:** Best-effort (async processing acceptable)
 
@@ -1555,13 +1556,13 @@ Unlike ad serving (must complete in 150ms), event tracking can tolerate seconds 
 
 **Endpoint Design**
 
-**POST `/v1/events/impression`** - Ad displayed
-**POST `/v1/events/click`** - Ad clicked
-**POST `/v1/events/conversion`** - User converted (installed app, purchased product)
+**POST `/v1/events/impression`**: Ad displayed
+**POST `/v1/events/click`**: Ad clicked
+**POST `/v1/events/conversion`**: User converted (installed app, purchased product)
 
 **Authentication:** Pre-signed URLs (embedded in ad response, no API key needed)
 
-The ad response from Publisher API includes `impression_url: "/v1/events/impression?ad_id=123&sig=HMAC(...)"`. The client fires this URL when displaying the ad. HMAC signature validates request authenticity - only the Ad Server could have generated this URL with correct signature.
+The ad response from Publisher API includes `impression_url: "/v1/events/impression?ad_id=123&sig=HMAC(...)"`. The client fires this URL when displaying the ad. HMAC signature validates request authenticity: only the Ad Server could have generated this URL with correct signature.
 
 **Design Pattern**
 
@@ -1593,9 +1594,9 @@ Batching reduces request count by 10-50×, saving mobile battery and reducing se
 **Why Async is Acceptable**
 
 Events serve three purposes:
-1. **Analytics dashboards:** Advertisers see campaign performance (eventual consistency acceptable - 10-30 sec lag)
-2. **Billing reconciliation:** Monthly billing reports (eventual consistency acceptable - daily batch jobs)
-3. **ML training data:** Historical click patterns feed CTR models (eventual consistency acceptable - model retrain daily)
+1. **Analytics dashboards:** Advertisers see campaign performance (eventual consistency acceptable, 10-30 sec lag)
+2. **Billing reconciliation:** Monthly billing reports (eventual consistency acceptable, daily batch jobs)
+3. **ML training data:** Historical click patterns feed CTR models (eventual consistency acceptable, model retrain daily)
 
 None of these require real-time processing. Trading lower client latency (10ms vs 50ms if we waited for Kafka ack) for eventual consistency (10-30 sec lag) is a clear win.
 
@@ -1603,11 +1604,11 @@ None of these require real-time processing. Trading lower client latency (10ms v
 
 **Technology Choice Rationale**
 
-Reference [Part 5's gateway selection](/blog/ads-platform-part-5-implementation/#communication-layer-grpc-linkerd) (detailed implementation covered in final architecture post). Requirements for this workload:
+Requirements for this workload:
 - **JWT validation:** 2ms overhead for OAuth tokens (Advertiser API)
 - **API key validation:** 0.5ms overhead for distributed cache lookup (Publisher API)
 - **Rate limiting:** 1ms overhead for distributed token bucket check
-- **Total overhead target:** 2-4ms (fits within 5ms gateway budget from [Part 1's latency decomposition](/blog/ads-platform-part-1-foundation-architecture/#latency-budget-decomposition))
+- **Total overhead target:** 2-4ms (fits within the 5ms gateway budget from [this post's latency decomposition](/blog/ads-platform-part-1-foundation-architecture/#latency-budget-decomposition))
 
 **Why these requirements matter:** At 1M QPS, every millisecond of gateway overhead consumes 0.67% of the 150ms latency budget. Inefficient gateways (10-15ms overhead) would violate SLOs before requests even reach the Ad Server.
 
@@ -1615,25 +1616,25 @@ Reference [Part 5's gateway selection](/blog/ads-platform-part-5-implementation/
 
 **Publisher API:**
 - Authentication: API key validation via distributed cache (0.5ms)
-- Rate limiting: Distributed token bucket (1ms) - enforces per-publisher QPS limits
+- Rate limiting: Distributed token bucket (1ms), enforces per-publisher QPS limits
 - TLS termination: Required for PII protection (GDPR/CCPA compliance)
 
 **Advertiser API:**
 - Authentication: JWT validation (2ms) + OAuth token introspection (cached, 1ms)
-- Rate limiting: Per-user token bucket (less aggressive than Publisher - 1K req/min vs 10K QPS)
+- Rate limiting: Per-user token bucket (less aggressive than Publisher, 1K req/min vs 10K QPS)
 - CORS handling: Dashboard integrations require cross-origin support
 
 **Events API:**
-- Authentication: Pre-signed URL HMAC verification (0.3ms - faster than API key)
+- Authentication: Pre-signed URL HMAC verification (0.3ms, faster than API key)
 - Rate limiting: Relaxed (clients batch requests, volume naturally throttled)
 - Connection pooling: Persistent HTTP/2 connections reduce overhead for high-volume clients
 
 **Cross-Region Routing**
 
-**Publisher API:** Route to nearest region (GeoDNS - minimize latency)
+**Publisher API:** Route to nearest region (GeoDNS, minimize latency)
 - Client in NYC → us-east-1 gateway (10ms RTT)
 - Client in London → eu-west-1 gateway (15ms RTT)
-- Why: Latency-sensitive critical path - every millisecond counts
+- Why: Latency-sensitive critical path; every millisecond counts
 
 **Advertiser API:** Route to campaign's home region (data locality)
 - Campaign created in us-east-1 → always route to us-east-1 (avoid cross-region data access)
@@ -1645,10 +1646,10 @@ Reference [Part 5's gateway selection](/blog/ads-platform-part-5-implementation/
 
 **Rate Limiting Architecture**
 
-**Multi-tier limits** (from [Part 1's rate limiting section](/blog/ads-platform-part-1-foundation-architecture/#rate-limiting-volume-based-traffic-control)):
+**Multi-tier limits** (from [this post's rate limiting section](/blog/ads-platform-part-1-foundation-architecture/#rate-limiting-volume-based-traffic-control)):
 - **Global:** 1.5M QPS (platform capacity ceiling)
 - **Per-publisher:** 10K QPS (enforce SLA tiers)
-- **Per-IP:** 100 QPS (prevent DDoS from single source)
+- **Per-IP:** 10K QPS (prevent DDoS from single source)
 
 **Distributed cache-backed token bucket:**
 - Each publisher has token bucket stored in distributed cache (Valkey/Redis)
@@ -1666,7 +1667,7 @@ Reference [Part 5's gateway selection](/blog/ads-platform-part-5-implementation/
 
 **Why URL-based instead of header-based:**
 - **Simplicity:** Developers can test different versions by changing URL (no custom headers)
-- **Caching:** CDNs and proxies cache by URL - header-based versioning breaks HTTP caching
+- **Caching:** CDNs and proxies cache by URL; header-based versioning breaks HTTP caching
 - **Visibility:** Logs and metrics show version in URL path (easier debugging)
 
 **Backward compatibility:** 12 months support for deprecated versions
@@ -1680,7 +1681,7 @@ When releasing `/v2/ad/request`, we maintain `/v1/ad/request` for 12 months. Pub
    - `X-API-Deprecated: true`
    - `X-API-Sunset: 2026-01-01` (RFC 8594 Sunset Header)
 3. **Migration tools** for common patterns (SDK code generators, automated migration scripts)
-4. **Forced cutoff** after 12 months - `/v1` returns HTTP 410 Gone
+4. **Forced cutoff** after 12 months: `/v1` returns HTTP 410 Gone
 
 **Breaking Change Examples**
 
@@ -1694,7 +1695,7 @@ When releasing `/v2/ad/request`, we maintain `/v1/ad/request` for 12 months. Pub
 - Deprecating fields (mark as deprecated but keep functioning)
 - Looser validation (accepting more input variants)
 
-**Why this matters:** Breaking changes frustrate developers and damage platform adoption. Clear versioning strategy builds trust - developers know migrations are manageable (12-month window) and predictable (semantic versioning).
+**Why this matters:** Breaking changes frustrate developers and damage platform adoption. Clear versioning strategy builds trust: developers know migrations are manageable (12-month window) and predictable (semantic versioning).
 
 ### Security Model
 
@@ -1717,7 +1718,7 @@ When releasing `/v2/ad/request`, we maintain `/v1/ad/request` for 12 months. Pub
 **Events API: Pre-signed URLs**
 - **HMAC-SHA256 signature:** Verifies URL wasn't tampered with
 - **5-minute expiry:** Prevents replay attacks (old impression URLs can't be reused days later to forge events)
-- **Parameters signed:** `ad_id`, `campaign_id`, `timestamp` included in HMAC input - prevents parameter tampering
+- **Parameters signed:** `ad_id`, `campaign_id`, `timestamp` included in HMAC input, prevents parameter tampering
 
 **Authorization Granularity**
 
@@ -1787,10 +1788,10 @@ graph TB
     CAMPAIGN -->|Response<br/>stats JSON| WEB
     KAFKA -->|200 OK<br/>Non-blocking| SDK
 
-    classDef client fill:#e1f5ff,stroke:#0066cc
-    classDef gateway fill:#fff4e1,stroke:#ff9900
-    classDef service fill:#e8f5e9,stroke:#4caf50
-    classDef async fill:#ffe0b2,stroke:#e65100
+    classDef client fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px
+    classDef gateway fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px
+    classDef service fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px
+    classDef async fill:#ddd6fe,stroke:#7c3aed,stroke-width:2px
 
     class MOBILE,WEB,SDK client
     class GW gateway
@@ -1800,7 +1801,7 @@ graph TB
 
 **Diagram 2: Authentication Flow Comparison**
 
-This diagram illustrates the three authentication methods and their latency trade-offs - API keys for low latency (Publisher), OAuth for security (Advertiser), and pre-signed URLs for volume (Events).
+This diagram illustrates the three authentication methods and their latency trade-offs: API keys for low latency (Publisher), OAuth for security (Advertiser), and pre-signed URLs for volume (Events).
 
 {% mermaid(init='{ "flowchart": { "nodeSpacing": 50, "rankSpacing": 80, "curve": "basis", "useMaxWidth": true, "padding": 30 } }') %}
 graph LR
@@ -1825,9 +1826,9 @@ graph LR
         E3 --> E4[Forward to<br/>Kafka async]
     end
 
-    classDef fast fill:#e6ffe6,stroke:#4caf50,stroke-width:2px
-    classDef medium fill:#fff4e6,stroke:#ff9900,stroke-width:2px
-    classDef ultrafast fill:#ccffcc,stroke:#339933,stroke-width:2px
+    classDef fast fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px
+    classDef medium fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px
+    classDef ultrafast fill:#ddd6fe,stroke:#7c3aed,stroke-width:2px
 
     class P1,P2,P3,P4 fast
     class A1,A2,A3,A4,A5 medium
@@ -1836,19 +1837,19 @@ graph LR
 
 **Section Conclusion**
 
-The three API surfaces - Publisher (critical path, 150ms latency), Advertiser (management, 500ms latency), Events (high volume, async) - each have distinct requirements that shape authentication, rate limiting, and infrastructure choices.
+The three API surfaces, Publisher (critical path, 150ms latency), Advertiser (management, 500ms latency), Events (high volume, async), each have distinct requirements that shape authentication, rate limiting, and infrastructure choices.
 
 **Key insights:**
 - **Latency drives authentication:** Publisher API uses API keys (0.5ms) instead of OAuth (2-3ms) because every millisecond matters at 1M QPS
 - **Security models match threat profiles:** Pre-signed URLs prevent tracking fraud (billions of events/day), OAuth prevents account takeover (financial access)
 - **Rate limiting protects revenue:** Without limits, single malicious publisher could consume 1.5M QPS capacity, DDoSing legitimate traffic
 
-**Cross-references:**
-- [Part 3's cache invalidation strategy](/blog/ads-platform-part-3-data-revenue/#cache-invalidation-strategies) details how budget updates propagate through L1/L2/L3 tiers after Advertiser API calls
-- [Part 4's security section](/blog/ads-platform-part-4-production/#security-and-compliance) covers zero-trust architecture, encryption at rest/transit, and defense-in-depth patterns underlying these auth mechanisms
-- [Part 5](/blog/ads-platform-part-5-implementation/) specifies the concrete gateway technology (Envoy vs Kong vs custom) and configuration to meet these latency requirements
+**Open questions this section leaves:**
+- How budget updates from Advertiser API calls propagate through the L1/L2/L3 cache tiers
+- Which zero-trust architecture, encryption at rest and in transit, and defense-in-depth patterns sit underneath these auth mechanisms
+- Which concrete gateway technology (Envoy, Kong or custom) and configuration meet these latency requirements
 
-With these API foundations established, the platform has clear external interfaces for publishers (ad serving), advertisers (campaign management), and analytics (event tracking). Next, we'll explore how the system maintains these SLOs under failure conditions.
+With these API foundations established, the platform has clear external interfaces for publishers (ad serving), advertisers (campaign management), and analytics (event tracking).
 
 ---
 
@@ -1879,12 +1880,11 @@ This post established the architectural foundation for a real-time ads platform 
    - Trade modest revenue loss (8-25%) for 100% availability vs complete outages
 
 4. **P99 Tail Latency Defense**: Protecting 10,000 req/sec from timeouts
-   - **Infrastructure**: Low-pause GC runtime (32GB heap, 200 threads per instance)
-     - Eliminates GC pauses as P99 contributor (<1ms vs 41-55ms with traditional GC)
-     - Calculated from actual workload: 250-400 MB/sec allocation, 5K QPS per instance
+   - **Infrastructure**: Low-pause GC runtime
+     - Sub-2ms pauses at P99.9, against the 41-55ms a traditional collector can add
    - **Operational**: 120ms absolute RTB cutoff with forced failure
-     - Prevents P99 tail from violating 150ms SLO (would reach 184-198ms)
-     - Falls back to internal inventory (40% revenue) vs blank ads (0% revenue)
+     - Keeps the P99 tail from timing out at the mobile client
+     - Falls back to internal inventory (65% revenue) vs blank ads (0% revenue)
 
 5. **Rate Limiting**: Infrastructure protection + cost control
    - Distributed cache-backed distributed token bucket (centralized truth)
@@ -1895,10 +1895,10 @@ This post established the architectural foundation for a real-time ads platform 
 
 The architectural decisions made in this foundation phase create the constraints and opportunities that shape the entire system:
 
-- **Latency budgets** force parallel execution patterns and limit database round-trips - sequential operations on the critical path are simply not viable
+- **Latency budgets** force parallel execution patterns and limit database round-trips: sequential operations on the critical path are simply not viable
 - **Dual-source architecture** enables maximum revenue (combining internal ML and external RTB) but requires unified auction complexity to fairly compete bids
-- **Resilience patterns** allow aggressive optimization (tight latency budgets) with safety nets (graceful degradation) - we can push components to their limits knowing fallback paths exist
-- **GC analysis** demonstrates how infrastructure choices (low-pause GC runtime, heap sizing, thread pool configuration) directly impact SLO compliance - preventing 10,000 requests/second from timing out
+- **Resilience patterns** allow aggressive optimization (tight latency budgets) with safety nets (graceful degradation): we can push components to their limits knowing fallback paths exist
+- **The GC pause requirement** shows how infrastructure choices (the low-pause GC runtime) directly impact SLO compliance: preventing 10,000 requests/second from timing out
 
 **Core Insights from This Analysis:**
 
@@ -1906,7 +1906,7 @@ The architectural decisions made in this foundation phase create the constraints
 
 2. **Design for degradation**: Perfect availability is impossible at scale. Build graceful degradation paths that trade modest revenue loss (8-25%) for continued operation vs complete outages.
 
-3. **Infrastructure drives SLOs**: Language runtime choices (GC), heap sizing, and thread pool configuration aren't implementation details - they determine whether you meet or violate latency SLOs at P99.
+3. **Infrastructure drives SLOs**: Language runtime choices (GC), heap sizing, and thread pool configuration aren't implementation details; they determine whether you meet or violate latency SLOs at P99.
 
 4. **Parallel execution is mandatory**: With 150ms total budget and 100ms external dependencies, sequential operations violate SLOs. The dual-source architecture with parallel ML and RTB execution is a requirement, not an optimization.
 

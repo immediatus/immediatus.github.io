@@ -2,42 +2,30 @@
 {% import "macros/series.html" as series_macros %}
 {% import "macros/taxonomy.html" as taxonomy_macros %}
 {% import "macros/repo.html" as repo %}
+{% import "macros/post_chrome.html" as post_chrome %}
 
 {% block content %}
 <header class="post-header">
   <h1>{{ page.title }}</h1>
 
   <div class="post-meta">
-    {%- if page.date %}
-      <time datetime="{{ page.date | date(format='%+') }}" pubdate>
-        {{- page.date | date(format=config.extra.date_format) -}}
-      </time>
-    {%- endif %}
-
-    {%- if page.authors %}
-      <span class="meta-separator">•</span>
-      <span class="post-author">{{ page.authors[0] }}</span>
-    {%- endif %}
-
-
+    {%- if page.date %}<time class="post-issued" datetime="{{ page.date | date(format='%Y-%m-%d') }}" pubdate>{{ page.date | date(format=config.extra.date_format) }}</time>{%- endif %}
+    {%- if page.updated %}<span class="post-revised" title="Revised {{ page.updated | date(format=config.extra.date_format) }}"><svg class="rev-mark" viewBox="0 0 20 18" width="13" height="12" aria-hidden="true" focusable="false"><path d="M10 1.5 18.5 16.5 1.5 16.5Z"/></svg><span class="visually-hidden">Revised </span><time datetime="{{ page.updated | date(format='%Y-%m-%d') }}">{{ page.updated | date(format=config.extra.date_format) }}</time></span>{%- endif %}
+    {%- if page.authors %}<span class="meta-separator" aria-hidden="true">•</span><span class="post-author">{{ page.authors[0] }}</span>{%- endif %}
   </div>
 
-  {%- if page.updated %}
-  {%- set rev = page.extra.revision | default(value=1) %}
-  <table class="revision-block" aria-label="Revision history">
-    <thead><tr><th scope="col">Rev</th><th scope="col">Date</th><th scope="col">Change</th></tr></thead>
-    <tbody>
-      <tr><td><span class="rev-delta" aria-hidden="true"><svg viewBox="0 0 20 18" width="20" height="18"><path d="M10 1.5 L18.5 16.5 L1.5 16.5 Z"/><text x="10" y="14.2" text-anchor="middle">{{ rev }}</text></svg></span><span class="visually-hidden">{{ rev }}</span></td><td><time datetime="{{ page.updated | date(format='%+') }}">{{ page.updated | date(format='%Y-%m-%d') }}</time></td><td>{{ page.extra.update_note | default(value="Revised") }}</td></tr>
-      <tr class="rev-original"><td>0</td><td><time datetime="{{ page.date | date(format='%+') }}">{{ page.date | date(format='%Y-%m-%d') }}</time></td><td>First published</td></tr>
-    </tbody>
-  </table>
-  {%- endif %}
-
   <div class="post-links">
-    {% if page.extra.repo %}{{ repo::link(url=page.extra.repo, label="Simulation results, models and evidence behind this part", text="repo") }}{% endif %}{% if page.extra.series_doi %}{{ repo::doi(doi=page.extra.series_doi, label="Archived release of the experiment behind this series", chip=true) }}{% endif %}{% if page.extra.repo or page.extra.series_doi %}<span class="post-links-divider" aria-hidden="true"></span>{% endif %}
+    {% if page.extra.repo %}{{ repo::link(url=page.extra.repo, label="Simulation results, models and evidence behind this part", text="repo") }}{% endif %}{% if not page.extra.repo and page.extra.series_repo %}{{ repo::link(url=page.extra.series_repo, label="Experiment repository: the code, results and models behind this series", text="repo") }}{% endif %}{% if page.extra.series_doi %}{{ repo::doi(doi=page.extra.series_doi, label="Archived release of the experiment behind this series", chip=true) }}{% endif %}{% if page.extra.repo or page.extra.series_repo or page.extra.series_doi %}<span class="post-links-divider" aria-hidden="true"></span>{% endif %}
     {{ taxonomy_macros::render_tags(page=page, format="inline", show_separator=false) }}
   </div>
 </header>
+
+{% if page.extra.correction %}
+  <div class="statement-container correction">
+    <strong class="big">Correction{% if page.extra.correction_date %} · {{ page.extra.correction_date | date(format=config.extra.date_format) }}{% endif %}</strong>
+    {{ page.extra.correction | markdown | safe }}
+  </div>
+{% endif %}
 
 {% if page.extra.disclaimer %}
   <div class="statement-container disclaimer">
@@ -78,28 +66,13 @@
 
 {{ page.content | safe }}
 
-<hr/>
+{# Claim tiers start with one post; every earlier post says so once. The date comes from that post. #}
+{%- set typed = get_page(path="blog/2026-08-29/index.md") -%}
+{%- set typed_day = typed.date | date(format="%Y%m%d") | int -%}
+{%- set this_day = page.date | date(format="%Y%m%d") | int -%}
+{%- if this_day < typed_day %}
+<p class="claim-note">This post predates the claim tiers used here since <a href="{{ typed.permalink }}">{{ typed.title }}</a> ({{ typed.date | date(format="%b %Y") }}), which mark each formal claim as a bound, a fit, an estimate or a measurement.</p>
+{%- endif %}
 
-{% if page.taxonomies.series %}
-  {{ series_macros::navigation(page=page) }}
-{% elif page.lower or page.higher %}
-  <nav id="post-nav" aria-label="Post navigation">
-    {% if page.higher %}
-      <a class="post-nav-item post-nav-prev" href="{{ page.higher.permalink }}">
-        <div class="nav-arrow">← Previous</div>
-        <span class="post-title">{{ page.higher.title }}</span>
-      </a>
-    {% endif %}
-    {% if page.lower %}
-      <a class="post-nav-item post-nav-next" href="{{ page.lower.permalink }}">
-        <div class="nav-arrow">Next →</div>
-        <span class="post-title">{{ page.lower.title }}</span>
-      </a>
-    {% endif %}
-  </nav>
-{% endif %}
-
-<p class="dialog-buttons">
-<a class="inline-button" href="#top">Back to top</a>
-</p>
+{{ post_chrome::render(page=page) }}
 {% endblock content %}

@@ -1,105 +1,83 @@
 +++
 title = "About"
+description = "Yuriy Polyulya, senior principal software engineer: two decades in large-scale distributed systems, and an open notebook of models you can rerun or prove wrong."
 
-description = "About author (Yuriy Polyulya) and blog's writing philosophy"
+[extra]
+tagline = "An engineering notebook on distributed systems, formal bounds, and models you can rerun or prove wrong."
+
+[extra.person]
+given_name = "Yuriy"
+family_name = "Polyulya"
+job_title = "Senior Principal Software Engineer"
+image = "about/author-card.png"
+same_as = ["https://www.linkedin.com/in/polyulya/", "https://github.com/immediatus", "https://x.com/polyulya"]
+knows_about = ["Distributed systems", "Control planes", "Autonomic computing", "Capacity planning", "Autoscaling", "Queueing theory", "Control theory", "Reliability engineering", "Consensus protocols", "Edge computing", "Game theory", "Mechanism design", "Category theory", "Formal methods", "Functional programming", "Signal processing", "Simulation", "Human-AI decision making", "Rust", "Scala", "Haskell", "Java", "Python"]
 +++
 
-Engineering is not just about writing code. It is about *how you think* when systems become large, constraints conflict, and trade‑offs are permanent.
+Writing code is the visible part of engineering. This site is about the part behind it: *how you think* once a system is large enough that its constraints conflict, its guarantees are leased, and its trade‑offs are permanent.
 
-**e‑mindset.space** is a personal technical blog about engineering judgment - the mental models, decision frameworks, and design intuition that experienced engineers develop over time, but rarely write down.
-
-The goal of this site is simple: to make complex systems thinking understandable, transferable, and useful.
+Most technical writing either proves clean theorems under assumptions production violates, or tells war stories too local to generalize. **e‑mindset.space** ("engineering mindset") lives in the gap between them, forcing engineering intuition through formalism and simulations.
 
 ---
 
 ## Who Is Behind This
 
 <aside>
-    {{ image(url_min="about/author.jpeg", no_hover=true, full=true) }}
-    <div style="display: flex;justify-content: space-between;margin: 10px 20px;">
-        <a href="https://www.linkedin.com/in/polyulya/" aria-label="Yuriy Polyulya LinkedIn" >{{ ico(name="linkedin")}}</a>
-        <a href="https://twitter.com/polyulya" aria-label="Yuriy Polyulya X" >{{ ico(name = "twitter")}}</a>
-        <a href="https://github.com/immediatus" aria-label="Yuriy Polyulya Github" >{{ ico(name = "github")}}</a>
+    <picture>
+      <source srcset="/about/author.webp" type="image/webp">
+      <img src="/about/author.png" alt="Yuriy Polyulya" width="250" height="334">
+    </picture>
+    <div style="display: flex; justify-content: space-between; margin: 10px 20px;">
+        <a rel="me" href="https://www.linkedin.com/in/polyulya/" aria-label="Yuriy Polyulya on LinkedIn">{{ ico(name="linkedin") }}</a>
+        <a rel="me" href="https://x.com/polyulya" aria-label="Yuriy Polyulya on X">{{ ico(name="twitter") }}</a>
+        <a rel="me" href="https://github.com/immediatus" aria-label="Yuriy Polyulya on GitHub">{{ ico(name="github") }}</a>
     </div>
 </aside>
 
-My name is **Yuriy Polyulya**. I am a senior principal software engineer working on large-scale distributed systems, where reliability, adaptability, and the quality of decisions matter more than local optimizations.
+My name is **Yuriy Polyulya**. I am a senior principal software engineer with over two decades in large-scale distributed systems, building autonomic control planes designed to stay stable with fewer humans in the loop.
 
-In practice, my work revolves around building **self-optimizing systems**, often informed by AI and statistical models, and designing for **anti-fragile decision-making** - systems that improve under stress rather than merely survive it. A recurring theme in my work is understanding the **limits of technical abstractions**: the point where models and frameworks end, and engineering judgment becomes essential.
+I trained in electronic systems and signal processing, spent time in resource-constrained R&D, and picked up functional programming and category theory along the way. The habit that stuck is asking **what composes** before asking **what is fast**. Then I landed in distributed production, where clocks drift, queues diverge, and reality treats commutative diagrams as a rumor.
 
-Over the years, I have worked across product companies and R&D organizations, in different countries and engineering cultures, moving between hands-on system design and cross-organizational technical leadership. Alongside industry work, I have been actively involved in the engineering community - speaking at conferences and meetups on topics ranging from functional programming and type-driven design to large-scale refactoring and compositional architectures.
-
-### My Conferences materials:
-<sup>[1]</sup> *JavaDays 2013*: [Functional refactoring in Scala](https://e-mindset.space/presentations/items/scala-functional-refactoring/)
-
-<sup>[2]</sup> *JavaDays 2013*: [How to be polymorphic in Scala](https://e-mindset.space/presentations/items/scala-polymorphism/)
-
-<sup>[3]</sup> *ScalaDays 2015*: [Functional programming with arrows](https://e-mindset.space/presentations/items/scala-functional-programming-with-arrows/)
-
-<sup>[4]</sup> *Scala Meetup 2016*: [Few words about Kleisli category](https://e-mindset.space/presentations/items/scala-kleisli-category/)
-
+Writing this site is its own contradiction. Sharing engineering judgment requires turning it into a model, and every model eventually runs past its assumptions. Mine keeps evolving through production failures, arguments with sharp engineers, and stress-testing ideas alongside AI, watching where new tools extend formal reasoning and where they automate old blind spots.
 
 ---
 
-## What This Blog Is - and Is Not
+## The Lenses, and What Gets Built Here
 
-This blog is **not** a portfolio of achievements, and it is **not** a tutorial site focused on tools or frameworks in isolation.
+Most costly system failures come from answering one question well and assuming the others away. The [multi-part series](/series/) here are organized around four questions I ask in order:
 
-Instead, e‑mindset.space focuses on:
+1. **Structure and boundaries**: What holds together when pieces combine, what invariants survive across layers, and where do hard impossibility bounds sit? ([*Theorems Out of Warranty*](/series/borrowed-guarantees/)) <span class="post-tags about-tags"><a class="tag" href="/tags/trade-offs/">#trade-offs</a><a class="tag" href="/tags/formal-methods/">#formal-methods</a><a class="tag" href="/tags/architecture/">#architecture</a></span>
+2. **Dynamics and control seams**: What happens once that structure moves under delay, feedback, heavy tails, retry debt, and finite capacity? ([*Asymptotically Ruined*](/series/no-safe-number/), [*Capacity in Arrears*](/series/capacity-in-arrears/), [*Correct in Isolation*](/series/correct-in-isolation/)) <span class="post-tags about-tags"><a class="tag" href="/tags/queueing-theory/">#queueing-theory</a><a class="tag" href="/tags/capacity-planning/">#capacity-planning</a><a class="tag" href="/tags/reliability/">#reliability</a></span>
+3. **Information and optimal stopping**: What does it cost to measure, probe, or simulate a system before acting? ([*The Cost of Knowing*](/series/cost-of-knowing/)) <span class="post-tags about-tags"><a class="tag" href="/tags/control-theory/">#control-theory</a><a class="tag" href="/tags/game-theory/">#game-theory</a><a class="tag" href="/tags/optimization/">#optimization</a></span>
+4. **Agency and human–AI judgment**: What are the people and tools inside the system optimizing for, where do review errors correlate, and how do attention budgets shape decisions? ([*The Portable Mind*](/series/portable-mind/), [*Adoption Mechanics*](/series/adoption-mechanics/)) <span class="post-tags about-tags"><a class="tag" href="/tags/decision-making/">#decision-making</a><a class="tag" href="/tags/ai/">#ai</a><a class="tag" href="/tags/mindset/">#mindset</a></span>
 
-- How experienced engineers reason about complex systems
-- Why certain architectural decisions work - and others fail - at scale
-- How mathematical thinking, optimization, and systems theory translate into real production systems
-- How engineering mindset evolves with experience, responsibility, and emerging technologies
-
-Details, implementations, and concrete examples appear in individual posts. The About page stays intentionally high‑level; the blog itself documents the evolution.
+**Start here**: read [*Correct in Isolation*](/series/correct-in-isolation/) for distributed systems mechanics, [*The Portable Mind*](/series/portable-mind/) for human–AI judgment, or browse [all tags](/tags/).
 
 ---
 
-## Writing Philosophy
+## How to Use This Notebook
 
-The writing here follows a few core principles:
+- **Follow a whole series**: posts build on each other. Newer series put the conclusions up front, with the formal derivations behind them for readers who want the machinery.
+- **Check the claim tier**: those newer series separate cited theorems, simulated dynamics, illustrative estimates, and engineering judgment, so intuition never disguises itself as proof.
+- **Break the math**: their companion scripts, models, and data live in [immediatus/experiments](https://github.com/immediatus/experiments), and each part tries to name the observation that would falsify it.
+- **Push back**: disagreement separates cheap agreement from earned consensus. If a framing misses a constraint, breaks in your system, or has a sharper bound, open a thread in [Discussions](https://github.com/immediatus/immediatus.github.io/discussions). Earlier posts remain visible even when later work, or a reader, overturns them.
 
-- **Clarity over cleverness** - ideas should be understandable, not impressive
-- **Structure before detail** - start with the conclusion, then justify it
-- **Experience-backed reasoning** - theory is valuable only when tested in practice
-
-Posts are structured to surface the main idea early, then progressively deepen for readers who want more.
-
----
-
-## Areas of Exploration
-
-This site is not organized as a formal skills inventory, but the writing consistently circles around a set of modern, industry-relevant problem spaces that reflect how I work in practice:
-
-- **Large-scale distributed and adaptive systems** - designing platforms that operate under uncertainty, optimize themselves over time, and remain resilient at scale. This includes applied systems theory, probabilistic forecasting, multi-objective optimization, game-theoretic resource allocation, and emergent behavior in large systems.
-
-- **Intelligent infrastructure and ML-informed systems** - using machine learning, statistics, and optimization not as isolated components, but as first-class design tools for capacity planning, auto-scaling, and decision-making in production systems.
-
-- **Engineering design and programming models** - functional and object-oriented design, strong abstraction boundaries, and pragmatic use of languages such as Java, Scala, Python, Rust, and Haskell to balance correctness, performance, and evolvability.
-
-- **Inventive problem formulation** - framing hard engineering problems before solving them, influenced by TRIZ, ARIZ, and Concept–Knowledge design theory, with a focus on turning ambiguous constraints into structured design space.
-
-These themes appear implicitly throughout the writing, shaping how problems are framed, trade-offs are evaluated, and systems are allowed to evolve over time.
+If you want models you can argue with before traffic argues with you, welcome.
 
 ---
 
-## Who This Is For
+## Earlier Work
 
-This blog is not written for a specific audience segment or career stage.
+<details>
+<summary>Conference talks (2013–2016)</summary>
 
-It is primarily a **record of my own journey** - an ongoing attempt to systematize, structure, and articulate an engineering mindset that has evolved through years of building and operating complex systems.
+Before this notebook, my public work focused on Scala, type-driven design, and algebraic refactoring, across a career writing Java, Scala, Python, Rust, and Haskell.
 
-The posts capture how my thinking changes over time: how problems are framed, how trade-offs are evaluated, and how intuition becomes explicit through writing.
+- *JavaDays 2013*: [Functional refactoring in Scala](/presentations/items/scala-functional-refactoring/)
+- *JavaDays 2013*: [How to be polymorphic in Scala](/presentations/items/scala-polymorphism/)
+- *ScalaDays 2015*: [Functional programming with arrows](/presentations/items/scala-functional-programming-with-arrows/)
+- *Scala Meetup 2016*: [Few words about Kleisli category](/presentations/items/scala-kleisli-category/)
 
-If you are an engineer who enjoys observing *how* ideas form, mature, and sometimes get revised - you may find this useful. Not because it offers definitive answers, but because it exposes the reasoning behind them.
+</details>
 
----
-
-## Why e‑mindset
-
-“e‑mindset” stands for **engineering mindset** - the way engineers think when the problems are ambiguous, the stakes are high, and there is no single correct answer.
-
-This site is a place to think out loud, capture hard‑earned lessons, and turn tacit knowledge into something explicit and shareable.
-
-Welcome.
+*Personal voice only: everything on this site is written on my own time and represents only my own thinking, never my current or past employers, their architectures, or their views.*

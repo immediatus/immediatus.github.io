@@ -1,12 +1,13 @@
 +++
 authors = ["Yuriy Polyulya"]
 title = "One Bit per Dead Time"
-description = "A CPU metric cannot report more load than the pods can carry, so a twofold overload and a thirtyfold one draw the same first request for capacity. This post reads the Kubernetes autoscaler's source to see what it computes, then derives what follows: it sizes an overload at most one multiplication per provisioning delay. At a 50% target that is one bit per dead time. At the API's default of 80%, a thirtyfold overload takes fifteen rounds."
+description = "A CPU metric cannot report more load than the pods can carry, so a twofold overload and a thirtyfold one draw the same first request for capacity. The Kubernetes autoscaler's source shows what it computes, and the arithmetic follows: it sizes an overload at most one multiplication per provisioning delay. At a 50% target that is one bit per dead time. At the API's default of 80%, a thirtyfold overload takes fifteen rounds."
 date = 2026-10-04
+updated = 2026-12-13
 slug = "capacity-in-arrears-part1-one-bit-per-dead-time"
 
 [taxonomies]
-tags = ["distributed-systems", "control-theory", "systems-thinking", "queueing-theory"]
+tags = ["distributed-systems", "control-theory", "queueing-theory", "kubernetes", "capacity-planning"]
 series = ["capacity-in-arrears"]
 
 [extra]
@@ -15,7 +16,7 @@ series_order = 1
 series_title = "Capacity in Arrears: Autoscaling Under Dead Time, Saturated Metrics, and Retry Debt"
 series_repo = "https://github.com/immediatus/experiments/tree/main/capacity-in-arrears"
 repo = "https://github.com/immediatus/experiments/blob/main/capacity-in-arrears/docs/part1-one-bit-per-dead-time.md"
-series_description = """<div class="series-lede">An autoscaler adds capacity for the load it can measure, and an overload is the load it cannot.</div>A utilization metric is bounded by the capacity it reports on, so it reads the same at twice the load and at thirty times. This series follows one widely deployed autoscaler from its source code to its limits, and uses it to test four things engineers reasonably believe about a control loop: that its metric measures load, that a stabilization window makes it stable, that a cleaner signal is a safer one, and that a limit removes a risk. Each part prices what one belief leaves out. The results come from the controller's own arithmetic and from simulations whose assumptions each part states. Every part names the observation, on a real cluster, that would prove it wrong."""
+series_description = """<div class="series-lede">Once a service is overloaded, its CPU metric stops rising, and the autoscaler can no longer see how much capacity is missing.</div>A utilization metric is bounded by the capacity it reports on, so it reads the same at twice the load and at thirty times. This series follows one widely deployed autoscaler from its source code to its limits, and uses it to test four things engineers reasonably believe about a control loop. Each part works out what one belief leaves out. The results come from the controller's arithmetic and from simulations whose assumptions each part states."""
 +++
 
 Every pod on the dashboard reads 100% CPU. The replica count says 20 and holds, says 40 two minutes later and holds again, and two minutes after that says 80. Nobody has touched the autoscaler, and nothing is broken; it is doing what it was built to do, one step at a time. The engineer on call needs one number the dashboard cannot give: how much load is actually arriving.
@@ -26,7 +27,7 @@ The numbers above come from a model of an ordinary service, which this series ca
 
 In that model the replica count roughly doubles every two minutes, from 20 to more than 300. Capacity catches up with demand after 345 seconds, and the count keeps climbing anyway, because a backlog piled up while capacity was short. It peaks at 317 pods, where 100 would have done the job.
 
-Had traffic jumped to three times its rate, where the run above has ten, the first two requests for capacity would have been identical: 20 pods, then 40. Had it jumped thirty times, the first five would have matched the tenfold run exactly. For the first several minutes of an overload, the controller's behaviour carries no information about how large the overload is. It finds out only by adding capacity and watching what happens next.
+Had traffic jumped to three times its rate, where the run above has ten, the first two requests for capacity would have been identical: 20 pods, then 40. Had it jumped thirty times, the first five would have matched the tenfold run exactly. For the first several minutes of an overload, the controller's behavior carries no information about how large the overload is. It finds out only by adding capacity and watching what happens next.
 
 The same pattern shows up in ordinary operations. A launch, a retry storm after a dependency recovers, or a batch job pointed at the wrong endpoint all produce it. The replica graph rises in stairs, each stair one provisioning delay wide. The usual reading is that the autoscaler is slow and needs tuning. This post argues for a narrower reading. The stairs are the controller measuring the overload, at a rate fixed by arithmetic that no setting in its policy changes.
 
@@ -62,19 +63,18 @@ where:
 
 ## What a Loop Cannot Know
 
-This series takes one widely deployed autoscaler and asks four questions about it, one per part. Each question names something the loop cannot know from its own signal, and the part that asks it prices the belief that lets engineers forget it.
+This series takes one widely deployed autoscaler and asks four questions about it, one per part. Each question names something the loop cannot know from its own signal, and the part that asks it prices the belief that lets engineers forget it. This post answers the first question; the other three are still open when it ends.
 
-1. **Size.** A utilization metric cannot report more load than the pods can carry. What does the loop do when the load it must size exceeds anything its metric can show? This post answers that.
-2. **Time.** A loop driven by a backlog reacts to work that has already waited. What does a stabilization window, added to stop flapping, do to such a loop? Still open when this post ends.
-3. **State.** A demand-rate signal sees what clients ask for now. It misses the work that earlier requests left behind. When does that gap hold a service in a failed state? Also open.
-4. **Where the excess goes.** During the provisioning delay the replica count controls nothing. What bounds the damage then, and what does that bound cost? Also open.
+1. **Size.** A utilization metric cannot report more load than the pods can carry. What does the loop do when the load it must size exceeds anything its metric can show?
+2. **Time.** A loop driven by a backlog reacts to work that has already waited. What does a stabilization window, added to stop flapping, do to such a loop?
+3. **State.** A demand-rate signal sees what clients ask for now. It misses the work that earlier requests left behind. When does that gap hold a service in a failed state?
+4. **Where the excess goes.** During the provisioning delay the replica count controls nothing. What bounds the damage then, and what does that bound cost?
 
-{% mermaid(class="blueprint") %}
-%%{init: {'theme': 'neutral'}}%%
+{% mermaid() %}
 flowchart LR
-    classDef root fill:none,stroke:#333,stroke-width:3px;
-    classDef branch fill:none,stroke:#ca8a04,stroke-width:2px;
-    classDef leaf fill:none,stroke:#4a90d9,stroke-width:1.5px;
+    classDef root fill:#f8f6f4,stroke:#6b7280,stroke-width:1px;
+    classDef branch fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px;
+    classDef leaf fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px;
     D["Clients<br/>first attempts and retries"]:::leaf
     S["Service<br/>queue and ready pods"]:::root
     C["Controller<br/>ratio, tolerance, window"]:::branch
@@ -102,7 +102,7 @@ Every number in this post comes from executed code. A plain port of the controll
 
 {{ layer(n=1, type="Bound", id="the-api-default-is-eighty") }}When a HorizontalPodAutoscaler is created without naming a metric, the API fills one in. It picks CPU utilization with a target of 80%. The constant is `DefaultCPUUtilization = 80`, in `pkg/apis/autoscaling/annotations.go`. The comment beside it says it applies "provided no other metrics are present"{{ cite(ref="1", title="The Kubernetes Authors (2025). kubernetes/kubernetes v1.34.0, pkg/apis/autoscaling and pkg/controller/podautoscaler") }}. A default records what the designers expect most users to want. This one says: watch how busy the pods are, and keep them about four-fifths busy.
 
-That choice rests on a belief worth stating plainly, because it is reasonable. A busier pod means more work is arriving. If utilization doubles, roughly twice the work is arriving, so roughly twice the pods are needed. The metric is read as a measurement of load. The target is read as a cost setting: run hotter to pay for fewer pods, or run cooler to keep headroom.
+That choice rests on a reasonable belief. A busier pod means more work is arriving. If utilization doubles, roughly twice the work is arriving, so roughly twice the pods are needed. The metric is read as a measurement of load. The target is read as a cost setting: run hotter to pay for fewer pods, or run cooler to keep headroom.
 
 The documentation states the rule in the same spirit. Its algorithm section opens: "From the most basic perspective, the HorizontalPodAutoscaler controller operates on the ratio between desired metric value and current metric value"{{ cite(ref="2", title="The Kubernetes Authors (2026). Horizontal Pod Autoscaling, Algorithm details, kubernetes.io documentation") }}. The formula that follows is the one most engineers can recite:
 
@@ -166,7 +166,7 @@ draw();window.addEventListener('resize',draw);var mq=window.matchMedia&&window.m
 
 {{ layer(n=1, type="Bound", id="walked-sync-reading") }}The ratio over the ready pods is 2 at every point of the sweep, and what the sync orders changes only through the pods not yet ready. With ten pods ready and nothing on order, the sync orders ten more and the count doubles. With six already on order, sixteen replicas in all, the ordered pods dilute the utilization over all pods to 62%, the recomputed count is 20, and the sync orders four. At eighteen replicas the dilution brings the ratio inside the tolerance band and the controller holds, two short of twice the ready pods. Beyond that, the recomputed ratio points downward while the first one points upward, and the direction rule holds as well: at forty replicas with ten ready the utilization over all pods is 25%, and nothing is ordered. Every pod on order reduces what the sync orders by one, so no sync ever takes the total past twice the ready pods.
 
-{{ layer(n=1, type="Bound", id="status-shows-the-original") }}One detail is worth keeping for later. The documentation states that "the original value for the average utilization is reported back via the HorizontalPodAutoscaler status, without factoring in the not-yet-ready pods or missing metrics, even when the new usage ratio is used"{{ cite(ref="2", title="The Kubernetes Authors (2026). Horizontal Pod Autoscaling, Algorithm details, kubernetes.io documentation") }}. The number on the status is not the number the decision used. During the first round of an overload the status reads 100% while the decision runs on 62%, then 50%. An engineer reading the status sees a controller that ignores a saturated metric. The controller is in fact acting on a diluted one.
+{{ layer(n=1, type="Bound", id="status-shows-the-original") }}The status reports a different number from the one the controller acts on. The documentation states that "the original value for the average utilization is reported back via the HorizontalPodAutoscaler status, without factoring in the not-yet-ready pods or missing metrics, even when the new usage ratio is used"{{ cite(ref="2", title="The Kubernetes Authors (2026). Horizontal Pod Autoscaling, Algorithm details, kubernetes.io documentation") }}. The number on the status is not the number the decision used. During the first round of an overload the status reads 100% while the decision runs on 62%, then 50%. An engineer reading the status sees a controller that ignores a saturated metric. The controller is in fact acting on a diluted one.
 
 {{ layer(n=1, type="Bound", id="same-at-v1-30") }}The mechanism predates v1.34.0. Comparing the same files at v1.30.0, the only differences are in how the tolerance is expressed. That release has one symmetric value, and the later one has separate values for scaling up and down, with an alpha feature gate, off by default, that lets a single autoscaler override them. The ready-only ratio, the zero for unready pods, the grouping, the initialization rule, the stabilization maximum and the scale-up limit are identical at both tags.
 
@@ -296,7 +296,7 @@ where:
 
 {{ layer(n=1, type="Bound", id="limit-equals-request") }}With the limit equal to the request, a common setting for predictable scheduling, the ceiling is 100% utilization. A service carrying twice its capacity and a service carrying thirty times its capacity both read 100%. With the limit at twice the request, the ceiling is 200%, and the same collapse happens one level higher.
 
-{{ layer(n=2, type="Fit", id="ceiling-is-general") }}CPU is the familiar case, but the ceiling belongs to the form of the metric. Any signal defined as a fraction of a pod's own capacity has one. Connections in use over the pool size behave the same way, and so do worker threads busy over threads available, or memory in use over a container limit. Each measures how full a pod is. None can say how much more is waiting to get in, because the excess never reaches the pod to be counted. Every signal of this form saturates at the point where the autoscaler is needed most.
+{{ layer(n=2, type="Fit", id="ceiling-is-general") }}CPU is the familiar case, but the ceiling belongs to the form of the metric. Any signal defined as a fraction of a pod's capacity has one. Connections in use over the pool size behave the same way, and so do worker threads busy over threads available, or memory in use over a container limit. Each measures how full a pod is. None can say how much more is waiting to get in, because the excess never reaches the pod to be counted. Every signal of this form saturates at the point where the autoscaler is needed most.
 
 {{ layer(n=2, type="Fit", id="ashby-variety") }}Ashby's law of requisite variety says a regulator can only counter as many distinct disturbances as its channel can distinguish{{ cite(ref="10", title="Ashby, W.R. (1956). An Introduction to Cybernetics, Chapman and Hall, Chapter 11, The Law of Requisite Variety") }}. A saturated utilization metric distinguishes every load below capacity and collapses every load above it into one value. The disturbances an autoscaler exists for are the ones larger than current capacity, and those are the ones its default channel cannot tell apart. This is an analogy, tagged as one, and the arithmetic below does not depend on it.
 
@@ -357,7 +357,7 @@ R(k) = \left\lceil \log_g \frac{k\, u^\ast}{\ell / r} \right\rceil \quad \text{r
 
 At a 50% target with the limit equal to the request, g is 2. Each round can at most double the ready pods, and a k-fold overload takes at least {% katex() %}\lceil \log_2 (k/2) \rceil{% end %} rounds. Each round reveals at most one binary digit of the overload's size.
 
-> **Physical translation.** A thermometer that stops at 100 degrees cannot tell a warm oven from a burning kitchen. A cook who needs to know which one it is has the controller's options and no others: open the door a little, wait, and see whether the reading drops. Each wait costs a dead time, and each glance can at most double what the cook knows about the heat. The slowness belongs to the instrument, which tops out exactly where the measurement starts to matter.
+> A thermometer that stops at 100 degrees cannot tell a warm oven from a burning kitchen. A cook who needs to know which one it is has the controller's options and no others: open the door a little, wait, and see whether the reading drops. Each wait costs a dead time, and each glance can at most double what the cook knows about the heat. The slowness belongs to the instrument, which tops out exactly where the measurement starts to matter.
 
 ### Two Consequences of the Bound
 
@@ -475,7 +475,7 @@ draw();window.addEventListener('resize',draw);var mq=window.matchMedia&&window.m
 </script>
 </div>
 
-{{ layer(n=3, type="Estimate", id="staircase-reading") }}Time to capacity grows with the logarithm of the overload. A hundredfold overload takes about twice as long to meet as a tenfold one. At g = 2 the controller attains the bound at every overload in the figure, from one round at 3x to eight at 300x, and each time is the round count times two minutes, less up to one sync of alignment. The figure's good news is real: the time to meet an overload is gentle in the size of the shock.
+{{ layer(n=3, type="Estimate", id="staircase-reading") }}Time to capacity grows with the logarithm of the overload. A hundredfold overload takes about twice as long to meet as a tenfold one. At g = 2 the controller attains the bound at every overload in the figure, from one round at 3x to eight at 300x, and each time is the round count times two minutes, less up to one sync of alignment. On time alone the figure reassures: the time to meet an overload is gentle in the size of the shock.
 
 <div style="margin:1.5em 0;">
 <canvas id="chart-staircase-backlog" role="img" aria-label="Peak backlog in seconds of the original load against overload, both on log scales: 105 at 3x, 447 at 5x, 1,836 at 10x, 10,530 at 30x, 55,869 at 100x and 224,841 at 300x. A dashed line shows growth in proportion to the overload from the 3x point, reaching 10,500 at 300x; the measured backlog rises above it more steeply." style="width:100%;height:280px;display:block;"></canvas>
@@ -511,7 +511,7 @@ draw();window.addEventListener('resize',draw);var mq=window.matchMedia&&window.m
 </script>
 </div>
 
-{{ layer(n=3, type="Estimate", id="staircase-backlog") }}The backlog is the bad news. The backlog is the work that arrived while capacity was short. It grows much faster than the time does, because each round lasts the same two minutes while the shortfall in each round grows with the overload. From 10x to 100x the time to capacity roughly doubles and the peak backlog grows about thirtyfold. A logarithmic number of rounds, each paid in full at the new rate, produces a backlog that grows faster than the overload itself.
+{{ layer(n=3, type="Estimate", id="staircase-backlog") }}The backlog is the work that arrived while capacity was short. It grows much faster than the time does, because each round lasts the same two minutes while the shortfall in each round grows with the overload. From 10x to 100x the time to capacity roughly doubles and the peak backlog grows about thirtyfold. A logarithmic number of rounds, each paid in full at the new rate, produces a backlog that grows faster than the overload itself.
 
 The next figure shows what neither of these can: the three runs are indistinguishable until the smaller overload stops.
 
@@ -611,7 +611,7 @@ draw();window.addEventListener('resize',draw);var mq=window.matchMedia&&window.m
 
 {{ layer(n=3, type="Estimate", id="dominated-point") }}Once the limit can vary, the frontier changes shape. A 25% target with the limit at the request and a 50% target with the limit at twice the request have the same growth factor of 4. They take the same two rounds and the same 225 seconds. The first holds four pods per pod of demand and the second holds two. The 25% point is dominated. Headroom bought by lowering the target costs twice what the same information rate costs when bought through the limit.
 
-{{ layer(n=2, type="Fit", id="limit-moves-frontier") }}The limit does not come free. CPU above the request is borrowed from the node, which has it only if the scheduler left it free. The lever trades this loop's information rate for headroom on the node. That trade belongs in the node's capacity plan, where the risk of several services borrowing at once can be priced. A limit raised in one service's configuration, with no such plan, moves the risk to whichever service is scheduled next to it.
+{{ layer(n=2, type="Fit", id="limit-moves-frontier") }}The raised limit is paid for on the node. CPU above the request is borrowed from the node, which has it only if the scheduler left it free. The lever trades this loop's information rate for headroom on the node. That trade belongs in the node's capacity plan, where the risk of several services borrowing at once can be priced. A limit raised in one service's configuration, with no such plan, moves the risk to whichever service is scheduled next to it.
 
 {{ layer(n=2, type="Fit", id="what-the-default-says") }}Read through Definition 3, the API default makes a choice on the user's behalf. Eighty percent sits at the cheap end of the frontier: few idle pods, slow sizing. That suits a service whose load changes gradually, where the metric rarely saturates. It suits badly a service whose worst day is a step. Nothing in the default is wrong. It answers a question about cost, and the question about recovery time was never asked.
 
@@ -621,7 +621,7 @@ draw();window.addEventListener('resize',draw);var mq=window.matchMedia&&window.m
 
 {{ layer(n=2, type="Fit", id="probe-cannot-be-skipped") }}This reading explains why the probe cannot be skipped. The controller has no other way to learn the size of an overload its metric cannot show. It also explains why a faster provisioning path helps more than any tuning of the controller's policy. A shorter dead time leaves the amount learned per round unchanged and lowers what each round costs.
 
-{{ layer(n=3, type="Estimate", id="bits-per-round") }}At g = 2, sizing a thirtyfold overload means learning that the load exceeds 2, 4, 8 and 16 times the starting capacity, in that order. That takes four rounds, four bits and about eight minutes in the specimen. At g = 1.25 each round learns about a third of a bit, since the base-2 logarithm of 1.25 is 0.32, so the default target needs fifteen rounds.
+{{ layer(n=3, type="Estimate", id="bits-per-round") }}At g = 2, sizing a thirtyfold overload means learning, round by round, that 2, 4 and 8 times the starting capacity are too little and 16 times is enough. That takes four rounds, four bits and about eight minutes in the specimen. At g = 1.25 each round learns about a third of a bit, since the base-2 logarithm of 1.25 is 0.32, so the default target needs fifteen rounds.
 
 {{ layer(n=2, type="Fit", id="probe-overshoots") }}A probe that multiplies also overshoots, by construction. The last round that crosses the need can land anywhere up to g times past it, because the controller cannot stop between factors. At g = 2 the round that crosses the need can order up to twice the capacity required. At g = 1.25 the overshoot from the probe itself is small, and the price is paid in rounds instead. The target sets an exchange rate between two errors: time spent short and capacity bought in excess.
 
@@ -629,7 +629,7 @@ draw();window.addEventListener('resize',draw);var mq=window.matchMedia&&window.m
 
 ## Overshoot, and Why the Bound Is Optimistic
 
-{{ layer(n=3, type="Estimate", id="overshoot") }}Capacity meeting the load does not end the run. The backlog built during the rounds keeps every pod busy after capacity is sufficient, the metric stays saturated, and the controller keeps multiplying. In the tenfold run, capacity meets the load at 345 seconds, when the 64 pods ordered at 255 seconds begin serving. The count keeps climbing to 317 before the backlog drains. The overshoot ratio grows with the overload, from 1.33 at 3x to 6.46 at 300x.
+{{ layer(n=3, type="Estimate", id="overshoot") }}Capacity meeting the load does not end the run. The backlog built during the rounds keeps every pod busy after capacity is sufficient, so the metric stays saturated and the controller keeps multiplying. In the tenfold run, capacity meets the load at 345 seconds, when the 64 pods ordered at 255 seconds begin serving. The count keeps climbing to 317 before the backlog drains. The overshoot ratio grows with the overload, from 1.33 at 3x to 6.46 at 300x.
 
 {{ layer(n=3, type="Estimate", id="non-saturating-control") }}The overshoot comes from the ceiling, and the controller's arithmetic is sound. Run the same steps with a limit a hundred times the request, so that the metric never saturates. The peak then equals the pods needed at every overload tested: 2x, 10x and 30x. The controller sees the load, computes the right count and stops there.
 
@@ -810,7 +810,6 @@ A third question sits underneath both. The bound of this post assumes the contro
 
 {% cognitive_map(root="One Bit per Dead Time") %}
 {
-  "intro": "An autoscaler on CPU utilization asks for the same capacity whether the load doubled or rose thirtyfold. This post reads the Kubernetes controller's source, shows why the textbook rule would oscillate and the deployed one does not, and derives the price the deployed one pays instead: at most one factor of growth per provisioning delay.",
   "groups": [
   {"theme": "The Rule as It Runs", "c": "mint", "points": [
     [1, "The Quoted Rule Is a Summary", "The documentation opens with ceil(currentReplicas x current / desired) and then describes, in prose, how unready pods and missing metrics are set aside. The calculation as run divides the usage of ready pods by the target and counts ordered pods at zero."],
@@ -854,7 +853,7 @@ A third question sits underneath both. The bound of this post assumes the contro
 
 </details>
 
-**Compute it.** Take your autoscaler's target and your pods' limit over request, and compute g. If g is 1.1 or less, the loop cannot scale on a saturated metric at all. Otherwise take the largest overload you plan for and compute the rounds, then multiply by your dead time plus your metric window. If the answer is longer than your users will wait, the fix lies in the dead time or the signal. The controller's settings cannot supply it.
+Take your autoscaler's target and your pods' limit over request, and compute g. If g is 1.1 or less, the loop cannot scale on a saturated metric at all. Otherwise take the largest overload you plan for and compute the rounds, then multiply by your dead time plus your metric window. If the answer is longer than your users will wait, the fix lies in the dead time or the signal. The controller's settings cannot supply it.
 
 The controller learns the size of an overload the only way its metric allows: by paying for capacity and reading what comes back. At a 50% target it learns at most one bit per dead time. At the default, about a third of one.
 

@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% import "macros/taxonomy.html" as taxonomy_macros %}
 {% import "macros/repo.html" as repo %}
+{% import "macros/series.html" as series_macros %}
 
 {% block content %}
 
@@ -42,7 +43,7 @@
             <p class="series-page-description">{{ page.description }}</p>
           {%- endif %}
           <div class="series-page-post-meta">
-            <time datetime="{{ page.date | date(format='%+') }}" pubdate>{{- page.date | date(format=config.extra.date_format) -}}</time>
+            <time datetime="{{ page.date | date(format='%Y-%m-%d') }}" pubdate>{{- page.date | date(format=config.extra.date_format) -}}</time>
             <span class="post-links">{% if page.extra.repo %}{{ repo::link(url=page.extra.repo, label="Simulation results, models and evidence behind this part", text="repo") }}{% endif %}{% if page.extra.series_doi %}{{ repo::doi(doi=page.extra.series_doi, label="Archived release of the experiment behind this series", chip=true) }}{% endif %}{% if page.extra.repo or page.extra.series_doi %}<span class="post-links-divider" aria-hidden="true"></span>{% endif %}{{ taxonomy_macros::render_tags(page=page, format="inline", show_separator=false) }}</span>
           </div>
         </div>
@@ -51,28 +52,60 @@
   </div>
 
 {%- else %}
-  {# Tag view - simple list #}
-  <h1>Posts with tag "{{ term.name }}"</h1>
-  <small>
-    <a class="link-page" href="{{ get_url(path='tags') }}">See all tags</a>
-    <br />
-    {{ term.pages | length }} posts in total
-  </small>
+  {# Tag view: series that touch this tag (one entry each, with the tagged parts), then individual posts #}
+  {% set_global tag_series = [] %}
+  {% set_global tag_singles = [] %}
+  {% for page in term.pages %}
+    {% if page.taxonomies.series %}
+      {% set sname = page.taxonomies.series | first %}
+      {% if sname not in tag_series %}{% set_global tag_series = tag_series | concat(with=[sname]) %}{% endif %}
+    {% else %}
+      {% set_global tag_singles = tag_singles | concat(with=[page]) %}
+    {% endif %}
+  {% endfor %}
 
-  <div class="blog-list">
-    {% for page in term.pages %}
-      <article>
-        <h2><a class="link-page" href="{{ page.permalink | safe }}">{{ page.title }}</a></h2>
-        {%- if page.description %}
-          <p>{{ page.description }}</p>
-        {%- endif %}
-        <small>
-          <time datetime="{{ page.date | date(format='%+') }}" pubdate>{{- page.date | date(format=config.extra.date_format) -}}</time>
-          {{ taxonomy_macros::render_tags(page=page, format="list", show_separator=false) }}
-        </small>
-      </article>
-    {% endfor %}
-  </div>
+  <header class="tag-page-header">
+    <h1>Posts with tag "{{ term.name }}"</h1>
+    <p class="tag-page-meta">
+      {% if tag_series | length > 0 %}<span>{{ tag_series | length }} series</span><span aria-hidden="true">•</span>{% endif %}
+      {% if tag_singles | length > 0 %}<span>{{ tag_singles | length }} individual post{% if tag_singles | length != 1 %}s{% endif %}</span><span aria-hidden="true">•</span>{% endif %}
+      <a class="link-page" href="{{ get_url(path='tags') }}">See all tags</a>
+    </p>
+  </header>
+
+  {% if tag_series | length > 0 %}
+  <section class="tag-group" aria-labelledby="tag-series-h">
+    <h2 class="tag-group-title" id="tag-series-h">Series</h2>
+    <div class="series-index">
+      {% for sname in tag_series %}
+        {% set sterm = get_taxonomy_term(kind="series", term=sname) %}
+        {% set sparts = sterm.pages | sort(attribute="extra.series_order") %}
+        {% set_global tagged = [] %}
+        {% for pg in sparts %}{% if pg.taxonomies.tags and term.name in pg.taxonomies.tags %}{% set_global tagged = tagged | concat(with=[pg]) %}{% endif %}{% endfor %}
+        {{ series_macros::card(posts=sparts, shown=tagged, link=sterm.permalink, description=false) }}
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+
+  {% if tag_singles | length > 0 %}
+  <section class="tag-group" aria-labelledby="tag-singles-h">
+    <h2 class="tag-group-title" id="tag-singles-h">Individual posts</h2>
+    <div class="blog-list">
+      {% for page in tag_singles %}
+        <article>
+          <h3><a class="link-page" href="{{ page.permalink | safe }}">{{ page.title }}</a></h3>
+          {%- if page.description %}
+            <p>{{ page.description }}</p>
+          {%- endif %}
+          <small class="series-meta">
+            <span class="post-links">{{ taxonomy_macros::render_tags(page=page, format="inline", show_separator=false) }}<time class="meta-date" datetime="{{ page.date | date(format='%Y-%m-%d') }}">{{- page.date | date(format=config.extra.date_format) -}}</time></span>
+          </small>
+        </article>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
 {%- endif %}
 
 {% endblock content %}

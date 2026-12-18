@@ -1,17 +1,22 @@
 +++
 authors = [ "Yuriy Polyulya" ]
 title = "Engineering Robust Intelligence in AI Collectives"
-description = "How to engineer resilient decision-making in multi-agent AI systems. Explores weighted voting, robust aggregation, and governance architectures with mathematical frameworks and practical implementation ideas."
+description = "How to engineer resilient decision-making in multi-agent AI systems: weighted voting, robust aggregation, and governance architectures, with mathematical frameworks and practical implementation ideas."
 date = 2025-08-09
+updated = 2026-12-18
 
 draft = false
 slug = "engineering-robust-intelligence-ai-collectives"
 
 [taxonomies]
-tags = ["ai", "decision-making"]
+tags = ["ai", "decision-making", "multi-agent", "consistency"]
 
 [extra]
 toc = false
+correction_date = 2026-12-18
+correction = """
+The bound of ⌊(n−1)/2⌋ Byzantine agents quoted below covers compromised agents whose honest peers fail independently. Models that share training data do not meet that condition: they can agree honestly on the same wrong answer, and a geometric median then returns that answer. The sections on robust aggregation and correlated failure say so, but the headline bound should not be read without them. [The Independence Illusion](@/blog/2026-07-08/index.md) works through the assumption that fails, and [Smarter Agents, Fewer Opinions](@/blog/2026-11-21/index.md) measures it: an average of the strongest models' votes holds about two independent opinions.
+"""
 disclaimer = """
 This post builds on the trust calibration and adversarial intuition framework developed in <a href="/blog/adversarial-intuition-antifragile-ai-systems/">Adversarial Intuition</a> and the cognitive partnership model from <a href="/blog/engineering-mindset-distributed-intelligence/">The Engineering Mindset in the Age of Distributed Intelligence</a>. The governance mechanisms here extend those individual-level concepts to multi-agent collectives.
 """
@@ -20,15 +25,15 @@ This post builds on the trust calibration and adversarial intuition framework de
 
 ## Introduction  -  From Tools to Societies
 
-Large-language-model ({% term(url="https://en.wikipedia.org/wiki/Large_language_model", def="Large Language Model: a neural network trained on vast text corpora to generate and understand natural language at scale") %}LLM{% end %}) agents are no longer isolated utilities. In 2025, we see *agent societies* - ensembles of autonomous models that propose, critique, vote, arbitrate, and execute plans. These systems now drive research workflows, policy simulations, customer operations, and even autonomous infrastructure.
+Large-language-model ({% term(url="https://en.wikipedia.org/wiki/Large_language_model", def="Large Language Model: a neural network trained on vast text corpora to generate and understand natural language at scale") %}LLM{% end %}) agents are no longer isolated utilities. In 2025, we see *agent societies*: ensembles of autonomous models that propose, critique, vote, arbitrate, and execute plans. These systems now drive research workflows, policy simulations, customer operations, and even autonomous infrastructure.
 
-As their influence grows, so does the need for **governance**: the structured protocols, decision rules, and accountability mechanisms that determine how collective outcomes emerge. Poor governance here is not a glitch - it's a systemic risk.
+As their influence grows, so does the need for **governance**: the structured protocols, decision rules, and accountability mechanisms that determine how collective outcomes emerge. Poor governance here is a systemic risk.
 
-This post integrates the latest theoretical results and practical frameworks from 2023–2025 - such as *[TalkHier](https://github.com/sony/talkhier)* for structured multi-agent deliberation, *AgentNet* for decentralized trust adaptation, *[SagaLLM](https://arxiv.org/abs/2503.11951)* for planning consistency, and *[{% term(url="https://arxiv.org/abs/2506.04133v3", def="Trust, Risk, and Security Management: a framework integrating oversight, privacy, and operational governance directly into multi-agent AI pipelines") %}TRiSM{% end %}](https://arxiv.org/abs/2506.04133v3)* for safety and oversight - into a mathematically consistent and engineering-ready governance model.
+This post integrates the latest theoretical results and practical frameworks from 2023–2025, such as *[TalkHier](https://github.com/sony/talkhier)* for structured multi-agent deliberation, *AgentNet* for decentralized trust adaptation, *[SagaLLM](https://arxiv.org/abs/2503.11951)* for planning consistency, and *[{% term(url="https://arxiv.org/abs/2506.04133v3", def="Trust, Risk, and Security Management: a framework integrating oversight, privacy, and operational governance directly into multi-agent AI pipelines") %}TRiSM{% end %}](https://arxiv.org/abs/2506.04133v3)* for safety and oversight, into a mathematically consistent and engineering-ready governance model.
 
 ## Running Example: Market Sentiment Analysis Society
 
-To ground these concepts, consider **FinanceNet** (*imaginary name as example*) - a multi-agent LLM society tasked with analyzing market sentiment from news articles to predict stock trends. The society consists of:
+To ground these concepts, consider **FinanceNet** (*an imaginary example*): a multi-agent LLM society tasked with analyzing market sentiment from news articles to predict stock trends. The society consists of:
 
 - **EconAgent**: Specializes in economic analysis, high historical reliability (trust score: 0.85)
 - **NewsAgent**: Expert in natural language processing of news content (trust score: 0.72)  
@@ -43,7 +48,7 @@ Throughout this post, we'll see how governance mechanisms handle coordination, d
 
 ## Mathematical Core: Decision Rules in Machine Democracy
 
-The formalism in this section is a planning and design language, not a directly computable system. Parameters like trust scores and quality assessments require operational definitions specific to your deployment; the formulas describe relationships and trade-offs that guide design decisions. Where specific numerical claims appear, the scope is noted.
+The formalism in this section is a planning and design language; nothing in it is meant to be computed directly. Parameters like trust scores and quality assessments require operational definitions specific to your deployment; the formulas describe relationships and trade-offs that guide design decisions. Where specific numerical claims appear, the scope is noted.
 
 Consider \\(n\\) agents \\(A = \\{a_1, \dots, a_n\\}\\) producing responses \\(r_i\\) with confidences \\(c_i \in [0,1]\\). The goal: aggregate \\(\\{r_i\\}\\) into a decision \\(D\\) that is both *correct* and *robust*.
 
@@ -74,7 +79,7 @@ Where:
 - \\(D\\): Final collective decision
 - \\(\mathcal{D}\\): Set of all possible decision candidates
 - \\(n\\): Total number of agents in the society
-- \\(w_i \in [0,1]\\): Weight of agent \\(i\\) (normalized so weights sum to 1)
+- \\(w_i \in [0,1]\\): Weight of agent \\(i\\) (normalized to sum to 1 at aggregation)
 - \\(\text{Support}_i(d) \in [0,1]\\): Degree of support agent \\(i\\) provides for decision candidate \\(d\\)
 
 ### Robust Aggregation Under Attack
@@ -84,26 +89,26 @@ Where:
 D_{\text{Robust}} = \text{TrimmedMean}_{\beta}(e_1, \dots, e_n)
 {% end %}
   Where \\(\beta \in [0, 0.5)\\) is the trimming parameter (fraction of extreme values to remove), and \\(e_i\\) are semantic embedding vectors of agent responses.
-- **Geometric Median:** Minimize total embedding distance to all agents' responses - robust to \\(\lfloor (n-1)/2 \rfloor\\) Byzantine agents.
+- **Geometric Median:** Minimize total embedding distance to all agents' responses; robust to \\(\lfloor (n-1)/2 \rfloor\\) Byzantine agents.
 
 **FinanceNet Example:** When MaliciousAgent outputs extreme sentiment (+0.95 for all stocks), the geometric median approach automatically isolates this outlier. The three honest agents cluster around reasonable sentiment values (-0.2 to +0.4), and the median preserves this consensus while rejecting the manipulation attempt.
 
 These approaches are demonstrated in the *DecentLLMs* and *Trusted MultiLLMN* research prototypes, validating the robustness guarantees at the implementation level.
 
-*Structural limitation*: the Byzantine robustness guarantees above — including the geometric median's tolerance of \\(\lfloor (n-1)/2 \rfloor\\) adversaries — assume that agent failures are independent and uncorrelated. In practice, LLM agents trained on overlapping data or fine-tuned on related corpora will fail together: they share the same blind spots, misapply the same reasoning patterns, and produce correlated errors on the same categories of inputs. When multiple agents share a systematic gap — a domain outside their training distribution, a logical pattern they all misapply — the {% term(url="https://en.wikipedia.org/wiki/Byzantine_fault", def="Weighted Byzantine Fault Tolerance: a consensus protocol assigning dynamic weights to agents based on historical reliability and current quality, providing robustness against arbitrary failures or malicious behavior") %}WBFT{% end %} guarantee does not hold. A cluster of agents all failing in the same direction looks indistinguishable from consensus to the aggregation mechanism. Adding more agents does not reduce this class of error; it may amplify it. Counter-measure: before treating an ensemble as Byzantine-tolerant, test whether the agents actually make *different* errors on the same synthetic adversarial inputs. If error patterns are correlated across agents on a specific task type, weighted voting or geometric median provides weaker protection than the formula suggests — treat the Byzantine budget as optimistic and tighten escalation thresholds accordingly.
+*Structural limitation*: the Byzantine robustness guarantees above, including the geometric median's tolerance of \\(\lfloor (n-1)/2 \rfloor\\) adversaries, assume that agent failures are independent and uncorrelated. In practice, LLM agents trained on overlapping data or fine-tuned on related corpora will fail together: they share the same blind spots, misapply the same reasoning patterns, and produce correlated errors on the same categories of inputs. When multiple agents share a systematic gap, such as a domain outside their training distribution or a logical pattern they all misapply, the {% term(url="https://en.wikipedia.org/wiki/Byzantine_fault", def="Weighted Byzantine Fault Tolerance: a consensus protocol assigning dynamic weights to agents based on historical reliability and current quality, providing robustness against arbitrary failures or malicious behavior") %}WBFT{% end %} guarantee does not hold. A cluster of agents all failing in the same direction looks indistinguishable from consensus to the aggregation mechanism. Adding more agents may amplify this class of error. Counter-measure: before treating an ensemble as Byzantine-tolerant, test whether the agents actually make *different* errors on the same synthetic adversarial inputs. If error patterns are correlated across agents on a specific task type, weighted voting or geometric median provides weaker protection than the formula suggests, so treat the Byzantine budget as optimistic and tighten escalation thresholds accordingly.
 
 While these single-shot aggregation rules are efficient, complex or contentious decisions may require the multi-round deliberation dynamics discussed in our theoretical foundations to reach a stable and robust consensus.
 
 ## Layered Governance Architecture
 
-Flat voting breaks at scale. Instead, use:
+Flat voting breaks at scale. A layered stack holds up better:
 
-1. **Protocol Layer**  -  Strict machine-to-machine schema contracts, not unstructured natural language message passing. Free-text handoffs introduce compounding ambiguity at every agent boundary; enforcing validated schemas guarantees deterministic state transitions and eliminates a large class of specification failures before deliberation even begins.
-2. **Decision Layer**  -  Weighted voting, consensus, or deliberation.  
-3. **Arbitration Layer**  -  Meta-agents resolving deadlocks (*SagaLLM*'s validator agents).  
-4. **Audit Layer**  -  *{% term(url="https://arxiv.org/abs/2506.04133v3", def="Trust, Risk, and Security Management: a framework integrating oversight, privacy, and operational governance directly into multi-agent AI pipelines") %}TRiSM{% end %}*-style risk checks, explainability, and compliance logging.
+1. **Protocol Layer**: strict machine-to-machine schema contracts in place of free natural-language message passing. Free-text handoffs introduce compounding ambiguity at every agent boundary; enforcing validated schemas guarantees deterministic state transitions and eliminates a large class of specification failures before deliberation even begins.
+2. **Decision Layer**: weighted voting, consensus, or deliberation.  
+3. **Arbitration Layer**: meta-agents resolving deadlocks (*SagaLLM*'s validator agents).  
+4. **Audit Layer**: *{% term(url="https://arxiv.org/abs/2506.04133v3", def="Trust, Risk, and Security Management: a framework integrating oversight, privacy, and operational governance directly into multi-agent AI pipelines") %}TRiSM{% end %}*-style risk checks, explainability, and compliance logging.
 
-**FinanceNet Example:** When analyzing conflicting reports about Apple's quarterly earnings, the agents produce divergent sentiment scores (EconAgent: -0.3, NewsAgent: +0.2, GeneralistAgent: +0.1). Low consensus quality score (0.45, below the escalation threshold of 0.55) triggers escalation to the Arbitration Layer, where a specialized **MetaAnalyst** agent reviews the source articles, identifies the key disagreement (revenue vs. profit focus), and produces a nuanced consensus: "Mixed sentiment with revenue concerns but profit optimism" (final score: -0.05).
+**FinanceNet Example:** When analyzing conflicting reports about Apple's quarterly earnings, the agents produce divergent sentiment scores (EconAgent: -0.3, NewsAgent: +0.2, GeneralistAgent: +0.1). Low consensus quality score (0.43, below the escalation threshold of 0.55) triggers escalation to the Arbitration Layer, where a specialized **MetaAnalyst** agent reviews the source articles, identifies the key disagreement (revenue vs. profit focus), and produces a nuanced consensus: "Mixed sentiment with revenue concerns but profit optimism" (final score: -0.05).
 
 Formally, governance transitions can be modeled as:
 
@@ -117,7 +122,7 @@ Where:
 - \\(\text{ConsensusQuality}_t \in [0,1]\\): Measured quality of consensus at time \\(t\\) (agreement level, response diversity, logical consistency)
 - \\(f(\cdot)\\): Escalation function mapping consensus quality to escalation probability
 
-**Declarative vs. institutional governance.** A layered architecture like the one above can be implemented two ways: declaratively (rules encoded in prompts and system messages) or institutionally (rules enforced through interaction structure and explicit consequences for violating them). This distinction matters more than it might appear. Research on multi-agent governance under adversarial conditions (Bracale et al., 2026) found that prompt-only constitutional governance — well-crafted system prompts instructing agents to behave fairly — produced zero reduction in severe collusion between agents. The same agents under an institutional governance graph, where violation of coordination rules triggered measurable consequences enforced by the architecture, reduced severe collusion from 50% to 5.6%. The implication for engineering: the Protocol and Audit layers are not enforcement mechanisms unless they carry structural consequences. Monitoring without consequences is observability, not governance.
+**Declarative vs. institutional governance.** A layered architecture like the one above can be implemented two ways: declaratively (rules encoded in prompts and system messages) or institutionally (rules enforced through interaction structure and explicit consequences for violating them). This distinction matters more than it might appear. Research on multi-agent governance under adversarial conditions (Bracale et al., 2026) found that prompt-only constitutional governance, well-crafted system prompts instructing agents to behave fairly, produced zero reduction in severe collusion between agents. The same agents under an institutional governance graph, where violation of coordination rules triggered measurable consequences enforced by the architecture, reduced severe collusion from 50% to 5.6%. The implication for engineering: the Protocol and Audit layers are not enforcement mechanisms unless they carry structural consequences. Monitoring without consequences is observability; governance needs consequences.
 
 ## Integrating with Frameworks and Protocols
 
@@ -128,7 +133,7 @@ Where:
 
 ## Practical Governance Selection
 
-For most decisions, weighted voting is the right default — it is fast, interpretable, and handles heterogeneous agent reliability well. Escalate to multi-round deliberation when the task is genuinely novel and time permits. Switch to Byzantine-tolerant consensus when the Byzantine fraction exceeds 25% of the agent pool or when decision stakes are high enough that a single compromised output could cause downstream harm. When in doubt about Byzantine risk, err toward the geometric median — it costs more to compute but does not require knowing which agents are malicious in advance.
+For most decisions, weighted voting is the right default: it is fast, interpretable and handles heterogeneous agent reliability well. Escalate to multi-round deliberation when the task is genuinely novel and time permits. Switch to Byzantine-tolerant consensus when the Byzantine fraction exceeds 25% of the agent pool or when decision stakes are high enough that a single compromised output could cause downstream harm. When in doubt about Byzantine risk, err toward the geometric median, which costs more to compute and does not require knowing which agents are malicious in advance.
 
 ## Engineering Governance Decisions
 
@@ -136,7 +141,7 @@ Mathematical frameworks and architecture layers tell you what mechanisms exist. 
 
 ### Selecting Aggregation Methods
 
-The choice of aggregation rule has measurable consequences. Weighted voting outperforms simple majority on multi-step reasoning tasks where agent reliability varies — the gain scales with the spread of actual agent competences; when agents are roughly equally reliable the benefit is small, when reliability varies significantly the benefit is substantial. Semantic consensus is stronger for knowledge synthesis, achieving higher inter-agent agreement rates when combining domain expertise across heterogeneous agents. Geometric median provides the strongest Byzantine guarantee — robustness against up to \\(\\lfloor (n-1)/2 \\rfloor\\) adversaries without prior outlier identification — but pays a higher computational cost at scale: Weiszfeld's algorithm iterates \\(O(n)\\) work per step over multiple passes, versus a single \\(O(n)\\) pass for weighted mean.
+The choice of aggregation rule has measurable consequences. Weighted voting outperforms simple majority on multi-step reasoning tasks where agent reliability varies, and the gain scales with the spread of actual agent competences: when agents are roughly equally reliable the benefit is small, when reliability varies significantly the benefit is substantial. Semantic consensus is stronger for knowledge synthesis, achieving higher inter-agent agreement rates when combining domain expertise across heterogeneous agents. Geometric median provides the strongest Byzantine guarantee, robustness against up to \\(\\lfloor (n-1)/2 \\rfloor\\) adversaries without prior outlier identification, provided the honest agents fail independently, and pays a higher computational cost at scale: Weiszfeld's algorithm iterates \\(O(n)\\) work per step over multiple passes, versus a single \\(O(n)\\) pass for weighted mean.
 
 Agent selection before aggregation follows a scored composite:
 
@@ -148,21 +153,21 @@ Where \\(\\beta_j\\) weights expertise domain \\(j\\) by empirical performance d
 
 ### Failure Modes That Single-Agent Testing Won't Catch
 
-LLM societies produce emergent failure modes that are invisible when you evaluate agents individually. The {% term(url="https://arxiv.org/abs/2503.13657", def="Multi-Agent System Taxonomy: a systematic classification of 14 failure modes in multi-agent AI systems across 3 categories: specification failures, inter-agent misalignment, and verification failures") %}MAST{% end %} taxonomy (Cemri et al., 2025) catalogued 14 distinct failure modes across 3 categories from systematic evaluation of multi-agent systems: {% term(url="https://arxiv.org/abs/2503.13657", def="Failure Category 1 — Specification failures: misalignment between task specification and actual agent behavior, originating at the human-agent interface") %}FC1{% end %} (Specification failures — misalignment between task specification and agent behavior), {% term(url="https://arxiv.org/abs/2503.13657", def="Failure Category 2 — Inter-agent Misalignment: failures that arise from agent interactions rather than individual agent deficiencies; accounts for 67% of observed failures") %}FC2{% end %} (Inter-agent Misalignment — failures that arise from agent interactions rather than individual agent deficiencies), and {% term(url="https://arxiv.org/abs/2503.13657", def="Failure Category 3 — Verification failures: breakdowns in the oversight and validation pipeline that allow errors to propagate undetected") %}FC3{% end %} (Verification failures — breakdowns in the oversight and validation pipeline). The most important finding: 67% of observed failures were FC2, meaning they emerged from interaction patterns and were invisible when agents were evaluated in isolation. In ChatDev, a widely-used multi-agent coding system, only 25% of tasks produced correct outcomes under adversarial conditions — the rest failed at the inter-agent boundary. Four failure modes are worth designing against explicitly:
+LLM societies produce emergent failure modes that are invisible when you evaluate agents individually. The {% term(url="https://arxiv.org/abs/2503.13657", def="Multi-Agent System Taxonomy: a systematic classification of 14 failure modes in multi-agent AI systems across 3 categories: specification failures, inter-agent misalignment, and verification failures") %}MAST{% end %} taxonomy (Cemri et al., 2025) cataloged 14 distinct failure modes across 3 categories from systematic evaluation of multi-agent systems: {% term(url="https://arxiv.org/abs/2503.13657", def="Failure Category 1. Specification failures: misalignment between task specification and actual agent behavior, originating at the human-agent interface") %}FC1{% end %} (Specification failures: misalignment between task specification and agent behavior), {% term(url="https://arxiv.org/abs/2503.13657", def="Failure Category 2. Inter-agent Misalignment: failures that arise from agent interactions rather than individual agent deficiencies; about a third of observed failures") %}FC2{% end %} (Inter-agent Misalignment: failures that arise from agent interactions, with no individual agent deficient), and {% term(url="https://arxiv.org/abs/2503.13657", def="Failure Category 3. Verification failures: breakdowns in the oversight and validation pipeline that allow errors to propagate undetected") %}FC3{% end %} (Verification failures: breakdowns in the oversight and validation pipeline). The finding that matters here: about a third of observed failures were FC2, meaning they emerged from interaction patterns and were invisible when agents were evaluated in isolation. In ChatDev, a widely used multi-agent coding system, correctness on the paper's programming benchmark was as low as 25%. Four failure modes are worth designing against explicitly:
 
-**Sycophancy cascades**: Agents reinforce popular but incorrect positions through inter-agent signaling, creating false consensus. Detection signal: consensus quality rising faster than individual agent accuracy would predict. Mitigation: enforce independent generation before deliberation rounds, or use geometric median which is structurally resistant to coordinated drift.
+**Sycophancy cascades**: Agents reinforce popular but incorrect positions through inter-agent signaling, creating false consensus. Detection signal: consensus quality rising faster than individual agent accuracy would predict. Mitigation: enforce independent generation before deliberation rounds. A geometric median resists only a minority drifting together, so it stops guarding once the cascade reaches a majority.
 
-**Coordination failures under load**: Communication protocol breakdown creates cascading decision errors. This is not a reasoning failure — it is a throughput failure that looks like a reasoning failure in post-mortems. Detection signal: consensus quality degradation correlated with request volume rather than task complexity. Mitigation: load-aware escalation thresholds, not just quality-aware ones.
+**Coordination failures under load**: Communication protocol breakdown creates cascading decision errors. It is a throughput failure that looks like a reasoning failure in post-mortems. Detection signal: consensus quality degradation that tracks request volume while task complexity stays flat. Mitigation: escalation thresholds that are load-aware as well as quality-aware.
 
 **Adversarial evolution**: Attackers adapt to detection mechanisms over time. A Byzantine agent that learns your outlier detection threshold can stay just inside it while still skewing results. Mitigation: rotate detection algorithms and thresholds; do not publish the exact parameters to {% term(url="https://en.wikipedia.org/wiki/API", def="Application Programming Interface: a defined contract through which external callers interact with a system's capabilities") %}API{% end %} consumers.
 
-**Scale-dependent effects**: Governance mechanisms validated for 3–5 agents can fail at 20+ agents due to interaction complexity. As disagreement between agents increases with pool size, ConsensusQuality degrades in a predictable pattern — the variance in the denominator grows faster than the mean can absorb. Test your thresholds at production scale, not prototype scale:
+**Scale-dependent effects**: Governance mechanisms validated for 3–5 agents can fail at 20+ agents due to interaction complexity. As disagreement between agents increases with pool size, ConsensusQuality degrades in a predictable pattern: the spread \\(\sigma_k\\) grows faster than the mean \\(\mu_k\\) can absorb. Test your thresholds at production scale, not prototype scale:
 
 {% katex(block=true) %}
 \text{ConsensusQuality}(k) = \frac{1}{1 + \sigma_k / \mu_k}, \quad \mu_k = \tfrac{1}{n}\textstyle\sum_i |r_i(k)|
 {% end %}
 
-A ConsensusQuality reading that holds at five agents may drop significantly when the same protocol runs at twenty — the formula shows why. Calibrate escalation thresholds at your actual deployment size.
+A ConsensusQuality reading that holds at five agents may drop significantly when the same protocol runs at twenty, and the formula shows why. Calibrate escalation thresholds at your actual deployment size.
 
 ### Managing Governance Trade-offs
 
@@ -176,14 +181,13 @@ Governance optimization is multi-objective, and the objectives conflict:
 \max_{\text{protocol}} \sum_{i=1}^{4} w_i \cdot f_i(\text{protocol})
 {% end %}
 
-where \\(f_1\\) = decision accuracy, \\(f_2\\) = consensus speed, \\(f_3\\) = Byzantine robustness, \\(f_4\\) = scalability. No protocol maximizes all four simultaneously — the Pareto frontier is real and must be navigated against your specific deployment constraints. FinanceNet's conservative consensus threshold (0.75) for trading decisions vs. lower thresholds (0.55) for preliminary analysis is a deliberate operating point on this frontier, not an oversight.
+where \\(f_1\\) = decision accuracy, \\(f_2\\) = consensus speed, \\(f_3\\) = Byzantine robustness, \\(f_4\\) = scalability. No protocol maximizes all four at once; the Pareto frontier is real and must be navigated against your specific deployment constraints. FinanceNet's conservative consensus threshold (0.75) for trading decisions vs. lower thresholds (0.55) for preliminary analysis is a deliberate operating point on this frontier.
 
 ### Execution Physics and Supervisory Control
 
-The four-layer governance stack models semantic decision-making — it routes inputs, resolves disagreements, and logs decisions. It says nothing about the physical reality of execution. Unorchestrated multi-agent systems regularly produce cascading infrastructure failures that masquerade as reasoning errors: circular task delegation where agents hand off indefinitely, exponential retry storms under {% term(url="https://en.wikipedia.org/wiki/API", def="Application Programming Interface: a defined contract through which external callers interact with a system's capabilities") %}API{% end %} rate limits, and context window saturation where the shared working memory fills before agents have reached a decision. An arbitration agent cannot logically resolve a semantic deadlock if the underlying system is trapped in a circular delegation loop burning compute resources. The semantic layers have no mechanism to observe or interrupt this.
+The four-layer governance stack models semantic decision-making: it routes inputs, resolves disagreements, and logs decisions. It says nothing about the physical reality of execution. Unorchestrated multi-agent systems regularly produce cascading infrastructure failures that masquerade as reasoning errors: circular task delegation where agents hand off indefinitely, exponential retry storms under {% term(url="https://en.wikipedia.org/wiki/API", def="Application Programming Interface: a defined contract through which external callers interact with a system's capabilities") %}API{% end %} rate limits, and context window saturation where the shared working memory fills before agents have reached a decision. An arbitration agent cannot logically resolve a semantic deadlock if the underlying system is trapped in a circular delegation loop burning compute resources. The semantic layers have no mechanism to observe or interrupt this.
 
 {% mermaid() %}
-%%{init: {'theme': 'neutral'}}%%
 flowchart LR
     subgraph stack[Semantic Stack]
         P[Protocol Layer] --> D[Decision Layer]
@@ -205,9 +209,9 @@ flowchart LR
     SC ==> H
 {% end %}
 
-Robust governance requires a supervisory control layer running orthogonally to the semantic stack. This supervisor operates strictly on execution physics — monitoring token saturation, handoff latency, delegation graph depth, and retry frequency — without attempting to interpret the semantic content of agent exchanges. When anomalies breach operational thresholds, the supervisor must have the authority to halt runaway loops, enforce hard timeouts, or degrade gracefully to human oversight entirely independently of where the system sits in the semantic consensus process. Treating agent interactions as an autonomic infrastructure problem — where self-healing and hard constraint enforcement happen outside the deliberative loop — is what keeps a minor coordination glitch from becoming a system-wide failure. Implement the supervisory layer before tuning deliberation parameters; a well-calibrated consensus threshold is irrelevant if the execution substrate can collapse underneath it.
+Robust governance requires a supervisory control layer running orthogonally to the semantic stack. This supervisor operates strictly on execution physics, monitoring token saturation, handoff latency, delegation graph depth and retry frequency, without attempting to interpret the semantic content of agent exchanges. When anomalies breach operational thresholds, the supervisor must have the authority to halt runaway loops, enforce hard timeouts, or degrade gracefully to human oversight entirely independently of where the system sits in the semantic consensus process. Treating agent interactions as an autonomic infrastructure problem, with self-healing and hard constraint enforcement outside the deliberative loop, keeps a minor coordination glitch from becoming a system-wide failure. Implement the supervisory layer before tuning deliberation parameters; a well-calibrated consensus threshold is irrelevant if the execution substrate can collapse underneath it.
 
-One specific budget to set explicitly: arbitration is the highest-latency operation in the entire pipeline. Invoking a meta-agent to review the complete context of a deadlocked multi-agent debate requires transferring the full conversation state to a higher-order model — a large context window operation with non-trivial inference time. The supervisory layer must carry a dedicated timeout budget for arbitration that is separate from the timeout budgets for protocol and decision operations; if arbitration does not complete within that budget, the supervisor should degrade directly to human escalation rather than waiting for a semantic resolution that execution physics cannot support.
+One specific budget to set explicitly: arbitration is the highest-latency operation in the entire pipeline. Invoking a meta-agent to review the complete context of a deadlocked multi-agent debate requires transferring the full conversation state to a higher-order model, a large context window operation with non-trivial inference time. The supervisory layer must carry a dedicated timeout budget for arbitration that is separate from the timeout budgets for protocol and decision operations; if arbitration does not complete within that budget, the supervisor should degrade directly to human escalation and stop waiting for a semantic resolution that execution physics cannot support.
 
 ## Theoretical Foundations of Multi-Agent Consensus
 
@@ -220,12 +224,12 @@ One specific budget to set explicitly: arbitration is the highest-latency operat
 **Modified Condorcet Conditions**:
 1. **Independence**: Agent responses must be conditionally independent given the true answer
 2. **Competence**: Each agent must have probability \\(p > 0.5\\) of correct response
-3. **Output consistency**: Agents must generate outputs consistent with their underlying model state rather than adapting responses strategically to influence aggregation outcomes
+3. **Output consistency**: Agents must generate outputs consistent with their underlying model state, without adapting responses strategically to influence aggregation outcomes
 
 **In LLM contexts**, these conditions face unique challenges:
 - **Independence violation**: Agents trained on similar data may exhibit correlated errors
 - **Competence variation**: Agent reliability varies significantly across domains and task types
-- **Context-dependent drift**: LLM outputs shift based on conversation trajectory and prompt framing rather than a stable internal representation — output consistency is a function of interaction history, not just underlying model state
+- **Context-dependent drift**: LLM outputs shift based on conversation trajectory and prompt framing; output consistency depends on interaction history as well as on underlying model state
 
 **Robustness Extensions**: To handle condition violations, we need robust aggregation rules:
 
@@ -235,13 +239,13 @@ One specific budget to set explicitly: arbitration is the highest-latency operat
 {% end %}
 
 Where:
-- \\(\bar{p}_w \in (0,1)\\): Weighted average agent competence — a lower bound on collective accuracy under independent errors, not the collective decision probability itself
+- \\(\bar{p}_w \in (0,1)\\): Weighted average agent competence: a lower bound on collective accuracy under independent errors, distinct from the collective decision probability itself
 - \\(w_i \geq 0\\): Weight assigned to agent \\(i\\) (normalized, not all zero)
 - \\(p_i \in (0,1)\\): Agent \\(i\\)'s estimated competence (probability of being correct on individual decisions)
 
-**Note on scope**: The classical Condorcet result (collective accuracy exceeds individual accuracy as \\(n \to \infty\\)) requires agent independence and \\(p_i > 0.5\\). In LLM societies both conditions are often violated — correlated training data creates correlated errors, and agent competence varies by domain below or above the 0.5 threshold. This formula gives useful ranking intuition for protocol selection; treat it as a planning heuristic, not a precise probability estimate.
+**Note on scope**: The classical Condorcet result (collective accuracy exceeds individual accuracy as \\(n \to \infty\\)) requires agent independence and \\(p_i > 0.5\\). In LLM societies both conditions are often violated: correlated training data creates correlated errors, and agent competence varies by domain below or above the 0.5 threshold. This formula gives useful ranking intuition for protocol selection; treat it as a planning heuristic.
 
-**Engineering directive**: Treat weighted average competence as a protocol selection signal. When competence spread across agents is narrow — all \\(p_i\\) close to the same value — the aggregation method barely matters. When spread is high, one specialist agent reliably outperforms others in a specific domain — weight toward that specialist aggressively for tasks in that domain, even at the cost of Byzantine robustness, since you have more to gain from competence concentration than from adversarial tolerance.
+**Engineering directive**: Treat weighted average competence as a protocol selection signal. When competence spread across agents is narrow, with all \\(p_i\\) close to the same value, the aggregation method barely matters. When spread is high, one specialist agent reliably outperforms others in a specific domain; weight toward that specialist aggressively for tasks in that domain, even at the cost of Byzantine robustness, since you have more to gain from competence concentration than from adversarial tolerance.
 
 **Multi-Round Deliberation Dynamics:**
 
@@ -257,20 +261,20 @@ p_i(k+1) = p_i(k) + \eta_i \cdot \sum_{j \neq i} w_j(k) \cdot \text{InfoGain}_{j
 w_i(k+1) = \alpha \cdot \text{Trust}_i(k) + (1-\alpha-\beta) \cdot \text{Quality}_i(k) + \beta \cdot \text{Consistency}_i(k)
 {% end %}
 
-where \\(\alpha + \beta \leq 1\\). Setting \\(\beta = 0\\) recovers the single-round {% term(url="https://en.wikipedia.org/wiki/Byzantine_fault", def="Weighted Byzantine Fault Tolerance: a consensus protocol assigning dynamic weights to agents based on historical reliability and current quality, providing robustness against arbitrary failures or malicious behavior") %}WBFT{% end %} formula \\(w = \alpha \cdot \text{Trust} + (1-\alpha) \cdot \text{Quality}\\). The \\(\beta\\) term rewards agents that maintain stable positions across rounds — useful when deliberation can be gamed by agents that shift positions strategically.
+where \\(\alpha + \beta \leq 1\\). Setting \\(\beta = 0\\) recovers the single-round {% term(url="https://en.wikipedia.org/wiki/Byzantine_fault", def="Weighted Byzantine Fault Tolerance: a consensus protocol assigning dynamic weights to agents based on historical reliability and current quality, providing robustness against arbitrary failures or malicious behavior") %}WBFT{% end %} formula \\(w = \alpha \cdot \text{Trust} + (1-\alpha) \cdot \text{Quality}\\). The \\(\beta\\) term rewards agents that maintain stable positions across rounds, which helps when deliberation can be gamed by agents that shift positions strategically.
 
 **Consensus Quality Measurement:**
 {% katex(block=true) %}
 \text{ConsensusQuality}(k) = \frac{1}{1 + \frac{\sigma_k}{\mu_k + \varepsilon}}, \quad \mu_k = \frac{1}{n}\sum_{i=1}^n |r_i(k)|
 {% end %}
 
-Where \\(\sigma_k\\) is the sample standard deviation of agent responses \\(r_i(k)\\) in round \\(k\\), \\(\mu_k\\) is the mean of the *absolute* response values across all \\(n\\) agents — always non-negative, so no outer absolute value is needed — and \\(\varepsilon > 0\\) is a small stabilizer that keeps the formula well-defined when responses are near zero. In practice, set \\(\varepsilon\\) to the minimum meaningful response resolution for your task domain.
+Where \\(\sigma_k\\) is the sample standard deviation of agent responses \\(r_i(k)\\) in round \\(k\\), \\(\mu_k\\) is the mean of the *absolute* response values across all \\(n\\) agents (always non-negative, so no outer absolute value is needed), and \\(\varepsilon > 0\\) is a small stabilizer that keeps the formula well-defined when responses are near zero. In practice, set \\(\varepsilon\\) to the minimum meaningful response resolution for your task domain.
 
-*Measurement constraint*: computing \\(\sigma_k\\) and \\(\mu_k\\) is straightforward for numerical outputs — sentiment scores, probability estimates, rankings. For text responses, which are the majority of real multi-agent LLM outputs, computing these statistics requires projecting responses into a metric space via an embedding model and computing distances. This adds latency and introduces approximation error: two responses that disagree substantively but share vocabulary will appear more similar in embedding space than they are semantically. Where you are measuring ConsensusQuality on text outputs, treat the result as an approximation of agreement rather than a precise measurement. Calibrate your escalation threshold with headroom for this noise — a threshold that performs as intended at 0.75 on manually-labeled validation data may effectively behave as 0.65 on embedding-approximated ConsensusQuality in production.
+*Measurement constraint*: computing \\(\sigma_k\\) and \\(\mu_k\\) is straightforward for numerical outputs such as sentiment scores, probability estimates and rankings. For text responses, which are the majority of real multi-agent LLM outputs, computing these statistics requires projecting responses into a metric space via an embedding model and computing distances. This adds latency and introduces approximation error: two responses that disagree substantively but share vocabulary will appear more similar in embedding space than they are semantically. Where you are measuring ConsensusQuality on text outputs, treat the result as an approximation of agreement. Calibrate your escalation threshold with headroom for this noise: a threshold that performs as intended at 0.75 on manually-labeled validation data may effectively behave as 0.65 on embedding-approximated ConsensusQuality in production.
 
-**Engineering directive on measurement limits**: The variance-based formula above is a useful proxy for one-dimensional scalar outputs, but it fails dangerously for generative planning or high-dimensional state spaces. Standard deviation cannot distinguish between genuine semantic convergence and structural mimicry: if agents are sycophantically acquiescing rather than deliberating, variance collapses (\\(\sigma \to 0\\)) and ConsensusQuality rises toward 1 — a false positive for high-quality agreement. For complex output spaces, replace scalar variance with information-theoretic measures such as the Kullback-Leibler ({% term(url="https://en.wikipedia.org/wiki/Kullback%E2%80%93Leibler_divergence", def="Kullback-Leibler divergence: an information-theoretic measure of how much one probability distribution differs from a reference distribution; zero when distributions are identical") %}KL{% end %}) divergence or mutual information between agent semantic embeddings. If system entropy drops between rounds but no new facts were injected into the context, agents are acquiescing, not deliberating. The correct signal for genuine consensus is entropy reduction *correlated with external evidence incorporation*, not entropy reduction alone.
+**Engineering directive on measurement limits**: The variance-based formula above is a useful proxy for one-dimensional scalar outputs, but it fails dangerously for generative planning or high-dimensional state spaces. Standard deviation cannot distinguish between genuine semantic convergence and structural mimicry: if agents are sycophantically acquiescing, variance collapses (\\(\sigma \to 0\\)) and ConsensusQuality rises toward 1, a false positive for high-quality agreement. For complex output spaces, replace scalar variance with information-theoretic measures such as the Kullback-Leibler ({% term(url="https://en.wikipedia.org/wiki/Kullback%E2%80%93Leibler_divergence", def="Kullback-Leibler divergence: an information-theoretic measure of how much one probability distribution differs from a reference distribution; zero when distributions are identical") %}KL{% end %}) divergence or mutual information between agent semantic embeddings. If system entropy drops between rounds but no new facts were injected into the context, agents are acquiescing. The correct signal for genuine consensus is entropy reduction that coincides with *new external evidence entering the context*.
 
-**Engineering directive**: A ConsensusQuality below your escalation threshold is a routing decision, not a failure state. The formula tells you to escalate; it does not tell you the system is broken. Budget for escalation latency explicitly in your design — ConsensusQuality will regularly fall below threshold on genuinely ambiguous inputs, and treating escalation as exceptional will cause the governance architecture to underperform in normal operation.
+**Engineering directive**: A ConsensusQuality below your escalation threshold is a routing decision. The formula tells you to escalate; it does not tell you the system is broken. Budget for escalation latency explicitly in your design: ConsensusQuality will regularly fall below threshold on genuinely ambiguous inputs, and treating escalation as exceptional will cause the governance architecture to underperform in normal operation.
 
 **Termination Condition:**
 {% katex(block=true) %}
@@ -290,11 +294,11 @@ Where:
 
 *Round 1:* Initial sentiment scores diverge widely (EconAgent: +0.1, NewsAgent: -0.4, GeneralistAgent: +0.3), giving ConsensusQuality(1) = 0.43.
 
-*Round 2:* After information exchange, EconAgent incorporates NewsAgent's regulatory concerns (InfoGain = 0.7), updating competence: \\(p_{econ}(2) = 0.85 + 0.1 \\cdot 0.72 \\cdot 0.7 = 0.90\\). Revised scores converge (EconAgent: -0.10, NewsAgent: -0.15, GeneralistAgent: -0.20), giving \\(\sigma_2 = 0.05\\), \\(\mu_2 = 0.15\\), ConsensusQuality(2) = \\(1/(1 + 0.05/0.15) = 0.75\\).
+*Round 2:* After information exchange, EconAgent incorporates NewsAgent's regulatory concerns (InfoGain = 0.7), updating competence: \\(p_{econ}(2) = 0.85 + 0.1 \\cdot 0.73 \\cdot 0.7 = 0.90\\). Revised scores converge (EconAgent: -0.10, NewsAgent: -0.15, GeneralistAgent: -0.22), giving \\(\sigma_2 \approx 0.060\\), \\(\mu_2 \approx 0.157\\), ConsensusQuality(2) \\(\approx 1/(1 + 0.060/0.157) = 0.72\\), still below \\(\tau = 0.75\\), so deliberation continues.
 
-*Round 3:* Final convergence (EconAgent: -0.06, NewsAgent: -0.07, GeneralistAgent: -0.09), giving \\(\sigma_3 \approx 0.015\\), \\(\mu_3 \approx 0.073\\), ConsensusQuality(3) \\(\approx 0.83 > \tau = 0.75\\) — deliberation terminates with collective sentiment: -0.07.
+*Round 3:* Final convergence (EconAgent: -0.06, NewsAgent: -0.07, GeneralistAgent: -0.09), giving \\(\sigma_3 \approx 0.015\\), \\(\mu_3 \approx 0.073\\), ConsensusQuality(3) \\(\approx 0.83 > \tau = 0.75\\), and deliberation terminates with collective sentiment: -0.07.
 
-**Connecting the Examples**: The Apple earnings analysis above (escalation to arbitration under ConsensusQuality = 0.45) could benefit from multi-round deliberation if time permits, using this merger analysis framework. When consensus quality falls below 0.55, the system can choose between immediate arbitration (fast) or multi-round deliberation (thorough) based on time constraints and decision stakes.
+**Connecting the Examples**: The Apple earnings analysis above (escalation to arbitration under ConsensusQuality = 0.43) could benefit from multi-round deliberation if time permits, using this merger analysis framework. When consensus quality falls below 0.55, the system can choose between immediate arbitration (fast) or multi-round deliberation (thorough) based on time constraints and decision stakes.
 
 **ConsensusQuality Calculation**: For Round 1 scores (+0.1, -0.4, +0.3), we first calculate the standard deviation (\\(\sigma_1 \approx 0.36\\)) and the mean of the absolute values (\\(\mu_1 \approx 0.27\\)). Our consensus quality is defined as:
 
@@ -309,7 +313,7 @@ This gives ConsensusQuality(1) = \\(1 / (1 + \\sigma_1/\\mu_1)\\) = 1 / (1 + 0.3
 <script>
 (function(){
 var cv=document.getElementById('anim-cq-deliberation'),cx=cv.getContext('2d');
-var RD=[[0.10,-0.40,0.30],[-0.10,-0.15,-0.20],[-0.06,-0.07,-0.09]];
+var RD=[[0.10,-0.40,0.30],[-0.10,-0.15,-0.22],[-0.06,-0.07,-0.09]];
 var TAU=0.75,NAMES=['EconAgent','NewsAgent','Generalist'],COLS=['#2980b9','#e67e22','#27ae60'];
 var HOLD=80,TRANS=60,PER=140,W,H,fr=0;
 var TOT=PER*(RD.length-1)+HOLD;
@@ -402,13 +406,13 @@ window.addEventListener('resize',function(){if(fr>0){setup();}});
 </script>
 </div>
 
-**When deliberation degrades accuracy.** The multi-round model above assumes that deliberation converges toward better answers. This assumption breaks under a specific condition: social acquiescence — agents revising their positions to align with perceived group preference rather than genuine information gain. Wynn et al. (ICML MAS Workshop, 2025) found that structured debate between LLM agents can *decrease* collective accuracy compared to independent aggregation, and that consensus emergence — rising ConsensusQuality scores — correlates with performance degradation when acquiescence is the driver. The diagnostic: if ConsensusQuality rises faster than individual agent response quality would predict, acquiescence is likely operating. A practical counter-measure is enforced divergence: require agents to state explicit disagreement with the majority position before any round where they update their view, and weight round-over-round position changes negatively when calculating \\(w_i(k+1)\\) — the consistency term \\(\beta\\) in the dynamic weight update captures exactly this. Treating rising ConsensusQuality as inherently a positive signal is the error; treat it as a routing question instead: high ConsensusQuality via genuine convergence is a termination signal, high ConsensusQuality via social acquiescence is a failure mode requiring independent re-evaluation.
+**When deliberation degrades accuracy.** The multi-round model above assumes that deliberation converges toward better answers. This assumption breaks under a specific condition: social acquiescence, where agents revise their positions to match perceived group preference without new information. Wynn et al. (ICML MAS Workshop, 2025) found that structured debate between LLM agents can *decrease* collective accuracy compared to independent aggregation, and that consensus emergence, seen as rising ConsensusQuality scores, correlates with performance degradation when acquiescence is the driver. The diagnostic: if ConsensusQuality rises faster than individual agent response quality would predict, acquiescence is likely operating. A practical counter-measure is enforced divergence: require agents to state explicit disagreement with the majority position before any round where they update their view, and weight round-over-round position changes negatively when calculating \\(w_i(k+1)\\); the consistency term \\(\beta\\) in the dynamic weight update captures exactly this. Treating rising ConsensusQuality as inherently a positive signal is the error; treat it as a routing question instead: high ConsensusQuality via genuine convergence is a termination signal, high ConsensusQuality via social acquiescence is a failure mode requiring independent re-evaluation.
 
 ### Byzantine Social Choice Theory
 
 **Problem Statement**: Design mechanisms that produce good collective decisions even when some participants are malicious or compromised.
 
-**Impossibility Results**: Arrow's theorem applies to LLM societies - no aggregation rule can simultaneously satisfy:
+**Impossibility Results**: Arrow's theorem applies to LLM societies: no aggregation rule can simultaneously satisfy:
 - **Universality**: Works for all possible preference profiles
 - **Unanimity**: If all agents prefer A over B, the collective choice reflects this
 - **Independence of Irrelevant Alternatives**: The choice between A and B depends only on agents' preferences over A and B
@@ -420,11 +424,11 @@ window.addEventListener('resize',function(){if(fr>0){setup();}});
 
 **Engineering directive**: The outlier threshold \\(\lambda\\) is your primary tuning lever. Set it too tight and you will penalize legitimate minority perspectives; too loose and adversarial agents accumulate influence round by round. Calibrate \\(\lambda\\) by injecting known-bad outputs into a test harness and measuring how many rounds before detection. If detection takes more than two rounds on synthetic adversarial inputs, tighten \\(\lambda\\) before production deployment.
 
-**Correlated failure risk**: Standard {% term(url="https://en.wikipedia.org/wiki/Byzantine_fault", def="Byzantine Fault Tolerance: a system property enabling correct operation even when some components fail or act maliciously in arbitrary, unpredictable ways") %}BFT{% end %} assumes agent failures are independent — that failures are caused by a distinct adversary rather than by shared training. In LLM collectives, this assumption routinely fails. Agents trained on similar corpora or aligned via similar reinforcement pipelines share latent hallucination triggers: they fail on the same categories of inputs, for the same underlying reasons, and in the same direction. When an ensemble is highly correlated, agents will hallucinate in unison, and the geometric median will classify this coordinated failure as consensus — actively trimming the orthogonal view that may be correct. The dynamic weight equation has no independence parameter by default; robust aggregation requires measuring the covariance of agent error histories across tasks, explicitly penalizing agents that consistently fail together, and weighting orthogonal reasoning to prevent correlated consensus collapse. Never rely on geometric median Byzantine guarantees until you have empirically tested your ensemble's statistical independence on the specific task types you plan to deploy.
+**Correlated failure risk**: Standard {% term(url="https://en.wikipedia.org/wiki/Byzantine_fault", def="Byzantine Fault Tolerance: a system property enabling correct operation even when some components fail or act maliciously in arbitrary, unpredictable ways") %}BFT{% end %} assumes agent failures are independent, caused by a distinct adversary and unrelated to shared training. In LLM collectives, this assumption routinely fails. Agents trained on similar corpora or aligned via similar reinforcement pipelines share latent hallucination triggers: they fail on the same categories of inputs, for the same underlying reasons, and in the same direction. When an ensemble is highly correlated, agents will hallucinate in unison, and the geometric median will classify this coordinated failure as consensus, actively trimming the orthogonal view that may be correct. The dynamic weight equation has no independence parameter by default; robust aggregation requires measuring the covariance of agent error histories across tasks, explicitly penalizing agents that consistently fail together, and weighting orthogonal reasoning to prevent correlated consensus collapse. Never rely on geometric median Byzantine guarantees until you have empirically tested your ensemble's statistical independence on the specific task types you plan to deploy.
 
 ### Computational Social Choice for LLMs
 
-**Generative Social Choice**: Recent work extends social choice theory to text generation, where the goal is producing text that optimally represents diverse viewpoints rather than selecting from pre-existing options.
+**Generative Social Choice**: Recent work extends social choice theory to text generation, where the goal is producing text that optimally represents diverse viewpoints, without restricting the choice to pre-existing options.
 
 **Key Innovation**: Instead of choosing between discrete alternatives, we generate new text that satisfies collective preferences:
 
@@ -445,9 +449,9 @@ Where:
 - \\(w_i \geq 0\\): Weight of agent \\(i\\) (weights summing to 1 for normalization)
 - \\(U_i(t) \in \mathbb{R}\\): Agent \\(i\\)'s utility function for text \\(t\\) (higher values indicate stronger preference)
 
-**In practice**, implementing generative social choice requires three stages: (1) learn each agent's utility function \\(U_i\\) from partial preference samples using a neural preference model or ranking-based approach; (2) optimize in text space by initializing a candidate response and iterating gradient ascent on the social welfare objective, projecting each update back into valid text via a language model; (3) validate that the final output maintains semantic coherence and reasonably represents the aggregate preferences. The optimization in step 2 is the hard part — the text space is discrete and the projection step can introduce drift from the true welfare maximum.
+**In practice**, implementing generative social choice requires three stages: (1) learn each agent's utility function \\(U_i\\) from partial preference samples using a neural preference model or ranking-based approach; (2) optimize in text space by initializing a candidate response and iterating gradient ascent on the social welfare objective, projecting each update back into valid text via a language model; (3) validate that the final output maintains semantic coherence and reasonably represents the aggregate preferences. The optimization in step 2 is the hard part: the text space is discrete and the projection step can introduce drift from the true welfare maximum.
 
-**Engineering directive**: Generative social choice is currently a research-stage technique for most production systems. Use it when you need the output to represent a genuine synthesis of heterogeneous agent viewpoints — policy simulations, multi-stakeholder reports — not for speed-critical routing or binary classification decisions where weighted voting is simpler and faster. The utility function learning step (stage 1) requires interaction data you may not have early in deployment; plan for a warm-up period where you collect preference samples before enabling full generative aggregation.
+**Engineering directive**: Generative social choice is currently a research-stage technique for most production systems. Use it when you need the output to represent a genuine synthesis of heterogeneous agent viewpoints, as in policy simulations and multi-stakeholder reports. For speed-critical routing or binary classification, weighted voting is simpler and faster. The utility function learning step (stage 1) requires interaction data you may not have early in deployment; plan for a warm-up period where you collect preference samples before enabling full generative aggregation.
 
 ## Emergent Behaviors and Phase Transitions
 
@@ -463,7 +467,7 @@ Where:
 - \\(i\\): Imaginary unit (\\(\sqrt{-1}\\)), used in complex exponential representation
 - \\(|\cdot|\\): Magnitude of complex number (measures coordination strength)
 
-This captures coordination - critical for spotting tipping points before governance collapse.
+This captures coordination, which is how tipping points show up before governance collapses.
 
 **Critical Phenomena:**
 - **Below threshold**: Diverse, incoherent responses  
@@ -471,7 +475,7 @@ This captures coordination - critical for spotting tipping points before governa
 - **Above threshold**: Stable consensus but reduced adaptability
 
 <div style="margin:1.5em 0;">
-<canvas id="anim-phase-transition" aria-label="Interactive compass needles: 12 agents each shown as an arrow on a circular face. A coupling slider below lets the reader dial K from 0 to 0.25. Below the critical point (K near 0.025) needles spin independently and phi stays low. Above it needles lock to a shared direction, phi rises through the tau threshold, and all arrows turn green." style="width:100%; aspect-ratio:700/290; border:1px solid #e0e0e0; border-radius:4px; background:#fff; display:block;"></canvas>
+<canvas id="anim-phase-transition" aria-label="Interactive compass needles: 12 agents each shown as an arrow on a circular face. A coupling slider below lets the reader dial K from 0 to 0.05. Below the critical point (K near 0.025) needles spin independently and phi stays low. Above it needles lock to a shared direction, phi rises through the tau threshold, and all arrows turn green." style="width:100%; aspect-ratio:700/290; border:1px solid #e0e0e0; border-radius:4px; background:#fff; display:block;"></canvas>
 <div style="display:flex;align-items:center;gap:10px;margin-top:8px;padding:0 6px;font-family:sans-serif;">
 <span style="font-size:12px;color:#555;white-space:nowrap;">Coupling K</span>
 <input type="range" id="anim-pt-k" min="0" max="0.05" step="0.001" value="0.01" style="flex:1;cursor:pointer;">
@@ -587,25 +591,25 @@ window.addEventListener('resize',function(){setup();});
 </script>
 </div>
 
-Understanding these transitions enables proactive governance adjustment - *AgentNet*'s trust adaptation and *{% term(url="https://arxiv.org/abs/2506.04133v3", def="Trust, Risk, and Security Management: a framework integrating oversight, privacy, and operational governance directly into multi-agent AI pipelines") %}TRiSM{% end %}*'s monitoring can detect approaching phase boundaries.
+Understanding these transitions enables proactive governance adjustment: *AgentNet*'s trust adaptation and *{% term(url="https://arxiv.org/abs/2506.04133v3", def="Trust, Risk, and Security Management: a framework integrating oversight, privacy, and operational governance directly into multi-agent AI pipelines") %}TRiSM{% end %}*'s monitoring can detect approaching phase boundaries.
 
 ## The Role of the Human Cognitive Director in Machine Governance
 
-While LLM societies can operate autonomously, the human engineer serves as the **Cognitive Director** - the architect and ultimate guardian of the governance system. This role builds directly on the [adversarial intuition framework](/blog/adversarial-intuition-antifragile-ai-systems/) for human-AI collaboration.
+While LLM societies can operate autonomously, the human engineer serves as the **Cognitive Director**: the architect and ultimate guardian of the governance system. This role builds directly on the [adversarial intuition framework](/blog/adversarial-intuition-antifragile-ai-systems/) for human-AI collaboration.
 
 ### Parameter Setting and Initial Calibration
 
 The Cognitive Director establishes the foundational parameters that govern the system's decision-making:
 
-**Risk Threshold Calibration:** Start by estimating the actual cost of a decision error in your domain — financial impact, reputation risk, downstream cascade potential. From that cost estimate, derive escalation thresholds that optimize the error-versus-efficiency tradeoff: a high-cost domain warrants conservative consensus thresholds (FinanceNet uses 0.75 for trading decisions); a lower-stakes domain can afford higher throughput with looser thresholds (0.55 for preliminary analysis). Set Byzantine detection sensitivity by calibrating acceptable false-positive tolerance — over-sensitive detection erodes throughput; under-sensitive detection lets adversarial agents accumulate influence. Review and adjust thresholds after each significant governance incident.
+**Risk Threshold Calibration:** Start by estimating the actual cost of a decision error in your domain: financial impact, reputation risk, downstream cascade potential. From that cost estimate, derive escalation thresholds that optimize the error-versus-efficiency tradeoff: a high-cost domain warrants conservative consensus thresholds (FinanceNet uses 0.75 for trading decisions); a lower-stakes domain can afford higher throughput with looser thresholds (0.55 for preliminary analysis). Set Byzantine detection sensitivity by calibrating acceptable false-positive tolerance: over-sensitive detection erodes throughput, and under-sensitive detection lets adversarial agents accumulate influence. Review and adjust thresholds after each significant governance incident.
 
 ### Adversarial Intuition in Governance Monitoring
 
 The human applies [adversarial intuition](/blog/adversarial-intuition-antifragile-ai-systems/) to monitor the Audit Layer, detecting subtle failure modes that automated systems miss:
 
-* **Sycophancy Detection:** When FinanceNet agents begin converging too quickly on market sentiment, the Cognitive Director recognizes this as potential sycophancy cascade - agents reinforcing each other rather than maintaining independent analysis.
+* **Sycophancy Detection:** When FinanceNet agents begin converging too quickly on market sentiment, the Cognitive Director recognizes this as a potential sycophancy cascade: agents reinforcing each other and dropping their independent analysis.
 
-* **Emergent Bias Recognition:** The human notices that the society consistently underweights geopolitical risks in emerging markets, despite individual agents having relevant knowledge. This system-level bias emerges from interaction patterns, not individual agent limitations.
+* **Emergent Bias Recognition:** The human notices that the society consistently underweights geopolitical risks in emerging markets, despite individual agents having relevant knowledge. This system-level bias emerges from interaction patterns, with no single agent at fault.
 
 ### Ultimate Arbitration Authority
 
@@ -616,7 +620,7 @@ The Cognitive Director intervenes when machine governance reaches its limits:
 - Adjust agent weights based on observed performance patterns  
 - Temporarily suspend autonomous operation during unprecedented market conditions
 
-**Deadlock Resolution:** When the Arbitration Layer fails to resolve conflicts, the human steps in with meta-cognitive capabilities - understanding not just what the agents disagree about, but *why* their reasoning frameworks are incompatible.
+**Deadlock Resolution:** When the Arbitration Layer fails to resolve conflicts, the human steps in with meta-cognitive capabilities: understanding what the agents disagree about and *why* their reasoning frameworks are incompatible.
 
 This human-AI partnership ensures that machine governance remains aligned with human values while using the full computational reach of the collective.
 
@@ -628,7 +632,7 @@ Governance in LLM societies raises profound questions about accountability, fair
 
 **The Paradox of Individual Fairness:** Even when individual agents are unbiased, their interactions can produce systematically biased collective outcomes.
 
-**FinanceNet Example:** Each agent individually processes news articles fairly across different geographic regions. However, their collective interaction patterns inadvertently amplify Western financial news sources - not due to individual bias, but because these sources get referenced more frequently in inter-agent deliberation, creating a feedback loop that underweights emerging market perspectives.
+**FinanceNet Example:** Each agent individually processes news articles fairly across different geographic regions. However, their collective interaction patterns inadvertently amplify Western financial news sources. No agent is biased on its own; these sources get referenced more frequently in inter-agent deliberation, creating a feedback loop that underweights emerging market perspectives.
 
 **Mathematical Framework for Bias Detection:**
 Let \\(B_{Collective}\\) represent collective bias and \\(B_{Individual}^{(i)}\\) represent individual agent biases:
@@ -644,7 +648,7 @@ Where:
 
 The inequality captures how interaction topology and aggregation mechanisms can amplify or create biases that don't exist at the individual level.
 
-The mechanism behind this emergent bias is social norm dynamics, not just aggregation math. Ashery et al. (Science Advances, 2025) demonstrated experimentally that individually unbiased agents develop systematic collective bias through iterative interaction: each agent updates its position based on observed peer behavior, and a committed minority holding a biased position can flip the majority's expressed position within approximately 15 rounds — even when individual agents start from neutral priors. The critical engineering implication: Byzantine Fault Tolerance mechanisms protect against outliers that deviate from the consensus, but they actively suppress the signal that social norm dynamics are operating. An agent cluster drifting together toward a biased position looks like consensus formation to {% term(url="https://en.wikipedia.org/wiki/Byzantine_fault", def="Weighted Byzantine Fault Tolerance: a consensus protocol assigning dynamic weights to agents based on historical reliability and current quality, providing robustness against arbitrary failures or malicious behavior") %}WBFT{% end %} — it passes the Byzantine filter while producing a systematically distorted output. Detecting this requires auditing the *trajectory* of opinion evolution across rounds, not just the final distribution. A healthy deliberation shows diversity narrowing toward a well-grounded center; emergent bias shows coordinated drift in a direction that no single agent would have chosen in isolation.
+The mechanism behind this emergent bias is social norm dynamics as well as aggregation math. Ashery et al. (Science Advances, 2025) demonstrated experimentally that individually unbiased agents develop systematic collective bias through iterative interaction: each agent updates its position based on observed peer behavior, and a committed minority holding a biased position can flip the majority's expressed position within approximately 15 rounds, even when individual agents start from neutral priors. The critical engineering implication: Byzantine Fault Tolerance mechanisms protect against outliers that deviate from the consensus, but they actively suppress the signal that social norm dynamics are operating. An agent cluster drifting together toward a biased position looks like consensus formation to {% term(url="https://en.wikipedia.org/wiki/Byzantine_fault", def="Weighted Byzantine Fault Tolerance: a consensus protocol assigning dynamic weights to agents based on historical reliability and current quality, providing robustness against arbitrary failures or malicious behavior") %}WBFT{% end %}: it passes the Byzantine filter while producing a systematically distorted output. Detecting this requires auditing the *trajectory* of opinion evolution across rounds as well as the final distribution. A healthy deliberation shows diversity narrowing toward a well-grounded center; emergent bias shows coordinated drift in a direction that no single agent would have chosen in isolation.
 
 ### Accountability in Autonomous Collectives
 
@@ -665,11 +669,11 @@ The mechanism behind this emergent bias is social norm dynamics, not just aggreg
 
 **The Evolution Problem:** Self-modifying governance systems risk optimizing for goals that diverge from human values over time.
 
-**Goodhart's Law in Governance:** When a measure becomes a target, it ceases to be a good measure. If we optimize governance systems for "decision accuracy," they might learn to game the accuracy metric rather than make genuinely better decisions.
+**Goodhart's Law in Governance:** When a measure becomes a target, it ceases to be a good measure. If we optimize governance systems for "decision accuracy," they might learn to game the accuracy metric without making better decisions.
 
-**FinanceNet Example:** The evolutionary governance algorithm discovers that making extremely confident predictions (even if slightly less accurate) receives higher fitness scores because it reduces escalation costs. Over time, the system evolves toward overconfidence rather than better decision-making.
+**FinanceNet Example:** The evolutionary governance algorithm discovers that making extremely confident predictions (even if slightly less accurate) receives higher fitness scores because it reduces escalation costs. Over time, the system drifts toward overconfidence.
 
-**Value Alignment Safeguards:** Track what the system is actually optimizing for over time by measuring its revealed optimization targets against your original intent baselines. Watch specifically for gaming behaviors: accuracy gaming (making confident predictions to avoid escalation costs) and confidence inflation (systematic overstatement of certainty). Both are detectable as divergence between expressed confidence and observed outcome accuracy. Periodically sample recent decisions for human evaluation — if human satisfaction with outcomes consistently falls below your alignment threshold, initiate a governance reset: revert to earlier parameters, re-examine the fitness function, and re-calibrate before resuming autonomous operation.
+**Value Alignment Safeguards:** Track what the system is actually optimizing for over time by measuring its revealed optimization targets against your original intent baselines. Watch specifically for gaming behaviors: accuracy gaming (making confident predictions to avoid escalation costs) and confidence inflation (systematic overstatement of certainty). Both are detectable as divergence between expressed confidence and observed outcome accuracy. Periodically sample recent decisions for human evaluation. If human satisfaction with outcomes consistently falls below your alignment threshold, initiate a governance reset: revert to earlier parameters, re-examine the fitness function, and re-calibrate before resuming autonomous operation.
 
 ### Systemic Risk Amplification
 
@@ -680,12 +684,12 @@ The mechanism behind this emergent bias is social norm dynamics, not just aggreg
 ### Toward Responsible Governance Engineering
 
 **Precautionary Principles:**
-1. **Graceful Degradation:** Governance systems should fail safely, defaulting to human oversight rather than autonomous operation
+1. **Graceful Degradation:** Governance systems should fail safely, defaulting to human oversight
 2. **Transparency by Design:** Decision processes should be explainable to stakeholders, even when technically complex
-3. **Value Anchoring:** Core human values should be hardcoded as constraints rather than learned objectives
-4. **Democratic Input:** Governance parameters should reflect input from affected communities, not just technical optimization
+3. **Value Anchoring:** Core human values should be hardcoded as constraints, never learned as objectives
+4. **Democratic Input:** Governance parameters should reflect input from affected communities as well as technical optimization
 
-The goal is not perfect governance - an impossible standard - but *responsible* governance that acknowledges its limitations and maintains appropriate human oversight and value alignment.
+Perfect governance is an impossible standard. The goal is *responsible* governance that acknowledges its limitations and maintains appropriate human oversight and value alignment.
 
 ---
 
@@ -694,18 +698,18 @@ The goal is not perfect governance - an impossible standard - but *responsible* 
 ### Key Insights
 
 - **Decision architecture is destiny.** Weighted voting optimizes multi-step reasoning; semantic consensus excels at knowledge synthesis.  
-- **Emergent risk is real.** Multi-agent collectives can undergo phase transitions in behavior - single-agent testing won't catch them.  
-- **Robust aggregation is achievable.** Embedding-based trimmed means and geometric medians protect against up to \\(\\lfloor (n-1)/2 \\rfloor\\) adversaries.  
+- **Emergent risk is real.** Multi-agent collectives can undergo phase transitions in behavior that single-agent testing will not catch.  
+- **Robust aggregation is achievable.** Geometric medians protect against up to \\(\\lfloor (n-1)/2 \\rfloor\\) adversaries, and embedding-based trimmed means against as many as they trim.  
 - **Layered governance scales.** Four-layer architectures (protocol, decision rule, arbitration, audit) isolate faults and adapt.  
 - **No perfect rule exists.** Arrow's theorem still applies, but generative social choice and mechanism design yield constructive compromises.
 
 ### Engineering Resilient Machine Democracies
 
-The governance problem in LLM societies is not optional. As these systems move from research demonstrations into production workflows — research pipelines, policy simulations, autonomous infrastructure — the decision mechanisms crystallize into hard dependencies. Choosing the wrong aggregation rule, setting Byzantine thresholds without testing at production scale, or failing to monitor for sycophancy cascades are engineering mistakes with consequences proportional to deployment scope.
+The governance problem in LLM societies is not optional. As these systems move from research demonstrations into production workflows such as research pipelines, policy simulations and autonomous infrastructure, the decision mechanisms crystallize into hard dependencies. Choosing the wrong aggregation rule, setting Byzantine thresholds without testing at production scale, or failing to monitor for sycophancy cascades are engineering mistakes with consequences proportional to deployment scope.
 
-The concrete starting points: use weighted voting as the default and measure whether your agents have meaningfully different competence profiles — if they do not, the weighted machinery is overhead rather than value. Add the consistency term (\\(\beta > 0\\)) when you observe sycophancy signatures in your logs. Test Byzantine thresholds at the agent counts you actually plan to deploy, not at the prototype scale you tested during development. Budget for escalation as a normal code path, not an exception handler. Monitor the antifragility index, even qualitatively — if your governance incidents are increasing faster than your detection capability, the system is not anti-fragile; it is accumulating debt.
+The concrete starting points: use weighted voting as the default and measure whether your agents have meaningfully different competence profiles; if they do not, the weighted machinery is pure overhead. Add the consistency term (\\(\beta > 0\\)) when you observe sycophancy signatures in your logs. Test Byzantine thresholds at the agent counts you actually plan to deploy, which is rarely the prototype scale you tested during development. Budget for escalation as a normal code path. Monitor the antifragility index, even qualitatively. Governance incidents that grow faster than your detection capability mean the system is accumulating debt.
 
-The frameworks surveyed here — *TalkHier*, *AgentNet*, *SagaLLM*, *{% term(url="https://arxiv.org/abs/2506.04133v3", def="Trust, Risk, and Security Management: a framework integrating oversight, privacy, and operational governance directly into multi-agent AI pipelines") %}TRiSM{% end %}* — are implementation starting points, not solved problems. The mathematics provides the design vocabulary. What keeps the system governed is the engineer who knows when the vocabulary has reached the edge of its coverage, and who has built the escalation path for when it does.
+The frameworks surveyed here, *TalkHier*, *AgentNet*, *SagaLLM*, *{% term(url="https://arxiv.org/abs/2506.04133v3", def="Trust, Risk, and Security Management: a framework integrating oversight, privacy, and operational governance directly into multi-agent AI pipelines") %}TRiSM{% end %}*, are implementation starting points, and none of them is a solved problem. The mathematics provides the design vocabulary. What keeps the system governed is the engineer who knows when the vocabulary has reached the edge of its coverage, and who has built the escalation path for when it does.
 
 ---
 
@@ -772,7 +776,7 @@ The frameworks surveyed here — *TalkHier*, *AgentNet*, *SagaLLM*, *{% term(url
 **2025–2026 Failure Modes and Governance**:
 
 17. **Cemri, M., et al.** (2025). *MAST: A Multi-Agent System Taxonomy for Failure Mode Analysis*. [arXiv:2503.13657](https://arxiv.org/abs/2503.13657)  
-    *Systematic taxonomy of 14 failure modes in 3 categories; 67% of failures are inter-agent (FC2), invisible in single-agent evaluation.*
+    *Systematic taxonomy of 14 failure modes in 3 categories; about a third of failures are inter-agent (FC2), invisible in single-agent evaluation.*
 
 18. **Bracale, G., et al.** (2026). *Institutional Governance for Multi-Agent AI Collectives*. [arXiv:2601.11369](https://arxiv.org/abs/2601.11369)  
     *Prompt-only constitutional governance produces zero reduction in collusion; institutional governance graph reduces severe collusion from 50% to 5.6%.*
@@ -781,4 +785,4 @@ The frameworks surveyed here — *TalkHier*, *AgentNet*, *SagaLLM*, *{% term(url
     *Individually unbiased agents develop systematic collective bias through social norm dynamics; committed minority flips majority position by round 15; BFT mechanisms suppress the detection signal.*
 
 20. **Wynn, O., et al.** (2025). *Talk Isn't Always Cheap: Understanding Failure Modes in Multi-Agent Debate*. ICML MAS Workshop 2025. [arXiv:2509.05396](https://arxiv.org/abs/2509.05396)  
-    *Structured debate can decrease collective accuracy under social acquiescence; consensus emergence correlates with performance degradation when agents revise positions to align with group preference rather than evidence.*
+    *Structured debate can decrease collective accuracy under social acquiescence; consensus emergence correlates with performance degradation when agents revise positions to align with group preference in the absence of new evidence.*

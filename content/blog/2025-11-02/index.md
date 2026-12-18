@@ -1,13 +1,14 @@
 +++
 authors = [ "Yuriy Polyulya" ]
 title = "Production Operations: Fraud, Multi-Region & Operational Excellence"
-description = "Taking ad platforms from design to production at scale. Deep dive into pattern-based fraud detection (20-30% bot filtering), active-active multi-region deployment with 2-5min failover, zero-downtime schema evolution, clock synchronization for financial ledgers, observability with error budgets, zero-trust security, and chaos engineering validation."
+description = "What an ad platform needs between the design and production at scale: pattern-based fraud detection (20-30% bot filtering), multi-region deployment with automatic failover in about three minutes, zero-downtime schema evolution, clock synchronization for financial ledgers, observability with error budgets, zero-trust security, and failure-injection testing."
 date = 2025-11-02
+updated = 2026-12-13
 slug = "ads-platform-part-4-production"
 draft = false
 
 [taxonomies]
-tags = ["distributed-systems", "anomaly-detection", "architecture", "ads-tech"]
+tags = ["distributed-systems", "reliability", "architecture"]
 series = ["architecting-ads-platforms"]
 
 [extra]
@@ -19,7 +20,7 @@ series_title = "Architecting Real-Time Ads Platform"
 
 ## Introduction: From Design to Production
 
-**Architecture on paper ≠ production system.** You can design the most elegant distributed architecture - perfect latency budgets, optimal caching strategies, fair auction mechanisms - and it will fail in production without addressing operational realities.
+**Architecture on paper ≠ production system.** You can design the most elegant distributed architecture (perfect latency budgets, optimal caching strategies, fair auction mechanisms) and it will fail in production without addressing operational realities.
 
 **The gap between design and production:**
 
@@ -32,12 +33,12 @@ Most architecture discussions focus on the "happy path":
 
 Production systems face harsher realities:
 
-- **Malicious traffic**: Bot farms generate 20-30% of all clicks, draining advertiser budgets and wasting RTB bandwidth (64.8PB/month of fraudulent DSP calls)
+- **Malicious traffic**: Bot farms generate 20-30% of all ad requests, draining advertiser budgets and wasting RTB bandwidth (64.8PB/month of fraudulent DSP calls)
 - **Regional failures**: Entire AWS regions go down. It's not if, but when.
 - **Schema evolution**: Database schemas change while the system serves 1M+ QPS with zero downtime
 - **Clock drift**: Distributed timestamps diverge by milliseconds, breaking financial audit trails and causing budget discrepancies
 - **Cascading failures**: One service degrades (Feature Store at 15ms instead of 10ms), triggering circuit breakers, forcing fallbacks, and creating revenue impact
-- **Unknown unknowns**: Failure modes you never predicted - DNS issues, certificate expirations, upstream API changes
+- **Unknown unknowns**: Failure modes you never predicted, DNS issues, certificate expirations, upstream API changes
 
 **Why this matters at scale:**
 
@@ -51,21 +52,21 @@ At 1M+ QPS serving 400M daily active users:
 
 This post addresses eight critical production topics that separate proof-of-concept from production-grade systems:
 
-1. **[Fraud Detection](#fraud-detection-pattern-based-abuse-detection)** - Pattern-based bot detection filtering 20-30% of malicious traffic BEFORE expensive RTB fan-out. Multi-tier detection (L1 real-time, L2 behavioral, L3 ML-based) with specific patterns for click farms, SDK spoofing, and domain fraud.
+1. **[Fraud Detection](#fraud-detection-pattern-based-abuse-detection)**: Pattern-based bot detection filtering the 20-30% of ad requests that come from bots BEFORE expensive RTB fan-out. Multi-tier detection (L1 real-time, L2 behavioral, L3 ML-based) with specific patterns for click farms, SDK spoofing, and domain fraud.
 
-2. **[Multi-Region Deployment](#multi-region-deployment-and-failover)** - Active-active architecture across 3 AWS regions with CockroachDB automatic failover (30-60s) and Route53 health-check routing (2min). Handling split-brain scenarios, regional budget pacing, and bounded overspend during failover.
+2. **[Multi-Region Deployment](#multi-region-deployment-and-failover)**: Four AWS regions, each serving its local users with 20% standby and paired for overflow, with Route53 health checks failing a region over automatically after 90 seconds. Handling split-brain scenarios, regional budget pacing, and bounded under-delivery during failover.
 
-3. **[Schema Evolution](#schema-evolution-zero-downtime-data-migration)** - Zero-downtime migrations using dual-write patterns, backward/forward compatible schema changes, and gradual rollouts. Changing the database while serving 1M QPS without dropping a single request.
+3. **[Schema Evolution](#schema-evolution-zero-downtime-data-migration)**: Zero-downtime migrations using dual-write patterns, backward/forward compatible schema changes, and gradual rollouts. Changing the database while serving 1M QPS without dropping a single request.
 
-4. **[Clock Synchronization](#distributed-clock-synchronization-and-time-consistency)** - Why NTP (±50-100ms) isn't good enough for financial ledgers. Hybrid Logical Clocks (HLC) for distributed timestamp ordering without TrueTime hardware. Preventing clock-drift-induced budget discrepancies.
+4. **[Clock Synchronization](#distributed-clock-synchronization-and-time-consistency)**: Why NTP (±50-100ms) isn't good enough for financial ledgers. Hybrid Logical Clocks (HLC) for distributed timestamp ordering without TrueTime hardware. Preventing clock-drift-induced budget discrepancies.
 
-5. **[Observability & Operations](#observability-and-operations)** - SLO-based monitoring with error budgets (43min/month at 99.9%). RED metrics (Rate, Errors, Duration), distributed tracing for 150ms request paths, and structured logging at 1M+ QPS. Mean Time to Recovery (MTTR) as key operational metric.
+5. **[Observability & Operations](#observability-and-operations)**: SLO-based monitoring with error budgets (43min/month at 99.9%). RED metrics (Rate, Errors, Duration), distributed tracing for 150ms request paths, and structured logging at 1M+ QPS. Mean Time to Recovery (MTTR) as key operational metric.
 
-6. **[Security & Compliance](#security-and-compliance)** - Zero-trust architecture (every request authenticated/authorized), encryption (TLS 1.3, AES-256 at rest), audit trails for financial compliance (GDPR/CCPA), and defense against insider threats.
+6. **[Security & Compliance](#security-and-compliance)**: Zero-trust architecture (every request authenticated/authorized), encryption (TLS 1.3, AES-256 at rest), audit trails for financial compliance (GDPR/CCPA), and defense against insider threats.
 
-7. **[Production Operations](#production-operations-at-scale)** - Progressive rollouts (1% → 10% → 50% → 100%), automated rollback triggers, chaos engineering validation, and incident response playbooks. Deployment safety at scale.
+7. **[Production Operations](#production-operations-at-scale)**: Progressive rollouts (canary → 10% → 50% → 100%) with automated gates on error rate, latency and revenue, feature flags for blast-radius control, and an error-budget release policy. Deployment safety at scale.
 
-8. **[Resilience & Failure Scenarios](#resilience-and-failure-scenarios)** - Testing the architecture under extreme conditions: regional disasters, malicious insiders, and business model pivots. Validating theoretical resilience through controlled chaos.
+8. **[Resilience & Failure Scenarios](#resilience-and-failure-scenarios)**. Working the architecture through extreme conditions: regional disasters, malicious insiders, and business model pivots.
 
 **The core insight:**
 
@@ -73,21 +74,21 @@ Production-grade systems require **defense in depth across all dimensions**:
 
 - **Technical resilience**: Multi-region, graceful degradation, zero-downtime operations
 - **Security rigor**: Zero-trust, encryption, audit trails, compliance
-- **Operational discipline**: Observability, deployment safety, incident response, chaos testing
+- **Operational discipline**: Observability, deployment safety, incident response, failure-injection testing
 - **Business protection**: Fraud prevention, financial accuracy, SLA compliance
 
-Each dimension reinforces the others. Fraud detection protects the business. Multi-region protects availability. Zero-downtime migrations protect error budgets. Clock synchronization protects financial integrity. Observability protects MTTR. Security protects against insider threats. Progressive rollouts protect against bad deployments. Chaos testing validates it all actually works.
+Each dimension reinforces the others. Fraud detection protects the business. Multi-region protects availability. Zero-downtime migrations protect error budgets. Clock synchronization protects financial integrity. Observability protects MTTR. Security protects against insider threats. Progressive rollouts protect against bad deployments. Failure-injection testing validates it all actually works.
 
 **Broader applicability:**
 
-These patterns - fraud detection, multi-region failover, zero-downtime migrations, distributed time synchronization - apply beyond ad tech to high-stakes distributed systems:
+These patterns (fraud detection, multi-region failover, zero-downtime migrations, distributed time synchronization) apply beyond ad tech to high-stakes distributed systems:
 
 - Financial platforms (transaction processing, regulatory compliance)
 - E-commerce (fraud prevention, global traffic routing)
 - Gaming (anti-cheat, regional failover)
 - SaaS platforms (zero-downtime updates, tenant isolation)
 
-A key insight: **operational excellence isn't bolted on after launch** - it must be designed into the system from the start. Circuit breakers, observability hooks, audit trails, multi-region data replication - these aren't implementation details, they're architectural requirements.
+A key insight: **operational excellence has to be designed into the system from the start**, because it cannot be bolted on after launch. Circuit breakers, observability hooks, audit trails and multi-region data replication are architectural requirements, deeper than implementation details.
 
 Let's explore each production topic and how they integrate into a cohesive operational strategy.
 
@@ -95,13 +96,13 @@ Let's explore each production topic and how they integrate into a cohesive opera
 
 ### Fraud Detection: Pattern-Based Abuse Detection
 
-> **Architectural Driver: Financial Accuracy** - While rate limiting (covered in the architecture post) controls request **volume**, fraud detection identifies **malicious patterns**. A bot clicking 5 ads/minute might pass rate limits but shows suspicious behavioral patterns. Both mechanisms work together: rate limiting stops volume abuse, fraud detection stops sophisticated attacks.
+> **Architectural Driver: Financial Accuracy**. While rate limiting (covered in the architecture post) controls request **volume**, fraud detection identifies **malicious patterns**. A bot clicking 5 ads/minute might pass rate limits but shows suspicious behavioral patterns. Both mechanisms work together: rate limiting stops volume abuse, fraud detection stops sophisticated attacks.
 
 **What Fraud Detection Does (vs Rate Limiting):**
 
 **Fraud detection** answers: **"Are you malicious?"**
 - Bot farm with 95% CTR, uniform timing, rotating IPs → blocked permanently
-- Protects advertiser budgets from wasted spend and platform from massive RTB bandwidth costs (early filtering prevents 20-30% egress waste - one of top 3 infrastructure costs at scale)
+- Protects advertiser budgets from wasted spend and platform from massive RTB bandwidth costs (early filtering prevents 20-30% egress waste: one of top 3 infrastructure costs at scale)
 
 **Rate limiting** answers: **"Are you requesting too much?"** (covered in the architecture post)
 - Legitimate advertiser making 10K QPS (vs 1K limit) → throttled with 429
@@ -121,7 +122,7 @@ The **Integrity Check Service (L1 fraud detection)** runs in the synchronous req
   - **Egress cost magnitude:** Cloud providers charge egress bandwidth, making this one of the largest infrastructure cost categories at scale
 - **DSP relationship cost:** 50+ DSPs waste CPU cycles processing fraudulent bid requests → strained relationships, potential rate limiting
 
-**Solution:** 5ms Integrity Check Service blocks 20-30% of fraud BEFORE RTB fan-out, eliminating this massive bandwidth waste.
+**Solution:** 5ms Integrity Check Service blocks this 20-30% bot share of requests BEFORE RTB fan-out, eliminating this massive bandwidth waste.
 
 **Trade-off Analysis:**
 - **Added latency:** 5ms per request (still within 150ms SLO with 5-7ms buffer)
@@ -162,18 +163,18 @@ graph TB
     BLOCK2 --> LOG
     BLOCK3 --> LOG
 
-    style BLOCK1 fill:#ff6b6b
-    style BLOCK2 fill:#ff6b6b
-    style BLOCK3 fill:#ff6b6b
-    style L1 fill:#ffdddd
-    style ALLOW fill:#51cf66
+    style BLOCK1 fill:#ddd6fe,stroke:#7c3aed,stroke-width:2px
+    style BLOCK2 fill:#ddd6fe,stroke:#7c3aed,stroke-width:2px
+    style BLOCK3 fill:#ddd6fe,stroke:#7c3aed,stroke-width:2px
+    style L1 fill:#ddd6fe,stroke:#7c3aed,stroke-width:2px
+    style ALLOW fill:#ddd6fe,stroke:#7c3aed,stroke-width:2px
 {% end %}
 
-**L1: Integrity Check Service (5ms critical path, 20-30% fraud caught)**
+**L1: Integrity Check Service (5ms critical path: drops obvious bot requests, plus 20-30% of impression-level fraud)**
 
 **Implementation: Bloom filter + IP reputation + Device fingerprinting**
 
-**Component: Integrity Check Service** - Runs in synchronous request path BEFORE RTB fan-out
+**Component: Integrity Check Service**. Runs in synchronous request path BEFORE RTB fan-out
 
 **Decision flow (5ms budget):**
 
@@ -209,13 +210,13 @@ graph TB
 
 **L2: Behavioral Analysis (Async post-click, 40-50% additional fraud caught)**
 
-**Component: Fraud Analysis Service** - Runs ASYNCHRONOUSLY after ad click/impression events, NOT in request critical path
+**Component: Fraud Analysis Service**. Runs ASYNCHRONOUSLY after ad click/impression events, NOT in request critical path
 
 **When it runs:** Triggered by click/impression events published to Kafka, analyzes patterns over time
 
 **Feature extraction (5ms per event):**
 
-1. Redis lookup: Fetch user history (3ms) - last 100 impressions, clicks, IPs, device changes
+1. Redis lookup: Fetch user history (3ms), last 100 impressions, clicks, IPs, device changes
 2. Calculate features (2ms):
    - **Time patterns:** clicks/hour, avg interval between clicks, timing stddev (bots have low variance)
    - **CTR analysis:** click rate over last 100 impressions
@@ -290,15 +291,17 @@ graph TB
 
 | Tier | Latency | Fraud Caught | False Positive Rate | Cost |
 |------|---------|--------------|---------------------|------|
-| **L1** | 0ms | 20-30% | <0.1% | Negligible (Bloom filter) |
-| **L2** | 5ms | 60-80% cumulative | 1-2% | Low (Redis lookup + compute) |
-| **L3** | 10ms | 70-95% cumulative | 0.5-1% | Medium (GBDT inference) |
-| **Total** | 0-15ms | 70-95% total | ~1-2% | Acceptable |
+| **L1** | 5ms (synchronous) | 20-30% | <0.1% | Negligible (Bloom filter) |
+| **L2** | 5ms (async) | 60-80% cumulative | 1-2% | Low (Redis lookup + compute) |
+| **L3** | 10ms (async) | 70-95% cumulative | 0.5-1% | Medium (GBDT inference) |
+| **Total** | 5ms in request path (+15ms async) | 70-95% total | ~1-2% | Acceptable |
+
+The "Fraud Caught" column counts impression-level fraud, the ~3% of billable traffic used in the impact analysis below. L1's share of it comes from the Bloom filter entries that L2 and L3 feed back (repeat offenders). The obvious bot traffic that L1's static checks drop, 20-30% of raw requests, never reaches an impression and sits outside this column.
 
 **Signal Loss Impact on Fraud Detection:**
 
 Fraud detection becomes harder when `user_id` is unavailable (40-60% of mobile traffic due to ATT/Privacy Sandbox). Without stable identity:
-- **L2 behavioral analysis degrades**: Can't track "this user clicked 50 ads today" - limited to IP/device fingerprint patterns
+- **L2 behavioral analysis degrades**: Can't track "this user clicked 50 ads today", limited to IP/device fingerprint patterns
 - **L3 historical features unavailable**: Lifetime clicks, account age, session history all require persistent identity
 
 **Mitigation strategies for anonymous traffic:**
@@ -307,72 +310,72 @@ Fraud detection becomes harder when `user_id` is unavailable (40-60% of mobile t
 - **Session-level patterns**: Short-term behavioral analysis within single anonymous session
 - **Conservative blocking**: Lower thresholds for anonymous traffic (accept slightly higher false positive rate)
 
-**Expected accuracy degradation**: AUC drops from 0.92 (identified) to ~0.82-0.85 (anonymous) - still effective but less precise.
+**Expected accuracy degradation**: AUC drops from 0.92 (identified) to ~0.82-0.85 (anonymous), still effective but less precise.
 
 **Latency impact on overall SLO:**
 
-Fraud detection runs in PARALLEL with ad selection (as shown in the architecture post's critical path analysis):
+The synchronous part of fraud detection (L1, 5ms) runs in series before the parallel ML/RTB phase, as shown in the architecture post's critical path analysis; L2 and L3 score asynchronously after the click or impression:
 
 **Ad serve critical path:**
 
 {% mermaid() %}
 gantt
-    title Ad Serve Critical Path (140ms Total)
+    title Ad Serve Critical Path (143ms Total)
     dateFormat x
     axisFormat %L
 
-    section Sequential 0-25ms
+    section Sequential 0-30ms
     Network 10ms               :done, 0, 10
     Gateway 5ms                :done, 10, 15
     User Profile 10ms          :done, 15, 25
+    Fraud Check L1 5ms         :active, 25, 30
 
     section Parallel Execution
-    Ad Selection + ML 65ms     :crit, 25, 90
-    Fraud Detection 0-15ms     :active, 25, 40
+    RTB Auction 100ms          :crit, 30, 130
+    Ad Selection + ML 65ms     :done, 30, 95
 
-    section RTB + Final
-    RTB Auction 100ms          :crit, 90, 190
-    Final Processing 10ms      :done, 190, 200
+    section Final
+    Auction + Budget + Response 13ms :crit, 130, 143
 {% end %}
 
-**Key insight:** Fraud detection (0-15ms) runs in parallel with Ad Selection + ML (65ms) and completes before the ML path finishes. This means fraud detection adds **ZERO latency** to the critical path—the request must wait for ML anyway, so fraud checks happen "for free" during that wait time.
+**Key insight:** Fraud detection adds 5ms to the critical path, and that 5ms is already inside the 143ms budget from the architecture post. L2 and L3 run after the click or impression, so their 15ms never touches the request.
 
 **Monitoring and Alerting:**
 
 **Key metrics to track:**
-- **Latency metrics**: p50, p95, p99 latencies (target: <15ms)
+- **Latency metrics**: p50, p95, p99 latencies per tier (targets: L1 within its 5ms synchronous budget; L2 and L3 under 15ms combined, async)
 - **Block rates**: Percentage of requests blocked at each tier (L1, L2, L3)
 - **False positive rate**: Ratio of complaints to blocks (indicates legitimate users being blocked)
 - **Model quality**: AUC score for fraud detection model
 - **Business impact**: Estimated advertiser spend protected from fraud
 
 **Critical alerts (P1):**
-- Fraud block rate drops below 1% for 1+ hour (suggests model failure)
-- Fraud block rate spikes above 20% for 15+ minutes (suggests new attack pattern)
+- L2+L3 fraud block rate (share of billable traffic, baseline about 4%: 2.4% fraud plus about 1.9% false positives) drops below 1% for 1+ hour (suggests model failure)
+- L2+L3 fraud block rate spikes above 20% for 15+ minutes (suggests new attack pattern)
 - False positive rate exceeds 5% (blocking too many legitimate users)
 
 **Warning alerts (P2):**
-- Fraud detection latency p99 exceeds 20ms (approaching budget limit)
+- L1 latency p99 exceeds 4ms (approaching its 5ms synchronous budget)
 - Model AUC drops below 0.85 (model quality degrading)
 - New fraud pattern detected (requires manual rule update)
 
 **Impact Analysis: Fraud Prevention vs False Positives**
 
 **Baseline scenario** (typical ad platform at scale):
-- Fraud rate: ~3% of total traffic (click fraud, impression fraud, bot traffic)
+- Fraud rate: ~3% of billable traffic (click and impression fraud that survives to an impression; the 20-30% of raw requests that L1 drops as obvious bot traffic is never billed)
 - Without detection: All fraudulent traffic billed to advertisers → billing disputes, trust erosion, potential legal liability
 
 **Fraud detection effectiveness:**
 
 If catching **80% of fraud**:
-- **Fraud prevented:** 80% × 3% = **2.4% of total platform traffic** protected from fraudulent billing
+- **Fraud prevented:** 80% × 3% = **2.4% of billable traffic** protected from fraudulent billing
 - **Impact:** Prevents advertiser disputes, maintains platform trust, ensures compliance with payment processor requirements
 - **Magnitude:** At scale, prevented fraud cost represents **5-15% of gross revenue (varies by vertical)** and fraud sophistication level
 
 **False positive trade-off:**
 
 If **2% false positive rate**:
-- **Legitimate traffic blocked:** 2% × 97% legitimate = **1.94% of total traffic**
+- **Legitimate traffic blocked:** 2% × 97% legitimate = **1.94% of billable traffic**
 - **Impact:** Lost impressions, reduced advertiser reach, opportunity cost on legitimate engagement
 - **Magnitude:** Represents **~1-2% revenue loss** but prevents significantly larger fraud-related losses
 
@@ -380,17 +383,17 @@ If **2% false positive rate**:
 
 | Metric | Value | Notes |
 |--------|-------|-------|
-| **Fraud prevented** | ~2.4% of traffic | Prevents 5-15% revenue loss from fraud |
-| **False positives** | ~1.94% of traffic | 1-2% revenue opportunity cost |
+| **Fraud prevented** | ~2.4% of billable traffic | Prevents 5-15% revenue loss from fraud |
+| **False positives** | ~1.94% of billable traffic | 1-2% revenue opportunity cost |
 | **Net benefit** | **3-13% gross revenue protected** | Net positive after false positive cost |
-| **Infrastructure overhead** | <0.5% of infrastructure spend | Redis, HBase, ML training - negligible vs benefit |
+| **Infrastructure overhead** | <0.5% of infrastructure spend | Redis, HBase, ML training: negligible vs benefit |
 | **ROI multiplier** | **50-100×** | Benefit-to-infrastructure-cost ratio |
 
 **Decision:** Fraud detection is **operationally critical**. The 2% false positive rate is an acceptable trade-off to prevent fraud-induced billing disputes (which would be catastrophic for advertiser trust and payment processor relationships).
 
 ### Critical Testing Requirements
 
-> **Architectural Driver: Financial Accuracy & Trust** - Two testing aspects are non-negotiable for ads platforms: proving financial accuracy (≤1% budget overspend) and validating performance at scale (1M+ QPS). Traditional testing approaches miss both.
+> **Architectural Driver: Financial Accuracy & Trust**. Two testing aspects are non-negotiable for ads platforms: proving financial accuracy (≤1% budget overspend) and validating performance at scale (1M+ QPS). Traditional testing approaches miss both.
 
 **The testing gap:** Unit tests validate individual components. Integration tests validate service interactions. End-to-end tests validate request flows. But none of these prove the two critical claims that make or break an ads platform:
 
@@ -420,7 +423,7 @@ This section covers three specialized testing strategies required for financial 
 - **Test campaigns:** 1,000 campaigns with equal budgets
 - **Ad servers:** 300 instances (production-scale)
 - **Load generation:** 10M ad requests distributed across all servers
-- **Contention strategy:** Intentional hot-spotting - route 50% of traffic to top 100 campaigns (simulates popular campaigns receiving disproportionate traffic)
+- **Contention strategy:** Intentional hot-spotting, route 50% of traffic to top 100 campaigns (simulates popular campaigns receiving disproportionate traffic)
 
 **Validation:**
 1. Track approved impressions per campaign (count every impression the system serves)
@@ -434,7 +437,7 @@ This section covers three specialized testing strategies required for financial 
 - **Binary validation:** Either overspend ≤1% (claim proven) or >1% (architecture broken, must fix before launch)
 
 **What this validates:**
-- [Part 1's financial accuracy claim](/blog/ads-platform-part-1-foundation-architecture/#architectural-drivers-the-three-non-negotiables) (≤1% overspend guarantee)
+- [Part 1's financial accuracy claim](/blog/ads-platform-part-1-foundation-architecture/#architectural-drivers-the-four-non-negotiables) (≤1% overspend guarantee)
 - [Part 3's atomic operations](/blog/ads-platform-part-3-data-revenue/#budget-pacing-distributed-spend-control) (Redis DECRBY correctness under contention)
 - Race condition handling (proper distributed coordination)
 
@@ -457,7 +460,7 @@ This section covers three specialized testing strategies required for financial 
 
 **Critical Load Scenarios**
 
-**Scenario 1: Baseline - 1M QPS Sustained (1 hour)**
+**Scenario 1: Baseline, 1M QPS Sustained (1 hour)**
 
 **Configuration:**
 - **Duration:** 1 hour continuous load
@@ -476,7 +479,7 @@ This section covers three specialized testing strategies required for financial 
 - Capacity planning (1M QPS baseline sustained without degradation)
 - Memory management (no leaks, GC stable)
 
-**Scenario 2: Burst - 1.5M QPS Spike (Black Friday Simulation)**
+**Scenario 2: Burst, 1.5M QPS Spike (Black Friday Simulation)**
 
 **Configuration:**
 - **Ramp:** 1M → 1.5M QPS over 5 minutes (realistic traffic spike)
@@ -493,7 +496,7 @@ This section covers three specialized testing strategies required for financial 
 - Auto-scaling responsiveness (2-minute scale-up)
 - Queue management (no request drops despite sudden spike)
 
-**Scenario 3: Degraded Mode - Simulated Service Failures**
+**Scenario 3: Degraded Mode. Simulated Service Failures**
 
 **Configuration:**
 - **Inject failures:**
@@ -518,7 +521,7 @@ This section covers three specialized testing strategies required for financial 
 
 Unit tests can't simulate distributed system behavior at scale:
 - **Cache stampede** only appears when 1,000 concurrent requests hit expired key (impossible to replicate with 10 requests)
-- **Performance cliffs** are non-linear - system works at 800K, collapses at 1.1M (can't extrapolate from low-QPS tests)
+- **Performance cliffs** are non-linear: system works at 800K, collapses at 1.1M (can't extrapolate from low-QPS tests)
 - **Emergent behaviors** like connection pool exhaustion, GC pressure, network saturation only manifest at production scale
 
 **Testing infrastructure:** Dedicated load testing cluster (separate from production) with production-equivalent configuration (same instance types, same database sizing, same network topology).
@@ -614,10 +617,10 @@ graph TB
     COMPARE -->|Latency regression| ALERT
     COMPARE -->|All validations pass| PROMOTE[Promote to Canary]
 
-    style SHADOW fill:#ffffcc
-    style COMPARE fill:#ccffff
-    style ALERT fill:#ffcccc
-    style PROMOTE fill:#ccffcc
+    style SHADOW fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px
+    style COMPARE fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px
+    style ALERT fill:#ddd6fe,stroke:#7c3aed,stroke-width:2px
+    style PROMOTE fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px
 {% end %}
 
 **Diagram explanation:**
@@ -631,15 +634,15 @@ graph TB
 
 **Three specialized testing strategies for financial systems:**
 
-1. **Financial accuracy testing:** Validates [Part 1's ≤1% budget overspend claim](/blog/ads-platform-part-1-foundation-architecture/#architectural-drivers-the-three-non-negotiables) under distributed contention (300 servers, 10M requests, intentional race conditions)
+1. **Financial accuracy testing:** Validates [Part 1's ≤1% budget overspend claim](/blog/ads-platform-part-1-foundation-architecture/#architectural-drivers-the-four-non-negotiables) under distributed contention (300 servers, 10M requests, intentional race conditions)
 
 2. **Scale testing:** Validates performance claims at production scale (1M QPS sustained, 1.5M burst, degraded mode scenarios that only manifest at high QPS)
 
-3. **Shadow traffic:** Validates financial code changes with zero user impact (catches billing bugs before canary exposure, preventing $15K+ errors)
+3. **Shadow traffic:** Validates financial code changes with zero user impact (catches billing bugs before canary exposure, preventing errors on the order of $100K)
 
 **Why critical:**
 - Standard testing (unit, integration, E2E) **cannot** detect distributed race conditions, performance cliffs, or billing calculation errors
-- Ads platforms are **financial systems** - billing bugs destroy trust and trigger lawsuits
+- Ads platforms are **financial systems**: billing bugs destroy trust and trigger lawsuits
 - Scale-specific failures (cache stampede, connection exhaustion, GC pressure) only appear at 800K-1M+ QPS
 
 **Cross-references:**
@@ -656,13 +659,13 @@ With fraud detection protecting against malicious traffic and critical testing v
 
 ### Multi-Region Deployment and Failover
 
-> **Architectural Driver: Availability** - Multi-region deployment with 20% standby capacity ensures we survive full regional outages without complete service loss. At scale, even 1-hour regional outage represents significant revenue impact. Auto-failover within 90 seconds minimizes impact to <0.1% daily downtime.
+> **Architectural Driver: Availability**. Multi-region deployment with 20% standby capacity ensures we survive full regional outages without complete service loss. At scale, even 1-hour regional outage represents significant revenue impact. Auto-failover within 90 seconds (about three minutes until 95% of clients move) limits impact to about 0.1-0.2% of a day.
 
 **Why Multi-Region:**
 
 **Business drivers:**
 
-1. **Latency requirements**: Sub-100ms p95 latency is physically impossible with single region serving global traffic. Speed of light: US-East to EU = ~80ms one-way, already consuming 80% of our budget. Regional presence required.
+1. **Latency requirements**: Sub-100ms p95 latency is physically impossible with single region serving global traffic. Speed of light: US-East to EU = ~70ms round trip, already consuming 70% of our budget. Regional presence required.
 
 2. **Availability**: Single-region architecture has single point of failure. AWS historical data: major regional outages occur 1-2 times per year, averaging 2-4 hours. Single outage can cause significant revenue loss proportional to platform scale and hourly revenue rate.
 
@@ -692,7 +695,7 @@ With fraud detection protecting against malicious traffic and critical testing v
 
 **Deployment model:** Active-passive within region pairs. Each region serves local users (lowest latency), can handle overflow from neighbor region (geographic redundancy), but cannot handle full global traffic (cost prohibitive).
 
-**Trade-off accepted:** 20% standby insufficient for full regional takeover, but enables graceful degradation. Full redundancy (200% capacity per region) would triple infrastructure costs.
+**Trade-off accepted:** 20% standby insufficient for full regional takeover, but enables graceful degradation. Full redundancy (200% capacity per region) would raise compute by two-thirds (200% against 120%), taking total cost from 3.3× to about 5.4× baseline.
 
 **Traffic Routing & DNS:**
 
@@ -717,7 +720,7 @@ With fraud detection protecting against malicious traffic and critical testing v
 
 **DNS TTL impact:** Set to 60 seconds. After failover triggered, new DNS queries immediately return healthy region, existing client DNS caches expire within 60s (50% of clients fail over in 30s, 95% within 90s).
 
-**Why 60s TTL:** Balance between fast failover and DNS query load. Lower TTL (10s) = 6× more DNS queries hitting Route53 nameservers. At high query volumes, this increases costs, but the primary concern is cache efficiency - shorter TTLs mean resolvers cache records for less time, reducing effectiveness of DNS caching infrastructure.
+**Why 60s TTL:** Balance between fast failover and DNS query load. Lower TTL (10s) = 6× more DNS queries hitting Route53 nameservers. At high query volumes, this increases costs, but the primary concern is cache efficiency: shorter TTLs mean resolvers cache records for less time, reducing effectiveness of DNS caching infrastructure.
 
 **Health check vs TTL costs:** Note that health check intervals (10s vs 30s) have different pricing tiers. The 6× query multiplier applies to DNS resolution, not health checks.
 
@@ -937,17 +940,17 @@ Campaign with $10,000 daily budget:
 
 | Time | Event | System State |
 |------|-------|--------------|
-| T+0s | Health check failures detected | DNS TTL delay (60s) |
-| T+30s | 3× traffic hits US-West | CPU: 40%→85%, standby activated |
-| T+60s | Auto-scaling triggered | Provisioning new capacity |
-| T+90s | Cache hit degradation | Latency p95: 100ms→150ms |
+| T+0s | US-East fails, health checks start failing | Route53 needs 3 failed checks (90s) |
 | T+90s | Route53 marks US-East unhealthy | DNS failover begins |
-| T+90-100s | New instances online | Capacity restored (30-40s provisioning after T+60s trigger) |
+| T+90-120s | 3× traffic hits US-West as client DNS caches expire | CPU: 40%→85%, standby activated |
+| T+120s | Auto-scaling triggered | Provisioning new capacity |
+| T+120s | Cache hit degradation | Latency p95: 100ms→150ms |
 | T+120s | Atomic Pacing Service locks US-East allocations | Under-delivery protection active |
+| T+150-160s | New instances online | Capacity restored (30-40s provisioning after T+120s trigger) |
 
 **Why 20% Standby is Insufficient:**
 
-The timeline above shows a critical problem: from T+30s to T+90-100s (60-70 seconds with modern tooling), US-West is severely overloaded. To understand why, we need queueing theory.
+The timeline above shows a critical problem: from about T+90s to T+150-160s (60-70 seconds with modern tooling), US-West is severely overloaded. To understand why, we need queueing theory.
 
 **Capacity Analysis:**
 
@@ -967,26 +970,27 @@ where:
 
 **Normal operation (US-West):**
 - Traffic: 200K QPS
-- Capacity: 300K QPS (with 20% standby)
-- \\(\rho = 200K / 300K = 0.67\\) (stable)
+- Capacity: 240K QPS (100% plus 20% standby)
+- \\(\rho = 200K / 240K = 0.83\\) (stable, just past the 0.8 knee)
 
 **During US-East failure (US-West receives 40% of total traffic):**
 - Traffic: 200K + 400K = 600K QPS
-- Capacity: 300K QPS (20% standby already activated)
-- \\(\rho = 600K / 300K = 2.0\\) (severe overload)
+- Capacity: 240K QPS (20% standby already activated)
+- \\(\rho = 600K / 240K = 2.5\\) (severe overload)
 
-**Auto-scaling limitations:** Kubernetes HPA triggers at T+60s, but provisioning new capacity takes **30-40 seconds** for GPU-based ML inference nodes with modern tooling (pre-warmed images, model streaming, VRAM caching). Without optimization, this can extend to 90-120s (cold pulls, full model loading). During this window, the system operates at 2× over capacity, making graceful degradation essential.
+**Auto-scaling limitations:** Kubernetes HPA triggers at T+120s, about 30 seconds after the traffic arrives, but provisioning new capacity takes **30-40 seconds** for GPU-based ML inference nodes with modern tooling (pre-warmed images, model streaming, VRAM caching). Without optimization, this can extend to 90-120s (cold pulls, full model loading). During this window, the system runs at 2.5× its capacity (\\(\rho = 2.5\\)), making graceful degradation essential.
 
 **Mitigation: Graceful Degradation + Load Shedding**
 
-> **Architectural Driver: Availability** - During regional failures, graceful degradation (serving stale cache, shedding low-value traffic) maintains uptime while minimizing revenue impact. Better to serve degraded ads than no ads.
+> **Architectural Driver: Availability**. During regional failures, graceful degradation (serving stale cache, shedding low-value traffic) maintains uptime while minimizing revenue impact. Better to serve degraded ads than no ads.
 
 The system employs a two-layer mitigation strategy:
 
 **Layer 1: Service-Level Degradation (Circuit Breakers)**
 1. **ML Inference**: Switch to cached CTR predictions (-8% revenue impact)
 2. **User Profiles**: Serve stale cache with 5-minute TTL (-5% impact)
-3. **RTB Auction**: Reduce to top 20 DSPs only (-6% impact)
+3. **RTB Auction**: Reduce to top 30 DSPs only (-5% impact)
+4. **Ad Selection**: Skip personalization, use category matching (-12% impact)
 
 **Layer 2: Load Shedding (Utilization-Based)**
 
@@ -1000,7 +1004,7 @@ When utilization exceeds capacity despite degradation:
 
 **Combined impact during regional failover:**
 - Service degradation: ~27% revenue reduction (from circuit breaker activations)
-- Load shedding (if needed): Reject 47.5% of lowest-value traffic, preserve 97.5% of remaining revenue
+- Load shedding (if needed): Reject 47.5% of lowest-value traffic (half of the 95% below P95), preserve 97.5% of remaining revenue
 - **Net result**: System stays online, handles capacity constraint within 30-40s auto-scaling window (modern tooling) or 90-120s (legacy deployments)
 
 **Failback Strategy:**
@@ -1059,15 +1063,15 @@ CockroachDB: Already consistent (Raft consensus maintained across regions). Redi
 Single region annual risk:
 - Regional outages: 1-2 per year (AWS historical average)
 - Average duration: 2-4 hours
-- Infrastructure availability: 99.8-99.9% (accounting for regional outages)
+- Infrastructure availability: about 99.91-99.98% (2-8 hours of regional outage a year)
 
 Multi-region infrastructure availability: 99.99%+ (survives full regional failures)
 
-Note: Our service SLO remains 99.9% regardless of deployment strategy. Multi-region provides availability headroom - the infrastructure supports higher uptime than we commit to users, providing buffer for application-level failures.
+Note: Our service SLO remains 99.9% regardless of deployment strategy. Multi-region provides availability headroom: the infrastructure supports higher uptime than we commit to users, providing buffer for application-level failures.
 
 **Trade-off analysis:**
 - Multi-region additional cost: **2.3× baseline annual infrastructure cost**
-- Benefits: +0.1-0.2% infrastructure availability improvement, 50-100ms latency reduction for international users, GDPR compliance
+- Benefits: +0.01-0.08% infrastructure availability (2-8 hours a year of regional outage avoided), 50-100ms latency reduction for international users, GDPR compliance
 - Break-even: Multi-region pays off if single regional outage costs exceed 2.3× annual infrastructure baseline
 
 **Intangible benefits:**
@@ -1078,15 +1082,15 @@ Note: Our service SLO remains 99.9% regardless of deployment strategy. Multi-reg
 **Decision:** Multi-region worth the 3.3× cost multiplier for platforms where revenue rate justifies availability investment.
 
 **Note on cost multiplier breakdown:** The 3.3× figure is derived from:
-- **3 active regions × 100% compute** = 3.0× (US-East, US-West, EU)
+- **3 large regions × 100% compute** = 3.0× (US-East, US-West, EU)
 - **Cross-region data transfer** ≈ +0.3× baseline (CockroachDB Raft replication, Kafka mirroring, CDN egress)
 - **Shared control plane** ≈ -0.2× savings (observability stack, CI/CD, model training run once)
-- **Passive standby region** (APAC) adds +0.2× for data replication only
+- **APAC region** (10% of traffic, the smallest footprint) adds +0.2×
 - **Total: 3.3×** (range: 2.5-4× depending on active-active vs active-passive architecture)
 
 Industry validation: Dual-region setups cost 1.3-2× (not 2×) due to shared infrastructure. For 4-region deployments, the multiplier falls between 3-3.5× based on documented case studies. This estimate is order-of-magnitude accurate but workload-dependent.
 
-**Capacity conclusion:** 20% standby insufficient for immediate regional takeover, but combined with auto-scaling (30-40s with modern tooling, 90-120s legacy) and graceful degradation, provides cost-effective resilience. Alternative (200% over-provisioning per region) would reach 8-10× baseline costs. Trade-off: Accept degraded performance and bounded under-delivery during rare regional failures rather than excessive capacity overhead.
+**Capacity conclusion:** 20% standby insufficient for immediate regional takeover, but combined with auto-scaling (30-40s with modern tooling, 90-120s legacy) and graceful degradation, provides cost-effective resilience. Alternative (200% over-provisioning per region) would reach about 5.4× baseline costs. Trade-off: Accept degraded performance and bounded under-delivery during rare regional failures rather than excessive capacity overhead.
 
 ---
 
@@ -1105,14 +1109,14 @@ You've been running your CockroachDB-based user profile store for 18 months. It'
 
 CockroachDB (distributed SQL) provides native schema migration support with `ALTER TABLE`, but large-scale changes still require careful planning:
 
-1. **Online schema changes** - CockroachDB supports most DDL operations without blocking (ADD COLUMN, CREATE INDEX with CONCURRENTLY)
-2. **Strong consistency** - ACID guarantees mean no dual-schema reads (unlike eventual consistency systems)
-3. **Massive scale** - 4TB migration for index backfill = 2-4 hours with proper throttling
-4. **Version compatibility** - Application code should use backward-compatible queries during rolling deployment
+1. **Online schema changes**: CockroachDB supports most DDL operations without blocking (ADD COLUMN, CREATE INDEX with CONCURRENTLY)
+2. **Strong consistency**: ACID guarantees mean no dual-schema reads (unlike eventual consistency systems)
+3. **Massive scale**: 4TB migration for index backfill = about 44 hours with proper throttling
+4. **Version compatibility**: Application code should use backward-compatible queries during rolling deployment
 
 **Zero-Downtime Migration Strategy:**
 
-**Phase 1: Add Column (Non-blocking - Day 1)**
+**Phase 1: Add Column (Non-blocking, Day 1)**
 
 CockroachDB supports online schema changes with `ALTER TABLE`:
 
@@ -1125,9 +1129,9 @@ CockroachDB supports online schema changes with `ALTER TABLE`:
 
 Application code updated to write to new column immediately. Reads handle both NULL (old rows) and populated (new rows) gracefully.
 
-**No dual-write complexity:** ACID transactions guarantee consistency - either transaction sees new schema or old schema, never inconsistent state.
+**No dual-write complexity:** ACID transactions guarantee consistency; either transaction sees new schema or old schema, never inconsistent state.
 
-**Phase 2: Add Index (Background with throttling - Week 1-2)**
+**Phase 2: Add Index (Background with throttling, Week 1-2)**
 
 Create index with `CONCURRENTLY` to avoid blocking writes:
 
@@ -1142,11 +1146,11 @@ Create index with `CONCURRENTLY` to avoid blocking writes:
 
 CockroachDB throttles background index creation to ~25% of cluster resources to avoid impacting production traffic. For 4TB data:
 
-$$T_{index} = \frac{4000 \text{ GB}}{100 \text{ MB/s} \times 0.25} \approx 4-6 \text{ hours}$$
+$$T_{index} = \frac{4000 \text{ GB}}{100 \text{ MB/s} \times 0.25} \approx 44 \text{ hours}$$
 
 Monitor progress: `SHOW JOBS` displays percentage complete and estimated completion time.
 
-**Phase 3: Partition Restructuring (Complex - Week 2-4)**
+**Phase 3: Partition Restructuring (Complex, Week 2-4)**
 
 Modifying table partitioning (adding `region` to partition key) requires creating new table with desired partitioning, then migrating data. This is the **only** operation that requires dual-write pattern:
 
@@ -1168,7 +1172,7 @@ Modifying table partitioning (adding `region` to partition key) requires creatin
 
 **Why this is simpler than Cassandra:**
 - ACID transactions eliminate consistency issues during migration
-- No token range management - just batch SELECT/INSERT
+- No token range management: just batch SELECT/INSERT
 - Built-in backpressure and throttling mechanisms
 
 **Rollback Strategy:**
@@ -1177,9 +1181,9 @@ At any point during migration, rollback is possible:
 
 | Phase | Rollback Complexity | Max Data Loss |
 |-------|---------------------|---------------|
-| Phase 1-2 (Dual-write) | Easy - flip read source back to old schema | 0 (both schemas current) |
-| Phase 3-4 (Gradual cutover) | Medium - revert traffic percentage | 0 (still dual-writing) |
-| Phase 5 (Cleanup started) | Hard - restore from archive | Up to 90 days if archive corrupted |
+| Phase 1-2 (Add Column, Add Index) | Easy: drop the new column or index (online DDL) | 0 (no data moved) |
+| Phase 3 (Dual-write and read cutover) | Medium: flip read source back to `user_profiles` | 0 (still dual-writing) |
+| Phase 3 (Old table dropped) | Hard: restore `user_profiles` from backup | Writes since the last backup |
 
 **Critical lesson:** Keep dual-write active for **2+ weeks after full cutover** to ensure new schema stability before cleanup.
 
@@ -1187,11 +1191,11 @@ At any point during migration, rollback is possible:
 
 **Online schema changes:**
 
-CockroachDB performs most schema changes online without blocking - adding columns, creating indexes, and modifying constraints happen in the background while applications continue to operate normally.
+CockroachDB performs most schema changes online without blocking: adding columns, creating indexes, and modifying constraints happen in the background while applications continue to operate normally.
 
 **Partition restructuring complexity:**
 
-Changing primary key requires full rewrite - you can't update partition key in place:
+Changing primary key requires full rewrite; you can't update partition key in place:
 
 **Schema change:**
 - **Old schema**: `PRIMARY KEY (user_id)`
@@ -1207,15 +1211,15 @@ This requires **complete data copy** to new table with reshuffling across nodes.
 - **Timeline:** ~8 weeks (2 weeks dual-write setup + 4 weeks background migration + 2 weeks validation/cutover)
 - **Engineering investment:** ~2 Senior/Staff engineers × 8 weeks (0.3-0.4 engineer-years)
 - **Additional overhead:** Test infrastructure, dual-write complexity, extensive validation
-- **Risk profile:** Low - gradual rollout with continuous validation and rollback capability
-- **Business impact:** **Zero downtime** - platform remains fully operational throughout
+- **Risk profile:** Low, gradual rollout with continuous validation and rollback capability
+- **Business impact:** **Zero downtime**, platform remains fully operational throughout
 
 **Option B: Maintenance window migration**
-- **Timeline:** 12-24 hour downtime window (optimistic estimate - issues can extend this significantly)
+- **Timeline:** 12-24 hour downtime window (optimistic estimate, issues can extend this significantly)
 - **Engineering investment:** ~1 engineer × 2 weeks preparation + execution window
-- **Simplicity:** Direct data copy - simpler implementation, less code complexity
-- **Risk profile:** Medium-High - single point of failure, rollback requires restoration from backup
-- **Business impact:** **12-24 hours complete downtime** = loss of **12-24 days worth of hourly revenue** (calculated as: hourly rate × 24 hours = equivalent daily revenue × 12-24)
+- **Simplicity:** Direct data copy, simpler implementation, less code complexity
+- **Risk profile:** Medium-High, single point of failure, rollback requires restoration from backup
+- **Business impact:** **12-24 hours complete downtime** = loss of **12-24 hours of revenue**, up to a full day
 
 **Decision framework:**
 
@@ -1223,10 +1227,10 @@ This requires **complete data copy** to new table with reshuffling across nodes.
 |--------|--------------|-------------------|
 | **Engineering cost** | 0.3-0.4 engineer-years | ~0.05 engineer-years |
 | **Complexity** | High (dual-write, background sync) | Low (direct copy) |
-| **Business impact** | Zero downtime | 12-24 days of hourly revenue lost |
-| **Cost ratio** | **1×** (baseline) | **40-70× revenue impact** vs engineering cost |
+| **Business impact** | Zero downtime | 12-24 hours of revenue lost |
+| **Error budget** | Untouched | **17-33 months** of the 43-minute monthly budget in one window |
 
-**Decision:** For revenue-generating platforms at scale, zero-downtime migration is **economically justified by 40-70×**. The engineering investment (0.3-0.4 engineer-years) is negligible compared to downtime impact (weeks of revenue compressed into 12-24 hours).
+**Decision:** For revenue-generating platforms at scale, zero-downtime migration is **economically justified**: one maintenance window would spend 17-33 months of error budget at once. The engineering investment (0.3-0.4 engineer-years) is negligible compared to downtime impact (up to a full day of revenue lost in one window).
 
 This conclusion holds across wide parameter ranges: even if engineering costs are 2× higher or platform traffic is 5× lower, zero-downtime migration remains the optimal choice for business-critical systems.
 
@@ -1234,9 +1238,9 @@ This conclusion holds across wide parameter ranges: even if engineering costs ar
 
 ### Distributed Clock Synchronization and Time Consistency
 
-> **Architectural Driver: Financial Accuracy** - Clock skew across regions can cause budget double-allocation or billing disputes. HLC + bounded allocation windows guarantee deterministic ordering for financial transactions.
+> **Architectural Driver: Financial Accuracy**. Clock skew across regions can cause budget double-allocation or billing disputes. HLC + bounded allocation windows guarantee deterministic ordering for financial transactions.
 
-**Problem:** Multi-region systems require accurate timestamps for budget tracking and billing reconciliation. Clock drift (1-50ms/day per server) causes billing disputes, budget race conditions, and causality violations. Without synchronization, 1000 servers can diverge by 50s in one day.
+**Problem:** Multi-region systems require accurate timestamps for budget tracking and billing reconciliation. Clock drift (1-50ms/day per server) causes billing disputes, budget race conditions, and causality violations. Without synchronization, any two of 1000 servers can diverge by up to 100ms in one day.
 
 **Solution Spectrum: NTP → PTP → Global Clocks**
 
@@ -1250,9 +1254,9 @@ This conclusion holds across wide parameter ranges: even if engineering costs ar
 
 **Multi-tier time synchronization:**
 
-**Tier 1 - Event Timestamping:** AWS Time Sync (<100μs with modern instances, ±1ms legacy, free). Network latency (20-100ms) dwarfs clock skew, making NTP sufficient for impressions/clicks.
+**Tier 1. Event Timestamping:** AWS Time Sync (<100μs with modern instances, ±1ms legacy, free). Network latency (20-100ms) dwarfs clock skew, making NTP sufficient for impressions/clicks.
 
-**Tier 2 - Financial Reconciliation:** CockroachDB built-in HLC provides automatic globally-ordered timestamps: \\(HLC = (t_{physical}, c_{logical}, id_{node})\\). Guarantees causality preservation (if A→B then HLC(A) < HLC(B)) and deterministic ordering via logical counters + node ID tie-breaking.
+**Tier 2. Financial Reconciliation:** CockroachDB built-in HLC provides automatic globally-ordered timestamps: \\(HLC = (t_{physical}, c_{logical}, id_{node})\\). Guarantees causality preservation (if A→B then HLC(A) < HLC(B)) and deterministic ordering via logical counters + node ID tie-breaking.
 
 **Clock skew mitigation:** Create 200ms "dead zone" at day boundaries (23:59:59.900 to 00:00:00.100) where budget allocations are forbidden. Prevents regions with skewed clocks from over-allocating across day boundaries.
 
@@ -1266,7 +1270,7 @@ This conclusion holds across wide parameter ranges: even if engineering costs ar
 
 ### Global Event Ordering for Financial Ledgers: The External Consistency Challenge
 
-> **Architectural Driver: Financial Accuracy** - Financial audit trails require globally consistent event ordering across regions. CockroachDB's HLC-timestamped billing ledger provides near-external consistency, ensuring that events are ordered chronologically for regulatory compliance. S3 + Athena serves as immutable cold archive for 7-year retention.
+> **Architectural Driver: Financial Accuracy**. Financial audit trails require globally consistent event ordering across regions. CockroachDB's HLC-timestamped billing ledger provides near-external consistency, ensuring that events are ordered chronologically for regulatory compliance. S3 + Athena serves as immutable cold archive for 7-year retention.
 
 **The Problem: Global Event Ordering**
 
@@ -1278,7 +1282,7 @@ Budget pre-allocation (Redis) solves fast local enforcement, but billing ledgers
 
 CockroachDB provides near-external consistency using Hybrid Logical Clocks: $$HLC = (pt, c)$$ where pt = physical time, c = logical counter.
 
-**Guarantee:** Causally related transactions get correctly ordered timestamps via Raft consensus. CockroachDB's HLC uncertainty interval is dynamically bounded - legacy deployments use 500ms max_offset (default), but modern deployments with AWS Time Sync achieve **<2ms uncertainty** (500× improvement, see CockroachDB issue #75564). Independent transactions within this uncertainty window may have ambiguous ordering, but this is acceptable - even with 2ms uncertainty, network latency (60-225ms) already dominates, and causally related events (same campaign) are correctly ordered.
+**Guarantee:** Causally related transactions get correctly ordered timestamps via Raft consensus. CockroachDB's HLC uncertainty interval is dynamically bounded: legacy deployments use 500ms max_offset (default), but modern deployments with AWS Time Sync achieve **<2ms uncertainty** (250× improvement, see CockroachDB issue #75564). Independent transactions within this uncertainty window may have ambiguous ordering, but this is acceptable: even with 2ms uncertainty, network latency (60-225ms) already dominates, and causally related events (same campaign) are correctly ordered.
 
 **Requirements met:**
 - SOX/MiFID regulatory compliance (chronologically ordered financial records, 5-7 year retention)
@@ -1291,16 +1295,16 @@ CockroachDB provides near-external consistency using Hybrid Logical Clocks: $$HL
 graph LR
     ADV["Ad Server<br/>1M QPS<br/>Local budget: 0ms"]
     REDIS[("Tier 1: Redis<br/>Atomic DECRBY<br/>Allocation only")]
-    CRDB[("Tier 2: CockroachDB<br/>HLC Timestamps<br/>10-15ms<br/>90-day hot")]
+    CRDB[("Tier 2: CockroachDB<br/>HLC Timestamps<br/>60-225ms quorum write<br/>off request path<br/>90-day hot")]
     S3[("Tier 3: S3 Glacier + Athena<br/>Cold Archive<br/>7-year retention")]
 
     ADV -.->|"Allocation request<br/>Every 30-60s (async)"| REDIS
     REDIS -->|"Reconciliation<br/>Every 5 min"| CRDB
     CRDB -->|"Nightly archive<br/>Parquet format"| S3
 
-    classDef fast fill:#e3f2fd,stroke:#1976d2
-    classDef ledger fill:#fff3e0,stroke:#f57c00
-    classDef archive fill:#f3e5f5,stroke:#7b1fa2
+    classDef fast fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px
+    classDef ledger fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px
+    classDef archive fill:#f8f6f4,stroke:#6b7280,stroke-width:1px
 
     class REDIS fast
     class CRDB ledger
@@ -1334,12 +1338,12 @@ graph LR
 
 **Why S3 Glacier + Athena over PostgreSQL:**
 - **Cost**: S3 Glacier is 50-100× cheaper than active database storage for cold data
-- **Compliance queries**: SOX/MiFID audits happen quarterly/annually, not daily - Athena query latency (seconds) is acceptable
+- **Compliance queries**: SOX/MiFID audits happen quarterly/annually, not daily. Athena query latency (seconds) is acceptable
 - **Operational complexity**: No database to operate, patch, backup, or scale
 - **Query capability**: Athena provides SQL interface for regulatory audits without maintaining a running database
 - **Immutability**: S3 Object Lock enforces WORM (Write-Once-Read-Many) for regulatory compliance
 
-**Build vs Buy:** Custom PostgreSQL + HLC implementation costs 1-1.5 engineer-years plus ongoing maintenance. CockroachDB's premium (20-30% of financial storage baseline) eliminates upfront engineering cost and operational burden. For cold archive, S3 + Athena is the clear choice - no operational burden and 50-100× cheaper than running a database.
+**Build vs Buy:** Custom PostgreSQL + HLC implementation costs 1-1.5 engineer-years plus ongoing maintenance. CockroachDB's premium (20-30% of financial storage baseline) eliminates upfront engineering cost and operational burden. For cold archive, S3 + Athena is the clear choice: no operational burden and 50-100× cheaper than running a database.
 
 ### Financial Audit Log Reconciliation
 
@@ -1359,14 +1363,14 @@ graph TB
     CRDB -.->|"Aggregate yesterday"| RECON
     CH -.->|"Aggregate yesterday"| RECON
 
-    RECON -->|"99.999% match"| OK[No action]
+    RECON -->|"99.97%+ match"| OK[No action]
     RECON -->|"Discrepancy detected"| ALERT[Alert Finance Team<br/>P1 Page]
     ALERT --> INVESTIGATE[Investigation:<br/>- Kafka lag 85%<br/>- Schema mismatch 10%<br/>- Event bug 5%]
 
-    classDef operational fill:#fff3e0,stroke:#f57c00
-    classDef audit fill:#e8f5e9,stroke:#388e3c
-    classDef stream fill:#e3f2fd,stroke:#1976d2
-    classDef check fill:#f3e5f5,stroke:#7b1fa2
+    classDef operational fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px
+    classDef audit fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px
+    classDef stream fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px
+    classDef check fill:#f8f6f4,stroke:#6b7280,stroke-width:1px
 
     class CRDB operational
     class CH audit
@@ -1387,7 +1391,7 @@ Extract previous 24 hours of financial data from both ledgers:
 Per-campaign validation with acceptable tolerance:
 - **Match criteria**: Absolute difference between operational and audit totals must be less than the greater of (1 cent or 0.001% of operational total)
 - **Rationale**: Allows rounding differences and sub-millisecond timing variations between systems
-- **Expected result**: 99.999%+ campaigns match (0-3 discrepancies out of 10,000+ active campaigns, production measurements)
+- **Expected result**: 99.97%+ campaigns match (0-3 discrepancies out of 10,000+ active campaigns, production measurements)
 
 **Step 3: Alert on Discrepancies**
 
@@ -1417,7 +1421,7 @@ Manual intervention when automated reconciliation fails:
 **Quarterly Audit Preparation:**
 
 External auditor access workflow:
-1. **Export ClickHouse data**: Generate Parquet files for audit period (e.g., Q4 2024: Oct 1 - Dec 31)
+1. **Export ClickHouse data**: Generate Parquet files for audit period (e.g., Q4 2024: Oct 1 to Dec 31)
 2. **Cryptographic verification**: Run hash chain validation across exported dataset, produce merkle tree root hash as tamper-evident seal
 3. **Auditor query interface**: Provide read-only Metabase dashboard with pre-built queries (campaign spend totals, refund analysis, dispute history)
 4. **Documentation bundle**: Reconciliation job logs, discrepancy resolution tickets, system architecture diagrams
@@ -1460,21 +1464,21 @@ Data lifecycle management ensuring compliance while optimizing costs:
 
 **Cost Impact:**
 
-Retention policy reduces storage costs while maintaining compliance accessibility:
+This ClickHouse audit log is a separate store from the billing ledger archive above: the ledger moves 90-day-old records to S3 Glacier, while the audit log stays active in ClickHouse for 7 years before its partitions move to Glacier. Retention policy reduces storage costs while maintaining compliance accessibility:
 - **Active ClickHouse storage** (0-7 years): 180TB at standard ClickHouse rates
 - **Cold storage** (>7 years): S3 Glacier at ~2% of active storage cost
 - **Query capability**: Athena or ClickHouse external tables provide SQL interface to cold data (seconds latency acceptable for historical compliance queries)
 
 ### Budget Reconciliation & Advertiser Compensation Workflow
 
-> **Architectural Driver: Financial Accuracy** - Automated discrepancy detection, retroactive correction, and advertiser compensation workflows ensure billing accuracy ≤1% while maintaining trust. Manual intervention only for exceptions >2% of budget.
+> **Architectural Driver: Financial Accuracy**. Automated discrepancy detection, retroactive correction, and advertiser compensation workflows ensure billing accuracy ≤1% while maintaining trust. Manual intervention only for exceptions >2% of budget.
 
 **The Problem: Budget Overspend & Underspend Edge Cases**
 
 Despite bounded micro-ledger (BML) architecture with 0.5-1% inaccuracy bounds, edge cases cause billing discrepancies:
 
 **Root causes:**
-1. **Redis failover**: Regional failure with unsynced counter state (15% under-delivery risk per Part 4 multi-region section)
+1. **Redis failover**: Regional failure with unsynced counter state (15% under-delivery risk per the multi-region section above)
 2. **Network partitions**: Split-brain scenario where regions can't sync budget state (bounded by allocation window: max 5min × allocation rate)
 3. **Clock skew beyond bounds**: HLC uncertainty >2ms in legacy deployments (rare with AWS Time Sync, but possible during NTP failures)
 4. **Race conditions at day boundary**: Multiple regions allocating final budget chunks simultaneously (mitigated by 200ms dead zone, but not eliminated)
@@ -1486,9 +1490,9 @@ Despite bounded micro-ledger (BML) architecture with 0.5-1% inaccuracy bounds, e
 
 Real-time throttling bounds overspend during active failures (reconciliation handles post-hoc correction):
 
-**Network partition throttling:** Detect sync failure (CockroachDB heartbeat >120s, Redis lag >5s) → reduce allocation to 50% rate per region. With throttling: 3 regions at 50% = 0.175% overspend ($17.50 on $10K daily budget for 5-min window). Without throttling: 0.7% overspend ($70). Throttling reduces exposure by 75%.
+**Network partition throttling:** Detect sync failure (CockroachDB heartbeat >120s, Redis lag >5s) → reduce allocation to 50% rate per region. With throttling: 3 regions at 50% = 0.35% overspend ($35 on $10K daily budget for 5-min window). Without throttling: 0.7% overspend ($70). Throttling halves the exposure.
 
-**Clock skew protection:** 200ms dead zone at day boundaries (23:59:59.900 to 00:00:00.100) prevents double-allocation when region clocks differ by ±200ms.
+**Clock skew protection:** 200ms dead zone at day boundaries (23:59:59.900 to 00:00:00.100) prevents double-allocation when region clocks differ by up to 100ms.
 
 **Race condition mitigation (low budget <5%):** Pessimistic locking (CockroachDB SELECT FOR UPDATE) serializes allocation requests. Failed regions retry with 50% allocation size, accepting uneven distribution over overspend.
 
@@ -1543,10 +1547,10 @@ graph TB
         NOTIFY -->|Any > 2%| MANUAL_REVIEW[Manual Review<br/>Finance Team]
     end
 
-    classDef detection fill:#e3f2fd,stroke:#1976d2
-    classDef classification fill:#fff3e0,stroke:#f57c00
-    classDef correction fill:#e8f5e9,stroke:#388e3c
-    classDef compensation fill:#f3e5f5,stroke:#7b1fa2
+    classDef detection fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px
+    classDef classification fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px
+    classDef correction fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px
+    classDef compensation fill:#f8f6f4,stroke:#6b7280,stroke-width:1px
 
     class RECON_LIVE,REDIS,CRDB detection
     class DAILY,UNDER,OVER classification
@@ -1580,7 +1584,7 @@ graph TB
 | 1-2% | Network partition, extended sync failure | **Issue refund** | Advertiser charged for unauthorized spend |
 | >2% | Software bug (counter drift, event loss) | **Issue refund + P1 incident** | Contractual breach, potential legal risk |
 
-**Key principle:** Conservative advertiser protection. Under-delivery requires credit. Over-delivery requires refund even within 1% bound.
+**Key principle:** Conservative advertiser protection. Under-delivery requires credit. Over-delivery beyond the 1% bound requires refund.
 
 **Stage 3: Retroactive Correction**
 
@@ -1604,7 +1608,7 @@ Campaign detail view shows: campaign ID/name/date, budget commitment, actual del
 
 **Example:** $10K budget, $8.5K actual → amber "Under-delivered" flag, $1.5K credit applied, message: "Delivery interrupted due to infrastructure maintenance. We've automatically credited $1,500 to your account balance. This credit is available immediately."
 
-**Platform metrics displayed:** "98.2% campaigns within ±1% (target 98%), 99.6% within ±2%, avg correction time 6 hours, 97% automated".
+**Platform metrics displayed:** "98.2% campaigns within ±1% (target 98%), 99.6% within ±2%, avg correction time 6 hours, 78% of corrections with no manual review".
 
 **Error Budget & Monitoring**
 
@@ -1612,7 +1616,7 @@ Campaign detail view shows: campaign ID/name/date, budget commitment, actual del
 
 **Monitoring:** Daily variance distribution (30-day window): campaign counts by variance tier (1%, 2%, 5%), avg variance, P95/P99.
 
-**Compensation metrics:** Credits 2-3% daily (median $15-50), refunds 0.1-0.5%, manual review <0.05%, total cost 0.2-0.3% gross revenue.
+**Compensation metrics:** Credits 1.3-1.5% of campaigns daily (median $15-50), refunds 0.1-0.3% (together at most the 1.8% outside ±1%), manual review about 0.4% (the campaigns beyond ±2%), total cost 0.2-0.3% gross revenue.
 
 **ROI:** $50K annual cost prevents $500K+ legal risk, saves $100K finance overhead, reduces 2-5% churn → 5-10× return.
 
@@ -1653,13 +1657,13 @@ When budget exhausted:
 
 Effective incident response requires immediate access to:
 
-**SLO deviation metrics** - Latency (p95, p99) and error rate vs targets to determine severity
+**SLO deviation metrics**: Latency (p95, p99) and error rate vs targets to determine severity
 
-**Resource utilization** - CPU/GPU/memory metrics plus active configuration (model versions, feature flags) to distinguish capacity from configuration issues
+**Resource utilization**: CPU/GPU/memory metrics plus active configuration (model versions, feature flags) to distinguish capacity from configuration issues
 
-**Dependency breakdown** - Per-service latency (cache, database, ML, external APIs) to isolate the actual bottleneck
+**Dependency breakdown**: Per-service latency (cache, database, ML, external APIs) to isolate the actual bottleneck
 
-**Historical patterns** - Similar past incidents and time-series showing when degradation began
+**Historical patterns**: Similar past incidents and time-series showing when degradation began
 
 ### Distributed Tracing
 
@@ -1670,14 +1674,14 @@ Single user reports "ad not loading" among 1M+ req/sec:
 
 **Trace breakdown:**
 - **API Gateway**: 2ms (normal)
-- **User Profile**: 45ms (normally 10ms - **4.5× slower**)
+- **User Profile**: 45ms (normally 10ms, **4.5× slower**)
   - Redis: 43ms (normally 5ms)
     - TCP timeout: 38ms
     - **Cause**: Node failure, awaiting replica promotion
-- **ML Inference**: 156ms (normally 40ms - **3.9× slower**)
+- **ML Inference**: 156ms (normally 40ms, **3.9× slower**)
   - Batch incomplete: 8/32 requests
   - **Cause**: Low traffic (Redis failure reduced overall QPS)
-- **RTB**: 84ms (normally 70ms - slightly elevated)
+- **RTB**: 84ms (normally 70ms, slightly elevated)
 
 **Root cause:** Redis node failure → cascading slowdown. Trace shows exactly why.
 
@@ -1690,7 +1694,7 @@ Single user reports "ad not loading" among 1M+ req/sec:
 
 In distributed systems with 50+ microservices, network perimeters are insufficient. Solution: **mutual TLS (mTLS)** via Istio service mesh.
 
-Every service receives a unique X.509 certificate (24-hour TTL) from Istio CA via SPIFFE/SPIRE. Envoy sidecar proxies automatically handle certificate rotation, mutual authentication, and traffic encryption - transparent to application code. All plaintext connections are rejected.
+Every service receives a unique X.509 certificate (24-hour TTL) from Istio CA via SPIFFE/SPIRE. Envoy sidecar proxies automatically handle certificate rotation, mutual authentication, and traffic encryption: transparent to application code. All plaintext connections are rejected.
 
 **Authorization policies** enforce least-privilege access:
 - Ad Server → ML Inference: Allowed
@@ -1756,17 +1760,17 @@ Per GDPR Article 12, the platform must respond to erasure requests **within one 
 
 **Progressive deployment strategy:**
 
-Rolling deployments (canary → 10% → 50% → 100%) with automated gates on error rate, latency p99, and revenue metrics. Each phase must pass health checks before proceeding. Feature flags provide blast radius control - new features start dark, gradually enabled per user cohort.
+Rolling deployments (canary → 10% → 50% → 100%) with automated gates on error rate, latency p99, and revenue metrics. Each phase must pass health checks before proceeding. Feature flags provide blast radius control: new features start dark, gradually enabled per user cohort.
 
 **Zero-downtime schema migrations:**
 
 Database schema changes consume zero availability budget through online DDL operations:
 
 - **Simple changes** (ADD COLUMN, CREATE INDEX): CockroachDB's online schema changes with background backfill
-- **Complex restructuring** (partition changes): Dual-write pattern with gradual cutover (detailed in the Schema Evolution section below)
+- **Complex restructuring** (partition changes): Dual-write pattern with gradual cutover (detailed in the Schema Evolution section above)
 - **Validation**: Shadow reads verify new schema correctness before cutover
 
-The cost trade-off is clear: zero-downtime migrations require 2-4× more engineering effort than "take the system down" approaches, but protect against wasting the precious 43-minute availability budget on planned maintenance.
+The cost trade-off is clear: zero-downtime migrations require 6-8× more engineering effort than "take the system down" approaches, but protect against wasting the precious 43-minute availability budget on planned maintenance.
 
 **Key insight:** The 43 minutes/month error budget is reserved for **unplanned** failures (infrastructure outages, cascading failures, external dependency failures). Planned operations (deployments, migrations, configuration changes) must never consume this budget.
 
@@ -1789,7 +1793,7 @@ $$\text{Error Budget} = (1 - 0.999) \times 30 \times 24 \times 60 = 43.2 \text{ 
 
 **Burn rate alerting:**
 
-Monitor how quickly budget is consumed. Burn rate = current error rate / target error rate. A 10× burn rate means exhausting the monthly budget in ~3 hours, triggering immediate on-call escalation.
+Monitor how quickly budget is consumed. Burn rate = current error rate / target error rate. A 10× burn rate means exhausting the monthly budget in ~3 days, triggering immediate on-call escalation.
 
 **Policy-driven decision making:**
 
@@ -1802,13 +1806,13 @@ Error budget remaining drives release velocity:
 
 **Why 99.9% not 99.99%?**
 
-With zero-downtime deployments and migrations eliminating **planned** downtime, the 99.9% SLO (43 minutes/month) is entirely allocated to **unplanned** failures. Moving to 99.99% (4.3 minutes/month) would reduce our tolerance for unplanned failures from 43 to 4.3 minutes - a 10× tighter constraint.
+With zero-downtime deployments and migrations eliminating **planned** downtime, the 99.9% SLO (43 minutes/month) is entirely allocated to **unplanned** failures. Moving to 99.99% (4.3 minutes/month) would reduce our tolerance for unplanned failures from 43 to 4.3 minutes: a 10× tighter constraint.
 
-This requires multi-region active-active with automatic failover (approximately doubling infrastructure costs) to achieve sub-minute recovery from regional outages. The economic question: is tolerating 39 fewer minutes of unplanned failures worth doubling infrastructure spend?
+This requires moving from paired regions with 20% standby to active-active regions sized for a full regional takeover, with sub-minute failover (compute grows by two-thirds, from 1,200K to 2,000K QPS of total capacity, taking cost from 3.3× to about 5.4× baseline, roughly 65% more). The economic question: is tolerating 39 fewer minutes of unplanned failures worth 65% more infrastructure spend?
 
 For advertising platforms with client-side retries and geographic distribution, the answer is no for most advertising platforms. Brief regional outages have limited revenue impact due to automatic retries and traffic redistribution. Better ROI comes from reducing MTTR (faster detection and recovery) than preventing all failures.
 
-The tolerance for unplanned failures varies by domain - payment processing or healthcare systems require 99.99%+ because every transaction matters. Ad platforms operate at higher request volumes where statistical averaging and retries provide natural resilience.
+The tolerance for unplanned failures varies by domain: payment processing or healthcare systems require 99.99%+ because every transaction matters. Ad platforms operate at higher request volumes where statistical averaging and retries provide natural resilience.
 
 ### Cost Management at Scale
 
@@ -1820,39 +1824,39 @@ Resource attribution with chargeback models (vCPU-hours, GPU-hours, storage IOPS
 
 A robust architecture must survive catastrophic failures, security breaches, and business model pivots. This section addresses three critical scenarios:
 
-**Catastrophic Regional Failure:** When an entire AWS region fails, our semi-automatic failover mechanism combines Route53 health checks (2-minute detection) with manual runbook execution to promote secondary regions. The critical challenge is budget counter consistency—asynchronous Redis replication creates potential overspend windows during failover. We mitigate this through pre-allocation patterns that limit blast radius to allocated quotas per ad server, bounded by replication lag multiplied by allocation size.
+**Catastrophic Regional Failure:** When an entire AWS region fails, Route53 health checks fail the region over automatically after 90 seconds, and DNS caches move 95% of clients within another 90 seconds. The critical challenge is budget counter consistency: Redis counters are region-local and not replicated, so the failed region's unspent allocation is stranded. The Atomic Pacing Service detects the lost heartbeat and locks that allocation, which turns the failure into bounded under-delivery (at most about 15% of a daily budget, refunded) in place of overspend.
 
 **Malicious Insider Attack:** Defense-in-depth through zero-trust architecture (SPIFFE/SPIRE for workload identity), mutual TLS between all services, and behavioral anomaly detection on budget operations. Critical financial operations like budget allocations require cryptographic signing with Kafka message authentication, creating an immutable audit trail. Lateral movement is constrained through Istio authorization policies enforcing least-privilege service mesh access.
 
-**Business Model Pivot to Guaranteed Inventory:** Transitioning from auction-based to guaranteed delivery requires strong consistency for impression quotas. Rather than replacing our stack, we extend the existing pre-allocation pattern—CockroachDB maintains source-of-truth impression counters (leveraging the same HLC-based billing ledger) while Redis provides fast-path allocation with periodic reconciliation. This hybrid approach adds only 10-15ms to the critical path for guaranteed campaigns while preserving sub-millisecond performance for auction traffic. The 12-month evolution path reuses 80% of existing infrastructure (ML pipeline, feature store, Kafka, billing ledger) while adding campaign management and SLA tracking layers.
+**Business Model Pivot to Guaranteed Inventory:** Transitioning from auction-based to guaranteed delivery requires strong consistency for impression quotas. Rather than replacing our stack, we extend the existing pre-allocation pattern: CockroachDB maintains source-of-truth impression counters (leveraging the same HLC-based billing ledger) while Redis provides fast-path allocation with periodic reconciliation. This hybrid approach adds only 10-15ms to the critical path for guaranteed campaigns while preserving sub-millisecond performance for auction traffic. The 12-month evolution path reuses 80% of existing infrastructure (ML pipeline, feature store, Kafka, billing ledger) while adding campaign management and SLA tracking layers.
 
-These scenarios validate that the architecture is not merely elegant on paper, but battle-hardened for production realities: regional disasters, adversarial threats, and fundamental business transformations.
+These scenarios show how the architecture holds up, beyond elegant on paper, against production realities: regional disasters, adversarial threats, and fundamental business transformations.
 
 ---
 
 
 ## Summary: Production Readiness Across All Dimensions
 
-Production-grade distributed systems require more than elegant design—they demand operational rigor across eight critical dimensions. This post bridged the gap between architecture and reality by addressing how systems survive at 1M+ QPS under real-world conditions.
+Production-grade distributed systems require more than elegant design; they demand operational rigor across eight critical dimensions. This post bridged the gap between architecture and reality by addressing how systems survive at 1M+ QPS under real-world conditions.
 
 **The eight pillars:**
 
-**1. Fraud Detection** - Multi-tier pattern detection (L1 Bloom filters at 0.5ms, L2 behavioral rules, L3 ML batch) catches 20-30% of bot traffic before expensive RTB calls, saving significant external DSP bandwidth costs.
+**1. Fraud Detection**: Multi-tier pattern detection (L1 Bloom filter lookups at 0.1ms inside a 5ms check, L2 behavioral rules, L3 asynchronous ML scoring) drops the bot traffic, 20-30% of requests, before expensive RTB calls, saving significant external DSP bandwidth costs.
 
-**2. Multi-Region Deployment** - Active-active architecture across 3 AWS regions with semi-automatic failover (2min Route53 detection + manual runbook execution). Handles split-brain through pre-allocation patterns limiting overspend to <1% during replication lag windows.
+**2. Multi-Region Deployment**: Four AWS regions, each serving local users with 20% standby and paired for overflow, with automatic Route53 failover after 90 seconds. Region-local budget counters and pacing-service locks turn a regional failure into bounded under-delivery (at most about 15% of a daily budget, refunded) in place of overspend.
 
-**3. Schema Evolution** - Zero-downtime migrations using dual-write patterns and gradual cutover preserve 99.9% availability SLO. Trade 2-4× engineering effort for keeping 43min/month error budget available for unplanned failures.
+**3. Schema Evolution**: Zero-downtime migrations using dual-write patterns and gradual cutover preserve 99.9% availability SLO. Trade 6-8× engineering effort for keeping 43min/month error budget available for unplanned failures.
 
-**4. Clock Synchronization** - Hybrid Logical Clocks (HLC) in CockroachDB provide causally-consistent timestamps for financial ledgers without TrueTime hardware, ensuring regulatory compliance for audit trails.
+**4. Clock Synchronization**: Hybrid Logical Clocks (HLC) in CockroachDB provide causally-consistent timestamps for financial ledgers without TrueTime hardware, ensuring regulatory compliance for audit trails.
 
-**5. Observability** - SLO-based monitoring with 99.9% availability target (43min/month downtime budget). Burn rate alerting triggers paging at 10× consumption rate. Prometheus metrics, Jaeger traces (1% sampling), centralized logs.
+**5. Observability**: SLO-based monitoring with 99.9% availability target (43min/month downtime budget). Burn rate alerting triggers paging at 10× consumption rate. Per-service SLIs and distributed tracing isolate the slow dependency behind a single failed request.
 
-**6. Security & Compliance** - Zero-trust architecture with mTLS service mesh (Istio), workload identity (SPIFFE/SPIRE), encryption at rest/transit, immutable audit logs. GDPR right-to-deletion via cascade deletes, CCPA data export on demand.
+**6. Security & Compliance**: Zero-trust architecture with mTLS service mesh (Istio), workload identity (SPIFFE/SPIRE), encryption at rest/transit, immutable audit logs. GDPR right-to-deletion fanned out across 10+ systems within one month, with financial records kept only in anonymized form.
 
-**7. Production Operations** - Progressive rollouts (1% → 10% → 50% → 100%) with automated gates checking error rates and latency. <5min rollback SLA from detection to restored service. Rolling updates with health checks and connection draining.
+**7. Production Operations**: Progressive rollouts (canary → 10% → 50% → 100%) with automated gates checking error rates and latency. Feature flags limit blast radius, and an error-budget policy freezes non-critical releases as the budget runs down.
 
-**8. Resilience Validation** - Tested scenarios: regional disasters (2-5min recovery with bounded overspend), malicious insiders (zero-trust prevention), business model pivots (80% infrastructure reuse for auction→guaranteed delivery transition).
+**8. Resilience Scenarios**. Scenarios worked through: regional disasters (failover within about three minutes, with bounded under-delivery), malicious insiders (zero-trust prevention), business model pivots (80% infrastructure reuse for auction→guaranteed delivery transition).
 
-**Core insight:** Operational excellence isn't bolted on after launch—it must be designed into the architecture from day one. Circuit breakers, observability hooks, audit trails, multi-region replication, and progressive deployment are architectural requirements, not implementation details.
+**Core insight:** Operational excellence must be designed into the architecture from day one, because it cannot be bolted on after launch. Circuit breakers, observability hooks, audit trails, multi-region replication, and progressive deployment are architectural requirements, deeper than implementation details.
 
-**Next:** [Part 5](/blog/ads-platform-part-5-implementation/) brings everything together with the complete technology stack—concrete choices, configurations, and integration patterns that transform abstract requirements into a deployable system.
+What remains open is the concrete technology stack: which products, configurations and integration patterns turn these requirements into a deployable system.

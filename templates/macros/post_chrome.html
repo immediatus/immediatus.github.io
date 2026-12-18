@@ -1,0 +1,97 @@
+{# The end-of-post footer: a dimension line over the series parts, neighbour cards, and a compact title block.
+   A series is one unit on the blog and a standalone post is a unit of one; units are ordered by the date of
+   their first post, and a series is entered at its Part 1. #}
+
+{% macro render(page) %}
+{%- set blog = get_section(path="blog/_index.md") -%}
+{%- set all = blog.pages | sort(attribute="date") -%}
+{%- set my_series = "" -%}
+{%- if page.taxonomies.series %}{% set my_series = page.taxonomies.series[0] %}{% endif -%}
+{%- set my_key = my_series | default(value="") -%}
+{%- if not my_key %}{% set my_key = page.path %}{% endif -%}
+{#- units: parallel arrays of key, target page index into `all` -#}
+{%- set_global unit_keys = [] -%}
+{%- set_global unit_targets = [] -%}
+{%- for p in all -%}
+  {%- if p.taxonomies.series %}{% set k = p.taxonomies.series[0] %}{% else %}{% set k = p.path %}{% endif -%}
+  {%- if k not in unit_keys -%}
+    {%- set_global unit_keys = unit_keys | concat(with=k) -%}
+    {%- if p.taxonomies.series -%}
+      {%- set_global first = p -%}
+      {%- for q in all -%}{%- if q.taxonomies.series and q.taxonomies.series[0] == k and q.extra.series_order == 1 %}{% set_global first = q %}{% endif -%}{%- endfor -%}
+      {%- set_global unit_targets = unit_targets | concat(with=first.path) -%}
+    {%- else -%}
+      {%- set_global unit_targets = unit_targets | concat(with=p.path) -%}
+    {%- endif -%}
+  {%- endif -%}
+{%- endfor -%}
+{%- set_global my_unit = 0 -%}
+{%- for k in unit_keys %}{% if k == my_key %}{% set_global my_unit = loop.index0 %}{% endif %}{% endfor -%}
+{%- set_global prev_target = "" -%}
+{%- set_global next_target = "" -%}
+{%- for t in unit_targets -%}
+  {%- if loop.index0 + 1 == my_unit %}{% set_global prev_target = t %}{% endif -%}
+  {%- if loop.index0 == my_unit + 1 %}{% set_global next_target = t %}{% endif -%}
+{%- endfor -%}
+{%- set_global unit_prev = false -%}
+{%- set_global unit_next = false -%}
+{%- for p in all -%}
+  {%- if prev_target and p.path == prev_target %}{% set_global unit_prev = p %}{% endif -%}
+  {%- if next_target and p.path == next_target %}{% set_global unit_next = p %}{% endif -%}
+{%- endfor -%}
+{#- series parts -#}
+{%- set_global parts = [] -%}
+{%- if my_series -%}
+  {%- for p in all %}{% if p.taxonomies.series and p.taxonomies.series[0] == my_series and p.extra.series_order %}{% set_global parts = parts | concat(with=p) %}{% endif %}{% endfor -%}
+  {%- set_global parts = parts | sort(attribute="extra.series_order") -%}
+{%- endif -%}
+{%- set n = parts | length -%}
+{%- set_global part_prev = false -%}
+{%- set_global part_next = false -%}
+{%- set_global part_no = 1 -%}
+{%- set_global found = false -%}
+{%- set_global last_seen = false -%}
+{%- for p in parts -%}
+  {%- if found and not part_next %}{% set_global part_next = p %}{% endif -%}
+  {%- if p.path == page.path %}{% set_global part_no = loop.index %}{% set_global found = true %}{% set_global part_prev = last_seen %}{% endif -%}
+  {%- set_global last_seen = p -%}
+{%- endfor -%}
+<nav class="post-chrome" aria-label="Post navigation"{% if my_series %} data-part="{{ part_no }}" data-parts="{{ n }}"{% endif %} data-prev="{% if my_series and part_prev %}{{ part_prev.permalink | safe }}{% elif unit_prev %}{{ unit_prev.permalink | safe }}{% endif %}" data-next="{% if my_series and part_next %}{{ part_next.permalink | safe }}{% elif unit_next %}{{ unit_next.permalink | safe }}{% endif %}">
+{%- if my_series %}
+  <div class="dim-head">
+    <span class="pc-lbl">Series</span>
+    <a class="dim-series" href="{{ get_taxonomy_url(kind="series", name=my_series) | safe }}">{% if page.extra.series_title %}{{ page.extra.series_title | split(pat=":") | first | trim }}{% else %}{{ page.title }}{% endif %}</a>
+    <span class="pc-lbl">Part {{ part_no }} / {{ n }}</span>
+  </div>
+  <div class="dim">
+    <div class="dim-track">
+      <i class="dim-arrow dim-arrow-l" aria-hidden="true"></i><i class="dim-arrow dim-arrow-r" aria-hidden="true"></i>
+      {%- for p in parts %}
+      {%- if p.path == page.path %}
+      <span class="dim-seg is-here" title="Part {{ loop.index }} · {{ p.title }}" aria-current="page"><span class="dim-num">{{ loop.index }}</span><span class="dim-bar"></span></span>
+      {%- else %}
+      <a class="dim-seg" href="{{ p.permalink | safe }}" title="Part {{ loop.index }} · {{ p.title }}" aria-label="Part {{ loop.index }}: {{ p.title }}"><span class="dim-num">{{ loop.index }}</span><span class="dim-bar"></span></a>
+      {%- endif %}
+      {%- endfor %}
+    </div>
+  </div>
+{%- endif %}
+  <div class="nb">
+    {%- if my_series and part_prev %}
+    <a class="nb-prev" href="{{ part_prev.permalink | safe }}"><span class="pc-lbl">← Part {{ part_no - 1 }}</span><span class="nb-title">{{ part_prev.title }}</span></a>
+    {%- elif unit_prev %}
+    <a class="nb-prev unit-prev nb-cross" href="{{ unit_prev.permalink | safe }}"><span class="pc-flag">{% if my_series %}{% if unit_prev.taxonomies.series %}Previous series{% else %}Previous post{% endif %}{% else %}{% if unit_prev.taxonomies.series %}Older series{% else %}Older post{% endif %}{% endif %}</span><span class="nb-title">← {% if unit_prev.extra.series_title %}{{ unit_prev.extra.series_title | split(pat=":") | first | trim }}{% else %}{{ unit_prev.title }}{% endif %}</span>{% if unit_prev.taxonomies.series %}<span class="nb-sub">Part 1 · {{ unit_prev.title }}</span>{% endif %}</a>
+    {%- else %}
+    <span class="nb-prev nb-empty"><span class="pc-lbl">Oldest post on the blog</span></span>
+    {%- endif %}
+    {%- if my_series and part_next %}
+    <a class="nb-next" href="{{ part_next.permalink | safe }}"><span class="pc-lbl">Part {{ part_no + 1 }} →</span><span class="nb-title">{{ part_next.title }}</span></a>
+    {%- elif unit_next %}
+    <a class="nb-next unit-next nb-cross" href="{{ unit_next.permalink | safe }}"><span class="pc-flag">{% if my_series %}{% if unit_next.taxonomies.series %}Next series{% else %}Next post{% endif %}{% else %}{% if unit_next.taxonomies.series %}Newer series{% else %}Newer post{% endif %}{% endif %}</span><span class="nb-title">{% if unit_next.extra.series_title %}{{ unit_next.extra.series_title | split(pat=":") | first | trim }}{% else %}{{ unit_next.title }}{% endif %} →</span>{% if unit_next.taxonomies.series %}<span class="nb-sub">Part 1 · {{ unit_next.title }}</span>{% endif %}</a>
+    {%- else %}
+    <span class="nb-next nb-empty"><span class="pc-lbl">Newest post on the blog</span></span>
+    {%- endif %}
+  </div>
+</nav>
+<!--/post-chrome-->
+{% endmacro render %}

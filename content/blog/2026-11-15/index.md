@@ -3,7 +3,7 @@ authors = ["Yuriy Polyulya"]
 title = "A Watch Delayed Becomes a List"
 description = "The API server protects itself by making requests wait. A client whose watch comes back too late protects itself by reading everything again. Each safeguard is documented and correct, and together they turn the cheapest request into the most expensive kind, then keep doing it: what research calls a metastable failure. This post finds where the storm starts and why it feeds itself, and why the safeguards keep a spotless record the whole way through."
 date = 2026-11-15
-updated = 2026-12-06
+updated = 2026-12-13
 slug = "correct-in-isolation-part3-a-watch-delayed-becomes-a-list"
 draft = false
 
@@ -12,14 +12,13 @@ tags = ["distributed-systems", "kubernetes", "control-theory", "formal-methods",
 series = ["correct-in-isolation"]
 
 [extra]
-update_note = "Census and scale data refreshed for the full series release"
 toc = false
 series_order = 3
 series_title = "Correct in Isolation: Why Correct Parts Fail Together, and How to Find the Seams"
 series_repo = "https://github.com/immediatus/experiments/tree/main/correct-in-isolation"
 series_doi = "10.5281/zenodo.24808324"
 repo = "https://github.com/immediatus/experiments/blob/main/correct-in-isolation/docs/part3-a-watch-delayed-becomes-a-list.md"
-series_description = """<div class="series-lede">When every part meets its contract, the contract stops describing the system.</div>The most dangerous sentence in a design review is "every component is correct", because it is usually true. Every mechanism in a control plane passes its own tests, and its documentation warns about the pairings its authors thought of. This series is about the rest: the signal, the clock, the queue, the assumption and the order that correct parts share and nobody owns. Each part finds where the whole fails while every part keeps its word, and prices the patch the documentation offers. The last shows why a review of pairs finds the cause but not the blast radius, and what to test instead. Behind it is an open archived experiment: Kubernetes' documented rules simulated against exact math and formal models, measured on public cloud traces and the most starred Helm charts. Its admission failures are replayed, and sustained re-listing observed, on Kubernetes' own API server. Its models and simulations rerun byte for byte, and every part names the cluster observation that would prove it wrong."""
+series_description = """<div class="series-lede">When every part meets its contract, the contract stops describing the system.</div>The most dangerous sentence in a design review is "every component is correct", because it is usually true. Every mechanism in a control plane passes its own tests, and its documentation warns about the pairings its authors thought of. This series is about the rest: the signal, the clock, the queue, the assumption and the order that correct parts share and nobody owns. Each part finds where the whole fails while every part keeps its word, and tests the patch the documentation offers. Behind it is an open archived experiment: Kubernetes' documented rules simulated against exact math and formal models, measured on public cloud traces and the most starred Helm charts. Its admission failures are replayed, and sustained re-listing observed, on Kubernetes' API server."""
 +++
 
 A control plane comes back after an outage longer than its API server keeps history. Every informer in the cluster has lost its place, so every informer asks for a full list of the objects it follows. The server's overload protection does what it was built for: it makes the lists wait their turn. Five minutes later the first informers to be served reach the end of their watches and ask to resume. Their requests are tiny, and they wait behind the lists still in the queue. By the time the server answers, the history those informers wanted to resume from is gone, so the answer is 410 Gone, and the client's documented response is to list again.
@@ -43,7 +42,7 @@ Each safeguard's contract also survives the storm. The wait limit is never broke
 <li><strong>The mechanism.</strong> Overload protection delays requests; a watch delayed past the history is answered <code>410 Gone</code> and turns into a full list thousands of times costlier, which lengthens the delay.</li>
 <li><strong>The size.</strong> Counted in clients: hundreds of ordinary informers listing together for a second wave and thousands for a storm, fewer beside one list so large that it keeps its seats busy for hours; one ordinary client against the server passes.</li>
 <li><strong>The law.</strong> A storm that keeps the server busy needs the lists forced at once to take longer to drain than a watch plus the history; under the server's wait limit, delay builds only through rejected requests.</li>
-<li><strong>The bill.</strong> In the specimen, with five minutes of history and one request served at a time, a storm sustains itself from a list cost of 113 after a sudden trigger and from 114 after any: 3,156 lists an hour, indefinitely, after a trigger lasting seconds. On the server's own seats it starts at 120.</li>
+<li><strong>The bill.</strong> In the specimen, with five minutes of history and one request served at a time, a storm sustains itself from a list cost of 113 after a sudden trigger and from 114 after any: 3,156 lists an hour, indefinitely, after a trigger lasting seconds. On the server's seats it starts at 120.</li>
 <li><strong>The gap.</strong> Both safety contracts hold in the storm, and neither bounds the time to a client's next list. Lists measured in 5,000-node clusters run long enough to meet the storm's necessary condition on a default server.</li>
 <li><strong>The intervention.</strong> A controller moving lists to their own priority level ends storms at list costs from 114 to 200 within 53.6 to 133.3 minutes; without a minimum time in the split it switches back and forth.</li>
 <li><strong>Where you stand.</strong> Multiply seats per list by a list's run time and by the informers listing at once, then divide by capacity: past the mean watch plus the history, a storm can hold.</li>
@@ -103,11 +102,11 @@ A seam is something two correct mechanisms share and neither owns: a signal, a t
 
 {{ layer(n=2, type="Fit", id="the-belief") }}The belief is the natural one for safeguards: each is stable, so a stack of them is stable. Overload protection is designed as a stabilizer: it caps how much work runs at once, so a burst cannot push the server past its capacity. The re-list rule is designed as a correctness guard, which makes a client that has fallen too far behind start again from a consistent snapshot, with no gap in what it has seen. Each of them, tested alone, does exactly what it promises.
 
-{{ layer(n=1, type="Bound", id="kep-belief-refuted") }}The design proposal for streaming lists states the limit of the first safeguard in Kubernetes' own words. Lists are the expensive requests, and "Neither priority and fairness nor Golang garbage collection is able to protect the system from exhausting memory"{{ cite(ref="1", title="The Kubernetes Authors (2022). KEP-3157: Allow informers for getting a stream of data instead of chunking") }}. The proposal treated the storm as a memory problem, and its answer, a list streamed over a watch, is now how informers fill their caches by default. This post follows a second path into the storm, through the queue, and the condition under which the queue keeps the storm going.
+{{ layer(n=1, type="Bound", id="kep-belief-refuted") }}The design proposal for streaming lists states the limit of the first safeguard in Kubernetes' words. Lists are the expensive requests, and "Neither priority and fairness nor Golang garbage collection is able to protect the system from exhausting memory"{{ cite(ref="1", title="The Kubernetes Authors (2022). KEP-3157: Allow informers for getting a stream of data instead of chunking") }}. The proposal treated the storm as a memory problem, and its answer, a list streamed over a watch, is now how informers fill their caches by default. This post follows a second path into the storm, through the queue, and the condition under which the queue keeps the storm going.
 
 ## The Two Rules, as Documented
 
-{{ layer(n=1, type="Bound", id="history-rule") }}The re-list rule is the API's own. The server keeps a limited history of changes, and "Clusters using etcd 3 preserve changes in the last 5 minutes by default". A watch that asks to resume from a version older than that is answered 410 Gone. The client must then clear its cache, list the collection again and watch from the version the list returned{{ cite(ref="2", title="The Kubernetes Authors (2026). Kubernetes documentation: API concepts, flow control and the API server, kubernetes.io") }}. The client library implements this list-then-watch logic once, in the Reflector, and every informer uses it.
+{{ layer(n=1, type="Bound", id="history-rule") }}The re-list rule is the API's. The server keeps a limited history of changes, and "Clusters using etcd 3 preserve changes in the last 5 minutes by default". A watch that asks to resume from a version older than that is answered 410 Gone. The client must then clear its cache, list the collection again and watch from the version the list returned{{ cite(ref="2", title="The Kubernetes Authors (2026). Kubernetes documentation: API concepts, flow control and the API server, kubernetes.io") }}. The client library implements this list-then-watch logic once, in the Reflector, and every informer uses it.
 
 {{ layer(n=1, type="Bound", id="reflector-flow") }}Since Kubernetes 1.34 in the server and 1.35 in the client library, an informer fills its cache with a single watch that streams the current state first and then carries on as a watch{{ cite(ref="3", title="The Kubernetes Authors (2026). Kubernetes 1.37") }}{{ cite(ref="2", title="The Kubernetes Authors (2026). Kubernetes documentation: API concepts, flow control and the API server, kubernetes.io") }}. When a resumed watch finds its version expired, the Reflector starts over the same way, from a consistent snapshot of the server's watch cache, the copy of each collection the API server keeps in memory to serve watches. The older path, a list followed by a watch, remains as the fallback for servers that do not stream.
 
@@ -117,14 +116,14 @@ A seam is something two correct mechanisms share and neither owns: a signal, a t
 
 {{ layer(n=2, type="Fit", id="the-price-ratio") }}The two rules together set a price ratio. A resumed watch costs the server almost nothing; a list of a large collection costs seats in proportion to its size. Write {% katex() %}\omega{% end %} for the server work of one list and {% katex() %}\omega_0{% end %} for one re-watch, both in seat-seconds. In the specimen {% katex() %}\omega_0{% end %} is 0.05, so the ratio {% katex() %}\omega/\omega_0{% end %} is 2,000 at a list cost of 100 seat-seconds. The re-list rule converts a request at one end of that ratio into a request at the other. What triggers the conversion is a delay the overload protection imposes.
 
-> **Physical translation.** A deli counter hands out numbered tickets. A customer who steps out can come back and keep their place, as long as the ticket is less than five minutes old. With an expired ticket they must fill in a full order form at the counter, which takes the staff a minute, where a returning customer needs five seconds. On a quiet day no ticket expires. After a rush, the line is long enough that tickets expire while people wait. Each expired ticket adds a minute of work, the line grows, and more tickets expire. The staff and the ticket rule are both sensible, and the line is what they share.
+> A deli counter hands out numbered tickets. A customer who steps out can come back and keep their place, as long as the ticket is less than five minutes old. With an expired ticket they must fill in a full order form at the counter, which takes the staff a minute, where a returning customer needs five seconds. On a quiet day no ticket expires. After a rush, the line is long enough that tickets expire while people wait. Each expired ticket adds a minute of work, the line grows, and more tickets expire. The staff and the ticket rule are both sensible, and the line is what they share.
 
 <span id="the-model"></span>
 <details>
 <summary>The model and its sources: what every result of this post assumes, and where each assumption comes from</summary>
 
 - *History* lets a watch resume within five minutes of a change, the documented default with etcd; the watch cache may keep less. Source: the API concepts documentation.
-- *The queue* admits a request that can start within 15 seconds and rejects it otherwise, and a list served from the watch cache takes at most ten seats. Source: the flow-control documentation for the queue, and the API server's own queuing for the wait limit, which the documentation leaves out.
+- *The queue* admits a request that can start within 15 seconds and rejects it otherwise, and a list served from the watch cache takes at most ten seats. Source: the flow-control documentation for the queue, and the API server's queuing for the wait limit, which the documentation leaves out.
 - *The model's service* runs one request at a time at the level's whole rate. It spends work exactly as the level does, so every proposition of this post holds either way, but it lets one list hold the whole level. [On the Seats the Server Runs](#on-the-seats-the-server-runs) below reruns the specimen with each list on ten seats: the onset moves up by about 6%, from a list cost of 113 to 120, so every number taken one request at a time is the earlier, more cautious reading.
 - *Clients* back off from 0.8 seconds, doubling to 30 with jitter and resetting after two minutes, and list again after a 410. Each watch asks the server to end it after five minutes times a uniform factor from 1 to 2, so it lasts 300 to 600 seconds. Source: the client library's reflector.
 - *The specimen* is 2,000 informers on a server of 100 seat-seconds per second. Specimen parameters.
@@ -156,12 +155,11 @@ A seam is something two correct mechanisms share and neither owns: a signal, a t
 
 {{ layer(n=2, type="Fit", id="instance-of-the-trap") }}In this queue the composite is the failed state of [Demand Is Not Debt](@/blog/2026-10-18/index.md) in new terms. That post's failed state is a queue whose clients time out and retry, so that the retries keep it full after the load that caused it has gone. Here the retained history plays the client's timeout, and the list a failed cycle adds plays the retried work. That post's trap condition, amplified load at least equal to capacity, becomes the storm condition here, and its trigger size becomes the second-wave condition. What is new is where the amplification comes from. No client here retries a request, and neither safeguard alone amplifies anything, as [Delay Is the Shared State](#delay-is-the-shared-state) showed; the ratio {% katex() %}\omega/\omega_0{% end %} exists only in the composition.
 
-{% mermaid(class="blueprint") %}
-%%{init: {'theme': 'neutral'}}%%
-flowchart LR
-    classDef root fill:none,stroke:#333,stroke-width:3px;
-    classDef branch fill:none,stroke:#ca8a04,stroke-width:2px;
-    classDef leaf fill:none,stroke:#4a90d9,stroke-width:1.5px;
+{% mermaid() %}
+flowchart TB
+    classDef root fill:#f8f6f4,stroke:#6b7280,stroke-width:1px;
+    classDef branch fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px;
+    classDef leaf fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px;
     T["A trigger<br/>every informer must list"]:::root
     L["List<br/>waits behind the backlog"]:::leaf
     W["Watch<br/>lasts 300 to 600 seconds"]:::leaf
@@ -228,7 +226,7 @@ n^\ast = \left\lceil \frac{T_h - T_q}{T_q + 2\,T_b} \right\rceil
 
 {{ layer(n=3, type="Estimate", id="rejection-runs") }}With five minutes of history, a 15-second wait limit and a 30-second cap, {% katex() %}n^\ast = \lceil 285/75 \rceil = 4{% end %}. The bound allows for a client whose backoff is already at its cap. A client whose backoff starts fresh, with the two-minute reset working in its favor, needs more: a 410 is possible only after 11 consecutive rejections and certain after 15, whatever the jitter. The bound is taken over every pattern of jitter, because a shorter delay early postpones the two-minute reset and lets the capped delays run longer. In the simulations no re-watch was answered 410 after fewer than 11, at any list cost run, which is the fresh bound reached.
 
-> **Physical translation.** The deli now turns away anyone who has waited fifteen seconds without being served, and asks them to come back later; each time they are turned away they wait a little longer before trying again. Nobody stands in line for long any more. A ticket can still expire, but only for a customer who is turned away a dozen times in a row. That happens only when the counter is so busy that nearly every attempt finds the line full.
+> The deli now turns away anyone who has waited fifteen seconds without being served, and asks them to come back later; each time they are turned away they wait a little longer before trying again. Nobody stands in line for long any more. A ticket can still expire, but only for a customer who is turned away a dozen times in a row. That happens only when the counter is so busy that nearly every attempt finds the line full.
 
 ## The Admission Bound, Revisited
 
@@ -242,7 +240,7 @@ n^\ast = \left\lceil \frac{T_h - T_q}{T_q + 2\,T_b} \right\rceil
 <details>
 <summary>Proposition 21 (Saturation Needs a Long Cycle): under any order of service, a storm that keeps the server saturated with lists needs the backlog to pass the mean watch plus the history</summary>
 
-**Proposition 21** (Saturation Needs a Long Cycle). *Whatever the order in which the server serves waiting requests, a steady storm that keeps it saturated with lists needs, with the re-watches' own work set aside,*
+**Proposition 21** (Saturation Needs a Long Cycle). *Whatever the order in which the server serves waiting requests, a steady storm that keeps it saturated with lists needs, with the re-watches' work set aside,*
 
 {% katex(block=true) %}
 B = \frac{N_I\,\omega}{\kappa} > \bar{T} + T_h
@@ -445,7 +443,7 @@ For each {% katex() %}p_r{% end %} the equation fixes the backlog {% katex() %}B
 
 </details>
 
-{{ layer(n=2, type="Fit", id="mixed-reading") }}With one request served at a time, the total work decides, and the split of it barely counts, up to a point the numbers locate. At a ratio of 20 one large list holds the whole level for 11.6 seconds, less than the 15-second wait limit. At a ratio of 100 it holds it for 19.5 or more, longer than the limit. Only then does the mix move the threshold, because a request queued behind one large list is turned away by the wait limit alone, whatever else is waiting. The server does not let one list hold the whole level, and on its seats large lists raise the threshold sooner, as [On the Seats the Server Runs](#on-the-seats-the-server-runs) below shows. Fair queuing does not separate small listers from large ones. The rejections that drive the storm come from the queue's length, which every flow sees, whatever each flow's own share.
+{{ layer(n=2, type="Fit", id="mixed-reading") }}With one request served at a time, the total work decides, and the split of it barely counts, up to a point the numbers locate. At a ratio of 20 one large list holds the whole level for 11.6 seconds, less than the 15-second wait limit. At a ratio of 100 it holds it for 19.5 or more, longer than the limit. Only then does the mix move the threshold, because a request queued behind one large list is turned away by the wait limit alone, whatever else is waiting. The server does not let one list hold the whole level, and on its seats large lists raise the threshold sooner, as [On the Seats the Server Runs](#on-the-seats-the-server-runs) below shows. Fair queuing does not separate small listers from large ones. The rejections that drive the storm come from the queue's length, which every flow sees, whatever each flow's share.
 
 ## Each Contract as a Property
 
@@ -473,7 +471,7 @@ For each {% katex() %}p_r{% end %} the equation fixes the backlog {% katex() %}B
 
 {{ layer(n=2, type="Fit", id="protection-band") }}The wait limit is a better safeguard than the idealized queue in a precise range. Between list costs of about 90 and 112, the idealized queue locks into a storm after a sudden trigger and the server as implemented recovers. At moderate costs it also needs a larger trigger. Above about 150 the two behave alike. Once the server is saturated with lists, nearly every attempt by a re-watch finds the queue full, the runs of rejections are long, and the storm is the same.
 
-{{ layer(n=2, type="Fit", id="limit-turns-trigger-into-parameter") }}The more interesting change is qualitative. In the idealized queue the storm is a property of the trigger: two outages of the same size can end differently. With the wait limit it is a property of the parameters: below the threshold the cluster recovers from any trigger the model ran, and above it from none. For an operator this is the better kind of failure, because it can be predicted from the cluster's configuration alone, whatever the shape of the outage. It is also the kind that will happen every time once the cluster has grown past the threshold.
+{{ layer(n=2, type="Fit", id="limit-turns-trigger-into-parameter") }}The wait limit also changes what kind of failure the storm is. In the idealized queue the storm is a property of the trigger: two outages of the same size can end differently. With the wait limit it is a property of the parameters: below the threshold the cluster recovers from any trigger the model ran, and above it from none. For an operator this is the better kind of failure, because it can be predicted from the cluster's configuration alone, whatever the shape of the outage. It is also the kind that will happen every time once the cluster has grown past the threshold.
 
 {{ layer(n=2, type="Fit", id="gain-along-the-path") }}The loop has a precise control-theoretic reading. Zames' small-gain theorem certifies a feedback loop as stable when the product of its gains stays below one{{ cite(ref="8", title="Zames, G. (1966). On the Input-Output Stability of Time-Varying Nonlinear Feedback Systems, Part I, IEEE Transactions on Automatic Control 11(2)") }}. Read the loop here as delay producing work and work producing delay. At the healthy operating point no re-watch is delayed past the history, and the work does not depend on the delay at all. The local gain is zero, so a check linearized there passes. The small-gain theorem itself is global: it asks for the gain over every input the loop can see. Along the path a trigger takes, the delay crosses {% katex() %}T_h{% end %}, and the work per resumed watch jumps from {% katex() %}\omega_0{% end %} to {% katex() %}\omega_0 + \omega{% end %}, a factor of 2,000 in the specimen. Applied with that gain the theorem refuses to certify the loop, and correctly so. A test evaluated only at the equilibrium cannot see a gain that exists only away from it.
 
@@ -491,9 +489,9 @@ For each {% katex() %}p_r{% end %} the equation fixes the backlog {% katex() %}B
 \frac{1}{\kappa} \sum_i \omega_i > \bar{T} + T_h
 {% end %}
 
-*however the work is split among the informers, with the re-watches' own work set aside; counting it, the sum gains {% katex() %}B_0{% end %} as in Proposition 21.*
+*however the work is split among the informers, with the re-watches' work set aside; counting it, the sum gains {% katex() %}B_0{% end %} as in Proposition 21.*
 
-*Proof.* Let a share {% katex() %}\varphi_i{% end %} of informer {% katex() %}i{% end %}'s cycles end in a list. Saturation makes {% katex() %}\sum_i (\varphi_i\,\omega_i + \omega_0)/\mathbb{E}[\text{cycle}_i] = \kappa{% end %}, and as in Proposition 21 a cycle of informer {% katex() %}i{% end %} lasts more than {% katex() %}\bar{T} + \varphi_i T_h{% end %} on average whenever {% katex() %}\varphi_i > 0{% end %}. The term {% katex() %}(\varphi\,\omega_i + \omega_0)/(\bar{T} + \varphi\,T_h){% end %} grows with {% katex() %}\varphi{% end %} exactly when {% katex() %}\omega_i \bar{T} \ge \omega_0 T_h{% end %}, that is when a list outweighs a re-watch by more than {% katex() %}T_h/\bar{T}{% end %}: two thousand times in the specimen, against a ratio of 0.67 at its five minutes of history and 2.2 at the longest a watch cache keeps above, 990 seconds, and is then largest at {% katex() %}\varphi = 1{% end %}, so {% katex() %}\kappa < \sum_i (\omega_i + \omega_0)/(\bar{T} + T_h){% end %}, which is the stated form with {% katex() %}\omega_0 = 0{% end %}. With watch means {% katex() %}\bar{T}_i{% end %} that differ, the same steps give {% katex() %}\sum_i \omega_i/(\bar{T}_i + T_h) > \kappa{% end %}.
+*Proof.* Let a share {% katex() %}\varphi_i{% end %} of informer {% katex() %}i{% end %}'s cycles end in a list. Saturation makes {% katex() %}\sum_i (\varphi_i\,\omega_i + \omega_0)/\mathbb{E}[\text{cycle}_i] = \kappa{% end %}, and as in Proposition 21 a cycle of informer {% katex() %}i{% end %} lasts more than {% katex() %}\bar{T} + \varphi_i T_h{% end %} on average whenever {% katex() %}\varphi_i > 0{% end %}. The term {% katex() %}(\varphi\,\omega_i + \omega_0)/(\bar{T} + \varphi\,T_h){% end %} grows with {% katex() %}\varphi{% end %} exactly when {% katex() %}\omega_i \bar{T} \ge \omega_0 T_h{% end %}, that is when a list outweighs a re-watch by more than {% katex() %}T_h/\bar{T}{% end %}: two thousand times in the specimen, against a ratio of 0.67 at its five minutes of history and 2.2 at the longest a watch cache keeps, 990 seconds as found below, and is then largest at {% katex() %}\varphi = 1{% end %}, so {% katex() %}\kappa < \sum_i (\omega_i + \omega_0)/(\bar{T} + T_h){% end %}, which is the stated form with {% katex() %}\omega_0 = 0{% end %}. With watch means {% katex() %}\bar{T}_i{% end %} that differ, the same steps give {% katex() %}\sum_i \omega_i/(\bar{T}_i + T_h) > \kappa{% end %}.
 
 </details>
 
@@ -548,7 +546,7 @@ draw();window.addEventListener('resize',draw);var mq=window.matchMedia&&window.m
 
 {{ layer(n=2, type="Fit", id="tail-reading") }}With a heavy tail the onset stops being a cluster size and becomes a probability over cluster sizes, set by which collections a cluster happens to hold. A staging cluster of half the size can storm, and a production cluster a quarter larger can stay calm, with the same software and the same settings. The statement that survives is about the sum itself. Compute the backlog from the collections a cluster actually has, and the boundary holds to within about 1% for every tail run down to an exponent of 1.5 one request at a time, and down to 2 on the server's seats. The heaviest draws include lists the server would not finish: ten seats run at most 600 seat-seconds within the default one-minute request timeout, and every cluster drawn holds some past that, about 4 at an exponent of 3 and 31 at 1.5. Those lists would fail and be retried, a load the model leaves out.
 
-> **Physical translation.** A lift rated for a total weight does not care how the weight is split among its passengers: twenty people of average weight and fifteen with a piano reach the limit alike. What the piano changes is the forecast. Knowing how many people will step in tells you the load only when nobody brings a piano.
+> A lift rated for a total weight does not care how the weight is split among its passengers: twenty people of average weight and fifteen with a piano reach the limit alike. What the piano changes is the forecast. Knowing how many people will step in tells you the load only when nobody brings a piano.
 
 ## On the Seats the Server Runs
 
@@ -567,7 +565,7 @@ draw();window.addEventListener('resize',draw);var mq=window.matchMedia&&window.m
 
 {{ layer(n=2, type="Fit", id="seats-heavy") }}A giant list still counts, through the seats it keeps busy. A list of 86,843 seat-seconds holds ten seats for about two and a half hours. For that time the other informers have ninety seats, and 110 is past nine tenths of the onset of 120. A list of 52,380 holds them for under an hour and a half and leaves the cluster calm. So a heavy collection moves the boundary by the share of the level it occupies and for how long; outlasting the history alone does not do it.
 
-> **Physical translation.** A shop with ten tills serves one huge order at one till. The order takes all afternoon there, and the queue moves through the other nine. The shop overflows only when that till is gone for long enough that nine tills no longer keep up with the crowd.
+> A shop with ten tills serves one huge order at one till. The order takes all afternoon there, and the queue moves through the other nine. The shop overflows only when that till is gone for long enough that nine tills no longer keep up with the crowd.
 
 ## How Much History a Watch Has
 
@@ -599,7 +597,7 @@ draw();window.addEventListener('resize',draw);var mq=window.matchMedia&&window.m
 
 {{ layer(n=2, type="Fit", id="what-the-model-assumed") }}This post's model takes the resumed version to be as fresh as the watch's end, which is what the implementation's last bookmark provides for a watch that ends at its timeout. The contract's worst case is a version as old as the last event the watch delivered, and for a quiet collection that may already be older than the history. A version that is {% katex() %}A{% end %} seconds old at the watch's end leaves {% katex() %}T_h - A{% end %} seconds for the delay, so every condition in this post holds with {% katex() %}T_h - A{% end %} in place of {% katex() %}T_h{% end %}.
 
-> **Physical translation.** The deli says its tickets are good for five minutes. Behind the counter it keeps a box of the most recent stubs, and a ticket is honored only if its stub is still in the box. On a slow afternoon the box holds the last five minutes; on a busy one the clerk empties it more often, and the oldest stub is a minute and a half old. A customer who left with a ticket printed some time before they stepped out has even less margin. The sign on the door has not changed.
+> The deli says its tickets are good for five minutes. Behind the counter it keeps a box of the most recent stubs, and a ticket is honored only if its stub is still in the box. On a slow afternoon the box holds the last five minutes; on a busy one the clerk empties it more often, and the oldest stub is a minute and a half old. A customer who left with a ticket printed some time before they stepped out has even less margin. The sign on the door has not changed.
 
 ## What Bookmarks Hold Up
 
@@ -620,7 +618,7 @@ draw();window.addEventListener('resize',draw);var mq=window.matchMedia&&window.m
 
 {{ layer(n=2, type="Fit", id="load-bearing") }}Bookmarks therefore carry load; they are far more than an optimization. They hold the resume version of a quiet watch within a minute of the present, and the condition above never arises. The contract does not promise them: a client "shouldn't assume bookmarks are returned at any specific interval, nor can clients assume that the API server will send any `BOOKMARK` event even when requested"{{ cite(ref="2", title="The Kubernetes Authors (2026). Kubernetes documentation: API concepts, flow control and the API server, kubernetes.io") }}. A server that sends none, which the contract permits, turns every narrow selector on a large collection into a steady stream of lists. A cluster with enough of them storms without any trigger. The specimen's numbers stand in for any collection here: the condition is the same with a smaller backlog, at a correspondingly lower rate of events.
 
-{{ layer(n=1, type="Bound", id="kubelet-object-watches") }}The quietest watches in a cluster are the kubelets' own. By default a kubelet watches each Secret and ConfigMap its pods mount, one watch per object selected by the object's name, and stops watching once the object is marked immutable{{ cite(ref="3", title="The Kubernetes Authors (2026). Kubernetes 1.37") }}.
+{{ layer(n=1, type="Bound", id="kubelet-object-watches") }}The quietest watches in a cluster are the kubelets'. By default a kubelet watches each Secret and ConfigMap its pods mount, one watch per object selected by the object's name, and stops watching once the object is marked immutable{{ cite(ref="3", title="The Kubernetes Authors (2026). Kubernetes 1.37") }}.
 
 {{ layer(n=2, type="Fit", id="kubelet-object-reading") }}Each of those watches sees the changes of one object, so its rate of matching events is as close to zero as a watch gets. Without bookmarks nearly every one of its re-watches would be answered 410. They are numerous, one per node for every mutable object its pods mount, and each of their lists is cheap: one object, charged a single seat. That makes them the plainest case of bookmarks deciding how often a watch lists, though their lists are too cheap to start a storm, and the plainest case of a cheap fix. A Secret or ConfigMap marked immutable takes its watch out of the cluster altogether, and the backlog with it.
 
@@ -668,7 +666,7 @@ draw();window.addEventListener('resize',draw);var mq=window.matchMedia&&window.m
 <details>
 <summary>The numbers in full</summary>
 
-{{ layer(n=3, type="Estimate", id="restart-shares-full") }}A restart forces the informers that resume against the restarted server, so the question is what share of the cluster a restart forces and how the shares add up. One sudden wave forcing a third of the informers sustains a storm from a list cost of 132 in some runs and 142 in all four, against 114 for every informer. Half of them storm from 114 to 116, like the whole cluster. Smaller shares need dearer lists: a quarter from 165 to 175, a sixth from 230 to 255, a ninth from 305 to 350. Measured by the forced share's own backlog, the onsets for a third of the informers or fewer lie between 678 and 947 seconds. That is close to the 750 that Proposition 21 needs from the whole cluster. A partial trigger seems to storm once its own backlog nears the mean watch plus the history, and the storm then draws in the informers it did not force.
+{{ layer(n=3, type="Estimate", id="restart-shares-full") }}A restart forces the informers that resume against the restarted server, so the question is what share of the cluster a restart forces and how the shares add up. One sudden wave forcing a third of the informers sustains a storm from a list cost of 132 in some runs and 142 in all four, against 114 for every informer. Half of them storm from 114 to 116, like the whole cluster. Smaller shares need dearer lists: a quarter from 165 to 175, a sixth from 230 to 255, a ninth from 305 to 350. Measured by the forced share's backlog, the onsets for a third of the informers or fewer lie between 678 and 947 seconds. That is close to the 750 that Proposition 21 needs from the whole cluster. A partial trigger seems to storm once its own backlog nears the mean watch plus the history, and the storm then draws in the informers it did not force.
 
 </details>
 
@@ -697,7 +695,7 @@ draw();window.addEventListener('resize',draw);var mq=window.matchMedia&&window.m
 
 {{ layer(n=2, type="Fit", id="cascade-reading") }}This is how the shared state spreads from the informers cut off to the rest, and the spread has a threshold of its own. The informers a trigger forces start it. Their lists fill the queue, the queue sends the re-watches of informers that were never cut off past the history, and those informers list in turn. Below the onset the spread dies out at a few dozen informers. Above it, it takes the whole cluster within hours, whichever third the network happened to cut off.
 
-> **Physical translation.** The deli's tickets are good for five minutes, and the street outside floods now and then. A customer who steps out and is kept away by the water for ten minutes comes back with an expired ticket, however short the line inside. A flood that cuts off a third of the town sends a third of the customers back at once, each with a full order form.
+> The deli's tickets are good for five minutes, and the street outside floods now and then. A customer who steps out and is kept away by the water for ten minutes comes back with an expired ticket, however short the line inside. A flood that cuts off a third of the town sends a third of the customers back at once, each with a full order form.
 
 ## Moving the Boundary
 
@@ -705,7 +703,7 @@ draw();window.addEventListener('resize',draw);var mq=window.matchMedia&&window.m
 <details>
 <summary>Definition 13 (Storm Region): the settings of history, list cost and capacity for which a trigger can lock the server into a saturated storm</summary>
 
-**Definition 13** (Storm Region). *For {% katex() %}N_I{% end %} informers with given watch periods, the storm region is the set of settings {% katex() %}(T_h, \omega, \kappa){% end %} under which some trigger can lead to a storm that keeps the server saturated with lists. Each setting has a price: history costs memory in the store and the watch cache, a cheaper list costs work on the client and the server, and capacity costs servers. The boundary of the region separates it from the settings outside it, and along the boundary one setting trades for another at the rates the conditions of the sections above give.*
+**Definition 13** (Storm Region). *For {% katex() %}N_I{% end %} informers with given watch periods, the storm region is the set of settings {% katex() %}(T_h, \omega, \kappa){% end %} under which some trigger can lead to a storm that keeps the server saturated with lists. Each setting has a cost: history costs memory in the store and the watch cache, a cheaper list costs work on the client and the server, and capacity costs servers. The boundary of the region separates it from the settings outside it, and along the boundary one setting trades for another at the rates the conditions of the sections above give.*
 
 </details>
 
@@ -734,7 +732,7 @@ draw();window.addEventListener('resize',draw);var mq=window.matchMedia&&window.m
 
 {{ layer(n=2, type="Fit", id="isolation-price") }}Isolation protects everything except the informers, and compared with informers that may use the whole server it makes their storm easier to start. A level holding a quarter of the server's seats storms from a list cost of 29, against 113. The same forced backlog now drains through a quarter of the capacity. Borrowing narrows the gap only while the other levels are idle, which in a recovery, the moment that triggers a storm, they rarely are. The rest of the cluster keeps working, and the informers that were meant to be protected from it are left inside a storm they would not have had. The default configuration already isolates the kubelets this way. Requests from nodes go to the level "system", which holds 30 of the 245 nominal shares, and their heartbeats to a level of their own{{ cite(ref="3", title="The Kubernetes Authors (2026). Kubernetes 1.37") }}. In the specimen's terms that level storms from a list cost of 14.
 
-{{ layer(n=2, type="Fit", id="what-moves-the-boundary") }}The mitigations that do move this boundary are the plain ones. Fewer informers per collection lower {% katex() %}N_I{% end %}, which a selector or a shared informer does. Smaller lists lower {% katex() %}\omega{% end %}, which narrower selectors and fewer fields do. More capacity for the level raises {% katex() %}\kappa{% end %}. More history raises the threshold itself, a second of backlog per second of history, as long as the watch cache actually keeps it. Each of them has a price, which is the region of Definition 13, and none of them is the patch the documentation points to.
+{{ layer(n=2, type="Fit", id="what-moves-the-boundary") }}The mitigations that do move this boundary are the plain ones. Fewer informers per collection lower {% katex() %}N_I{% end %}, which a selector or a shared informer does. Smaller lists lower {% katex() %}\omega{% end %}, which narrower selectors and fewer fields do. More capacity for the level raises {% katex() %}\kappa{% end %}. More history raises the threshold itself, a second of backlog per second of history, as long as the watch cache actually keeps it. Each of them has a cost, which is the region of Definition 13, and none of them is the patch the documentation points to.
 
 ## A Controller That Splits the Queue
 
@@ -751,7 +749,7 @@ draw();window.addEventListener('resize',draw);var mq=window.matchMedia&&window.m
 
 </details>
 
-{{ layer(n=2, type="Fit", id="controller-price") }}Its price is the share. While it holds, the lists of a recovery drain through half the capacity, and with a quarter the last 410 at 114 comes after 90.2 minutes, and at 200 after 286.0. A legitimate burst of lists during the hold, a rollout or a rebuilt cache, drains through the same share.
+{{ layer(n=2, type="Fit", id="controller-price") }}Its cost is the share. While it holds, the lists of a recovery drain through half the capacity, and with a quarter the last 410 at 114 comes after 90.2 minutes, and at 200 after 286.0. A legitimate burst of lists during the hold, a rollout or a rebuilt cache, drains through the same share.
 
 {{ layer(n=3, type="Estimate", id="controller-hunting") }}The controller reads a signal its own action suppresses. Split, the 410s stop; released at once, the queue fills with lists again and they return. With no hold the controller switches 26 times at a list cost of 114 and 48 times at 150, and at 200 it switches 274 times and never ends the storm. The hold, the time the controller keeps the split after the last 410, is its own time scale, the seam of [Headroom Bought by the Round](@/blog/2026-11-08/index.md) inside the cure for this one.
 
@@ -879,7 +877,7 @@ draw();window.addEventListener('resize',draw);var mq=window.matchMedia&&window.m
 
 {{ layer(n=4, type="Measured", id="real-storm-results") }}The lists keep themselves going once the informers are many enough, and the runs fall into two regimes. Over the last five of ten minutes after the restart, 50 informers list 4 times a minute between them, 0.08 each. From 100 informers on, each lists about once every two minutes or more often: 100 list 51 times, 150 list 94, 200 list 103, and 300 list 220, 0.73 each. The rate per informer does not rise steadily inside the second regime, 0.63 at 150 against 0.51 at 200, because one machine runs the server and every client. Every list after the restart but a few follows a 410. A list that took 0.29 seconds at 50 informers takes 2.35 at 300. With the server's default concurrency limit, the same 300 informers, the same history and the same restart list not once in ten minutes.
 
-{{ layer(n=2, type="Fit", id="real-storm-reading") }}The run shows sustained re-listing on the server's own code, in the two regimes the conditions separate, reached by a different path than the one this post derives. No trigger starts it: above 50 informers the clients already list steadily in the minute before the restart, 59 lists at 100 and 141 at 200. Its 410s come in the middle of a watch, when etcd drops a watch that has fallen behind the compacted history, with no re-watch delayed in the queue. Most 410s in the run follow no refused request at all, and none follows four or more. The delay that crosses the history is in delivering a watch, a sibling of Proposition 20's path. The default concurrency limit removes it. The run shows the mechanism and its two regimes on one machine whose processor the server, etcd and every client share. It leaves the threshold's value at production scale unmeasured, which [the 5,000-node lists](#from-seats-to-seconds) bound from the other side.
+{{ layer(n=2, type="Fit", id="real-storm-reading") }}The run shows sustained re-listing on the server's code, in the two regimes the conditions separate, reached by a different path than the one this post derives. No trigger starts it: above 50 informers the clients already list steadily in the minute before the restart, 59 lists at 100 and 141 at 200. Its 410s come in the middle of a watch, when etcd drops a watch that has fallen behind the compacted history, with no re-watch delayed in the queue. Most 410s in the run follow no refused request at all, and none follows four or more. The delay that crosses the history is in delivering a watch, a sibling of Proposition 20's path. The default concurrency limit removes it. The run shows the mechanism and its two regimes on one machine whose processor the server, etcd and every client share. It leaves the threshold's value at production scale unmeasured, which [the 5,000-node lists](#from-seats-to-seconds) bound from the other side.
 
 ## Reading the Seam in a Cluster
 
@@ -922,7 +920,7 @@ draw();window.addEventListener('resize',draw);var mq=window.matchMedia&&window.m
 
 {{ layer(n=1, type="Bound", id="metastable-prior") }}The failure also has a name in distributed systems: metastable failure. [Demand Is Not Debt](@/blog/2026-10-18/index.md) set out the work that named it{{ cite(ref="17", title="Bronson, N., Aghayev, A., Charapko, A. & Zhu, T. (2021). Metastable Failures in Distributed Systems, HotOS 2021") }} and measured it{{ cite(ref="18", title="Huang, L., Magnusson, M., Bangalore Muralikrishna, A., Estyak, S., Isaacs, R., Aghayev, A., Zhu, T. & Charapko, A. (2022). Metastable Failures in the Wild, OSDI 22") }}: a trigger, a bad state that persists after the trigger is gone, and a sustaining effect, most often a retry policy. The field has since turned to models. Alvaro and five coauthors defined metastability formally in 2025, through continuous-time Markov chains calibrated from data, with algorithms that predict recovery times{{ cite(ref="19", title="Alvaro, P. and five coauthors (2025). Formal Analysis of Metastable Failures in Software Systems, arXiv 2510.03551") }}. Farahbakhsh and five coauthors modeled work flowing through queues to predict which systems have metastable states, and saw in it "a connection to dynamical systems". Their follow-up traces metastable failures to "structural destabilizing cycles of interaction among systems components that, in isolation, are stabilizing", which is this series' seam in their vocabulary{{ cite(ref="20", title="Farahbakhsh, A. and coauthors (2025, 2026). Modeling Metastability, HotNets 2025; Characterizing Metastable Faults and Failures, arXiv 2606.00942") }}.
 
-{{ layer(n=2, type="Fit", id="what-is-added") }}This post adds to that work. [Demand Is Not Debt](@/blog/2026-10-18/index.md) treated the retry loop of one mechanism, where the amplification is a property of that mechanism's own retries. The storm here has no retry loop in either safeguard taken alone, as [Delay Is the Shared State](#delay-is-the-shared-state) showed. Its amplification, the ratio {% katex() %}\omega/\omega_0{% end %}, exists only in the composition: the overload protection supplies the delay and the re-list rule supplies the price. New here are the pair of conditions on that composition, the run of rejections the server's own wait limit requires and the band in which that limit protects. Where the 2025 models are general, the fold of this post is specific: a closed-form onset for one sustaining mechanism, a history that expires while requests wait.
+{{ layer(n=2, type="Fit", id="what-is-added") }}This post adds to that work. [Demand Is Not Debt](@/blog/2026-10-18/index.md) treated the retry loop of one mechanism, where the amplification is a property of that mechanism's retries. The storm here has no retry loop in either safeguard taken alone, as [Delay Is the Shared State](#delay-is-the-shared-state) showed. Its amplification, the ratio {% katex() %}\omega/\omega_0{% end %}, exists only in the composition: the overload protection supplies the delay and the re-list rule supplies the price. New here are the pair of conditions on that composition, the run of rejections the server's wait limit requires and the band in which that limit protects. Where the 2025 models are general, the fold of this post is specific: a closed-form onset for one sustaining mechanism, a history that expires while requests wait.
 
 ## What the Documentation Could Say
 
@@ -948,7 +946,7 @@ Each criterion names an observation on a real cluster that would refute this pos
 - *Prediction:* re-watches answered 410 appear only above it, give or take a few seat-seconds of list cost.
 - *Refuted if:* re-watches are answered 410 in numbers with the backlog well below the shortest watch plus the history and no other cause of delay.
 
-**F25 (rejections, not queues).**
+**F25 (rejections before a 410).**
 - *Condition:* a server with its default 15-second wait limit, clients using the Reflector, and re-watches answered 410 during an overload.
 - *Prediction:* every such re-watch was preceded by at least four consecutive 429 responses to the same client.
 - *Refuted if:* re-watches are answered 410 after fewer rejections with no other source of delay.
@@ -985,7 +983,7 @@ Each criterion names an observation on a real cluster that would refute this pos
 
 **F32 (total work decides).**
 - *Condition:* runs with the same total list work split differently among informers, none with a list whose run, on the whole level or on the seats it holds, outlasts the history.
-- *Prediction:* the onset falls at the same full-trigger backlog, within a few percent, for every split.
+- *Prediction:* the onset falls at nearly the same full-trigger backlog for every split: within a few percent while no single list holds the whole level longer than the wait limit, and within about 10% when one does or when lists run on seats.
 - *Refuted if:* two such splits differ in the backlog at onset by more than about 10%.
 
 **F33 (a split that ends a storm).**
@@ -1005,7 +1003,7 @@ Each criterion names an observation on a real cluster that would refute this pos
 
 **F36 (measured list times).**
 - *Condition:* cluster-wide lists of pods on a cluster of 5,000 nodes under load, served to a DaemonSet that watches every pod from the level workload-low of a default server.
-- *Prediction:* each list runs longer than the 3.67 seconds at which a full trigger reaches the backlog Proposition 21 needs. In the Kubernetes project's own 5,000-node load test all 31 stored runs did, and 84% ran longer than the specimen's onset of 11.07 seconds.
+- *Prediction:* each list runs longer than the 3.67 seconds at which a full trigger reaches the backlog Proposition 21 needs. In the Kubernetes project's 5,000-node load test all 31 stored runs did, and 84% ran longer than the specimen's onset of 11.07 seconds.
 - *Refuted if:* lists of every pod on clusters of this size run in less than 3.67 seconds at the median.
 
 ## The Ledger of What Correct Parts Share, Continued
@@ -1102,7 +1100,7 @@ The claims of this post leave their conditions in four recurring ways, and each 
 - *Failure mode:* the test server has more seats than the default and reports from histogram buckets; a DaemonSet that lists only its own node's pods is served from an index and runs fast.
 
 **Claim.** On the released API server, under a small concurrency limit and a short history, lists keep themselves going after a restart once the informers are many enough, at half a list per informer a minute or more against 0.08 below that, and the default limit removes them.
-- *Assumption:* Kubernetes 1.37.3's own API server on one machine, the watch cache off for the watched resource, etcd compacted every 15 seconds, and 50 to 300 informers that list again on 410.
+- *Assumption:* Kubernetes 1.37.3's API server on one machine, the watch cache off for the watched resource, etcd compacted every 15 seconds, and 50 to 300 informers that list again on 410.
 - *Failure mode:* the run's 410s end watches that fell behind, with no delayed re-watch behind them, and the machine's processor is shared with every client, so the threshold's value is not measured.
 
 **Claim.** The history a watch through the watch cache has lies between 75 and 300 seconds at a steady event rate.
@@ -1139,7 +1137,7 @@ The claims of this post leave their conditions in four recurring ways, and each 
 
 **Claim.** On the default path a list's cost is ten seats times its execution time, and the thresholds of this post become thresholds on that time.
 - *Assumption:* the default concurrency flags and priority levels, the size-based estimate on, lists served from the watch cache, and a collection of at least a megabyte.
-- *Failure mode:* a list that reaches storage takes up to 100 seats or its level's maximum. A cluster with its own levels or flags has its own limits, and the thresholds use the specimen's watch periods, which a cluster's own informers may not share.
+- *Failure mode:* a list that reaches storage takes up to 100 seats or its level's maximum. A cluster with its own levels or flags has its own limits, and the thresholds use the specimen's watch periods, which a cluster's informers may not share.
 
 **Claim.** OpenAI's December 2024 outage had this post's backlog, growing with the square of cluster size.
 - *Assumption:* the write-up's description: every node ran API operations whose cost scaled with the cluster's size.
@@ -1153,7 +1151,6 @@ The safeguards in this post share state, and each one's documentation describes 
 
 {% cognitive_map(root="A Watch Delayed Becomes a List") %}
 {
-  "intro": "An API server's overload protection delays requests, and a client re-lists when its watch comes back too late to resume. This post derives when the two, each safe alone, lock into a storm of lists through the delay they share, and what the server's own wait limit changes.",
   "groups": [
   {"theme": "Two Safeguards, One Delay", "c": "mint", "points": [
     [1, "Each Rule, as Documented", "History is kept for a limited time, 5 minutes by default with etcd 3, and a watch that comes back too late must list again. Overload protection queues or rejects excess requests, and lists take seats in proportion to their size."],
@@ -1240,7 +1237,7 @@ The safeguards in this post share state, and each one's documentation describes 
 
 </details>
 
-**Compute it.** For every collection a large number of informers watch, estimate the cost of one list. Multiply it by the number of informers and divide by the server's capacity: that is the backlog a full trigger would build. Compare it with the shortest watch period plus the retained history; above it, an outage longer than the history will produce a second wave. Compare it with the mean watch period plus the history; below it, no storm can keep the server saturated. If the backlog is above both, the cluster's configuration decides whether the next outage ends, and luck plays no part.
+For every collection a large number of informers watch, estimate the cost of one list. Multiply it by the number of informers and divide by the server's capacity: that is the backlog a full trigger would build. Compare it with the shortest watch period plus the retained history; above it, an outage longer than the history will produce a second wave. Compare it with the mean watch period plus the history; below it, no storm can keep the server saturated. If the backlog is above both, the cluster's configuration decides whether the next outage ends, except within a few seat-seconds of list cost of the onset, where chance decides.
 
 Each safeguard keeps its promise. The delay one of them adds is the reason the other is called.
 

@@ -3,9 +3,18 @@
 {% import "macros/repo.html" as repo %}
 
 {% block content %}
-<h1>{{ section.title }}</h1>
+{%- set words = section.title | split(pat=" ") -%}
+<header class="bb-title-block">
+  <h1 class="bb-title">{{ section.title }}</h1>
+  <svg class="bb-fig" viewBox="0 13 379 58" aria-hidden="true" focusable="false">
+    <defs><pattern id="bb-h" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path class="bb-hatch" d="M0 0V6"/></pattern></defs>
+    <rect class="bb-paper" x="142" y="14" width="236" height="56"/><rect class="bb-edge" x="142" y="14" width="236" height="56" fill="url(#bb-h)"/>
+    <text class="bb-t bb-t-beyond" x="-1" y="53" dx="0 -1 -1 -1 0 0" dy="0 -1 1.5 -2 2.5 -2" rotate="-4 3 -2 5 -3 4" font-size="36">{{ words | first }}</text>
+    <text class="bb-t bb-mid" x="260" y="53" font-size="32">{{ words | slice(start=1) | join(sep=" ") }}</text>
+  </svg>
+</header>
 
-<p>{{ section.description }}</p>
+<p class="home-intro">{{ section.description }}</p>
 
 <div class="blog-nav">
   <a class="blog-nav-link" href="{{ get_url(path='tags') }}">Filter by tag</a>
@@ -93,9 +102,15 @@
 
           {# Show tags from the first post #}
           {%- if series_posts[0].date %}
+            {# The list places a series by its newest part, so the date runs from the first part to the last #}
+            {%- set first = series_posts | first -%}
+            {%- set last = series_posts | last -%}
+            {%- set first_date = first.date -%}
+            {%- set last_date = last.date -%}
+            {%- set first_day = first_date | date(format=config.extra.date_format) -%}
+            {%- set last_day = last_date | date(format=config.extra.date_format) %}
             <small class="series-meta">
-              <time datetime="{{ series_posts[0].date | date(format='%+') }}" pubdate>{{- series_posts[0].date | date(format=config.extra.date_format) -}}</time>
-              <span class="post-links">{% if series_posts[0].extra.series_repo %}{{ repo::link(url=series_posts[0].extra.series_repo, label="Experiment repository: the code, results and models behind this series", text="repo") }}{% endif %}{% if series_posts[0].extra.series_doi %}{{ repo::doi(doi=series_posts[0].extra.series_doi, label="Archived release of the experiment behind this series", chip=true) }}{% endif %}{% if series_posts[0].extra.series_repo or series_posts[0].extra.series_doi %}<span class="post-links-divider" aria-hidden="true"></span>{% endif %}{{ taxonomy_macros::render_tags(page=series_posts[0], format="inline", show_separator=false) }}</span>
+              <span class="post-links">{% if series_posts[0].extra.series_repo %}{{ repo::link(url=series_posts[0].extra.series_repo, label="Experiment repository: the code, results and models behind this series", text="repo") }}{% endif %}{% if series_posts[0].extra.series_doi %}{{ repo::doi(doi=series_posts[0].extra.series_doi, label="Archived release of the experiment behind this series", chip=true) }}{% endif %}{% if series_posts[0].extra.series_repo or series_posts[0].extra.series_doi %}<span class="post-links-divider" aria-hidden="true"></span>{% endif %}{{ taxonomy_macros::render_tags(page=series_posts[0], format="inline", show_separator=false) }}<span class="meta-date">{% if first_day != last_day %}{% if first_date | date(format="%Y") == last_date | date(format="%Y") %}{{ first_date | date(format="%d %b") }}{% else %}{{ first_day }}{% endif %} – {% endif %}{{ last_day }}</span></span>
             </small>
           {%- endif %}
         </article>
@@ -108,9 +123,8 @@
             <p>{{ page.description }}</p>
           {%- endif %}
           {%- if page.date %}
-            <small>
-              <time datetime="{{ page.date | date(format='%+') }}" pubdate>{{- page.date | date(format=config.extra.date_format) -}}</time>
-              {{ taxonomy_macros::render_tags(page=page, format="list", show_separator=false) }}
+            <small class="series-meta">
+              <span class="post-links">{{ taxonomy_macros::render_tags(page=page, format="inline", show_separator=false) }}<time class="meta-date" datetime="{{ page.date | date(format='%Y-%m-%d') }}" pubdate>{{- page.date | date(format=config.extra.date_format) -}}</time></span>
             </small>
           {%- endif %}
         </article>

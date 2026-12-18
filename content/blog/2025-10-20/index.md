@@ -1,13 +1,14 @@
 +++
 authors = [ "Yuriy Polyulya" ]
 title = "Dual-Source Revenue Engine: OpenRTB & ML Inference Pipeline"
-description = "Implementing the dual-source architecture that generates 30-48% more revenue by parallelizing internal ML-scored inventory (65ms) with external RTB auctions (100ms). Deep dive into OpenRTB protocol implementation, GBDT-based CTR prediction, feature engineering, and timeout handling strategies at 1M+ QPS."
+description = "An ad platform with a single demand source earns 30-48% less than one with two. The dual-source architecture closes that gap by running internal ML-scored inventory (65ms) in parallel with external RTB auctions (100ms). The details are the OpenRTB protocol, GBDT-based CTR prediction, feature engineering, and timeout handling at 1M+ QPS."
 date = 2025-10-20
+updated = 2026-12-13
 slug = "ads-platform-part-2-rtb-ml-pipeline"
 draft = false
 
 [taxonomies]
-tags = ["distributed-systems", "personalization", "ai", "ads-tech"]
+tags = ["distributed-systems", "architecture", "ai"]
 series = ["architecting-ads-platforms"]
 
 [extra]
@@ -19,28 +20,28 @@ series_title = "Architecting Real-Time Ads Platform"
 
 ## Introduction: The Revenue Engine
 
-Ad platforms face a fundamental challenge: **maximize revenue while meeting strict latency constraints**. The naive approach - relying solely on external real-time bidding (RTB) or only internal inventory - leaves significant revenue on the table:
+Ad platforms face a fundamental challenge: **maximize revenue while meeting strict latency constraints**. The naive approach, relying solely on external real-time bidding (RTB) or only internal inventory, leaves significant revenue on the table:
 
-- **RTB-only**: High revenue when demand is strong, but only 35% fill rate. 65% of impressions become blank ads, destroying user experience.
-- **Internal-only**: 100% fill rate but fixed pricing. Misses market value when external DSPs would bid higher.
+- **RTB-only**: 100% fill rate but lower average eCPM. Misses the premium pricing of guaranteed campaigns and direct deals.
+- **Internal-only**: Premium pricing but only ~35% fill rate. 65% of impressions become blank ads, destroying user experience.
 
 The solution is a **dual-source architecture** that parallelizes two independent revenue streams:
 
 1. **Internal ML Path (65ms)**: Score direct-deal inventory using CTR prediction models
 2. **External RTB Path (100ms)**: Broadcast to 50+ DSPs for programmatic bids
 
-Both complete within the 150ms latency budget, then compete in a unified auction. This architecture generates **30-48% more revenue** than single-source approaches (baseline revenue vs 52-70% lower revenue) by:
-- **Ensuring 100% fill rate** - Internal inventory fills gaps when RTB bids are low or timeout
-- **Capturing market value** - External DSPs bid competitively when demand is high
-- **Maintaining premium relationships** - Guaranteed delivery for direct deals with advertisers
+Both complete within the 150ms latency budget, then compete in a unified auction. Single-source approaches earn **30-48% less revenue** than this architecture (52-70% of baseline). The dual-source design closes that gap by:
+- **Ensuring 100% fill rate**: Internal inventory fills gaps when RTB bids are low or timeout
+- **Capturing market value**: External DSPs bid competitively when demand is high
+- **Maintaining premium relationships**: Guaranteed delivery for direct deals with advertisers
 
 **What this post covers:**
 
 This post implements the revenue engine with concrete technical details:
 
-- **Real-Time Bidding (RTB) Integration** - OpenRTB 2.5 protocol implementation, coordinating 50+ DSPs with 100ms timeouts, geographic sharding to handle physics constraints (NY-Asia: 200-300ms RTT), and adaptive timeout strategies
-- **ML Inference Pipeline** - GBDT-based CTR prediction in 40ms, Tecton feature store with 3-tier freshness (batch/stream/real-time), eCPM calculation for ranking internal inventory
-- **Parallel Execution Architecture** - How internal ML and external RTB paths execute independently and synchronize for unified auction, ensuring both contribute to revenue maximization
+- **Real-Time Bidding (RTB) Integration**. OpenRTB 2.5 protocol implementation, coordinating 50+ DSPs with 100ms timeouts, geographic sharding to handle physics constraints (NY-Asia: 200-300ms RTT), and adaptive timeout strategies
+- **ML Inference Pipeline**: GBDT-based CTR prediction in 40ms, Tecton feature store with 3-tier freshness (batch/stream/real-time), eCPM calculation for ranking internal inventory
+- **Parallel Execution Architecture**: How internal ML and external RTB paths execute independently and synchronize for unified auction, ensuring both contribute to revenue maximization
 
 **The engineering challenge:**
 
@@ -48,7 +49,7 @@ Execute 50+ parallel network calls (RTB) AND run ML inference within 100ms total
 
 **Broader applicability:**
 
-The patterns explored here - parallel execution with synchronization points, adaptive timeout handling, cost-efficient ML serving, unified decision logic - apply beyond ad tech to any revenue-optimization system with real-time requirements. This demonstrates extracting maximum value from independent data sources under strict latency constraints.
+The patterns explored here (parallel execution with synchronization points, adaptive timeout handling, cost-efficient ML serving, unified decision logic) apply beyond ad tech to any revenue-optimization system with real-time requirements. This demonstrates extracting maximum value from independent data sources under strict latency constraints.
 
 Let's dive into how this works in practice.
 
@@ -59,11 +60,11 @@ Let's dive into how this works in practice.
 
 Before diving into OpenRTB protocol mechanics, understanding the **business model** is essential. Modern ad platforms monetize through two complementary inventory sources that serve different strategic purposes.
 
-> **Architectural Driver: Revenue Maximization** - Dual-source inventory (internal + external) maximizes fill rate, ensures guaranteed delivery, and captures market value through real-time competition. This model generates 30-48% more revenue than single-source approaches.
+> **Architectural Driver: Revenue Maximization**. Dual-source inventory (internal + external) maximizes fill rate, ensures guaranteed delivery, and captures market value through real-time competition. Single-source approaches earn 30-48% less revenue than this model.
 
 #### What is Internal Inventory?
 
-**Internal Inventory** refers to ads from **direct business relationships** between the publisher and advertisers, stored in the publisher's own database with pre-negotiated pricing. This contrasts with external RTB, where advertisers bid in real-time through programmatic marketplaces.
+**Internal Inventory** refers to ads from **direct business relationships** between the publisher and advertisers, stored in the publisher's database with pre-negotiated pricing. This contrasts with external RTB, where advertisers bid in real-time through programmatic marketplaces.
 
 **Four types of internal inventory:**
 
@@ -81,9 +82,9 @@ Before diving into OpenRTB protocol mechanics, understanding the **business mode
    - Same economics as direct deals but transacted via API
    - Use case: Automated campaign management at scale
 
-4. **House Ads**: Publisher's own promotional content (**NOT paid advertising inventory**)
+4. **House Ads**: Publisher's promotional content (**NOT paid advertising inventory**)
    - **What they are**: Publisher's internal promotions like "Subscribe to newsletter", "Download our app", "Follow us on social media", "Upgrade to premium"
-   - **Revenue**: **No advertising revenue** - generates zero revenue because no external advertiser is paying
+   - **Revenue**: **No advertising revenue**, generates zero revenue because no external advertiser is paying
    - **Value**: Still beneficial for publisher (drives newsletter signups, app downloads, user engagement, brand building)
    - **Use case**: Last-resort fallback when:
      - RTB auction timed out (no external bids arrived), AND
@@ -93,11 +94,11 @@ Before diving into OpenRTB protocol mechanics, understanding the **business mode
 
 **Storage:** Internal ad database (CockroachDB) storing:
 - Ad metadata: `ad_id`, `advertiser`, `creative_url`
-- Pricing: `base_cpm` (negotiated rate)
+- Pricing: `base_cpm` or `base_cpc` (negotiated rate)
 - Targeting: `targeting_rules` (audience criteria)
 - Campaign lifecycle: `campaign_type`, `start_date`, `end_date`
 
-All internal inventory has **base CPM pricing determined through negotiation**, not real-time bidding.
+All internal inventory has **base pricing (per thousand impressions, CPM, or per click, CPC) determined through negotiation**, with no real-time bidding involved.
 
 #### Why ML Scoring on Internal Inventory?
 
@@ -106,15 +107,15 @@ All internal inventory has **base CPM pricing determined through negotiation**, 
 **Example scenario:**
 
 **Ads:**
-- Ad A: Nike running shoes, base \\(CPM = B_{low}\\)
-- Ad B: Adidas shoes, base \\(CPM = B_{high}\\) (for example: \\(B_{high} = 1.33 \times B_{low}\\))
+- Ad A: Nike running shoes, base \\(CPC = B_{low}\\)
+- Ad B: Adidas shoes, base \\(CPC = B_{high}\\) (for example: \\(B_{high} = 1.33 \times B_{low}\\))
 
 **Users:**
 - User 1: Marathon runner, frequently clicks running gear
 - User 2: Casual walker, rarely clicks athletic ads
 
 **Without ML (naive ranking by base price):**
-- Always show Ad B (higher base CPM)
+- Always show Ad B (higher base CPC)
 - Actual CTR: User 1 clicks 5%, User 2 clicks 0.5%
 - Average eCPM: No personalization benefit
 - Revenue loss: Showing wrong ad to wrong user
@@ -131,7 +132,9 @@ All internal inventory has **base CPM pricing determined through negotiation**, 
   - **Show Nike** (50% higher eCPM with better targeting)
 
 **Revenue formula:**
-$$eCPM_{internal} = \text{predicted\\_CTR} \times \text{base\\_CPM} \times 1000$$
+$$eCPM_{internal} = \text{predicted\\_CTR} \times \text{base\\_CPC} \times 1000$$
+
+This conversion applies to click-priced (CPC) deals: it puts them on the same per-thousand-impression scale as CPM deals and RTB bids. For a CPM-priced deal, eCPM equals the negotiated CPM.
 
 **Impact:** ML personalization increases internal inventory revenue by **15-40%** over naive base-price ranking by matching ads to users most likely to engage.
 
@@ -175,7 +178,7 @@ Modern ad platforms require both inventory sources for economic viability.
 | Guaranteed campaigns | 25% | Contractual, high priority | Baseline × 40% (2× avg eCPM) |
 | Direct deals | 10% | Negotiated, premium pricing | Baseline × 12% (1.5× avg eCPM) |
 | External RTB | 60% | Fills unsold inventory | Baseline × 48% (baseline eCPM) |
-| House ads | 5% | **Publisher's own promos** - fallback when paid inventory exhausted | **No ad revenue** (not paid advertising) |
+| House ads | 5% | **Publisher's promos**: fallback when paid inventory exhausted | **No ad revenue** (not paid advertising) |
 | **TOTAL** | **100%** | **All slots filled** | **Baseline revenue** |
 
 **Why dual-source matters: The single-source tradeoff**
@@ -185,12 +188,12 @@ Each approach alone has critical weaknesses:
 **Internal-only (guaranteed + direct deals):** High-value inventory but limited scale
 - 35M impressions filled with premium campaigns (2× avg eCPM)
 - 65M impressions remain blank (no inventory available)
-- **Revenue loss:** 48% - you monetize fewer impressions despite high eCPM
+- **Revenue loss:** 48%: you monetize fewer impressions despite high eCPM
 
 **RTB-only (external marketplace):** High fill rate but misses premium pricing
 - 100M impressions filled through programmatic auctions
 - No access to guaranteed campaigns or negotiated direct deals
-- **Revenue loss:** 30% - lower average eCPM despite filling all slots
+- **Revenue loss:** 30%, lower average eCPM despite filling all slots. The 60% of slots RTB already fills keep baseline eCPM; the extra 40% that premium campaigns used to fill clear at the marginal RTB bid. In the table's relative units, dual-source earns 0.25 × 2 + 0.10 × 1.5 + 0.60 × 1 = 1.25. RTB-only earns 70% of that (0.875) when those marginal bids clear at about 0.69× baseline eCPM; at full baseline eCPM the loss would be 20%.
 
 **Dual-source unified auction:** Combines premium pricing with full coverage
 - Internal campaigns compete on eCPM alongside RTB bids
@@ -201,7 +204,7 @@ The key insight: internal and external inventory compete in the same auction. Hi
 
 #### External RTB: Industry-Standard Programmatic Marketplace
 
-**Protocol:** OpenRTB 2.5 - industry standard for real-time bidding
+**Protocol:** OpenRTB 2.5, industry standard for real-time bidding
 
 **How RTB works:**
 1. Ad server broadcasts bid request to 50+ DSPs with user context
@@ -211,14 +214,14 @@ The key insight: internal and external inventory compete in the same auction. Hi
 
 **Why no ML re-scoring on RTB bids:**
 - DSPs already scored internally (their bid reflects confidence)
-- Re-scoring would add 40ms latency → 140ms total (exceeds budget)
+- Re-scoring would add 40ms latency → ~183ms total (exceeds the 150ms budget)
 - OpenRTB standard treats DSP bids as authoritative
 - Minimal accuracy gain for significant latency cost
 - Trust model: DSPs know their advertisers best
 
 **Latency:** 100ms timeout (industry standard, critical path bottleneck)
 
-**Revenue implications:** RTB provides market-driven pricing. When demand is high, bids increase automatically. When low, internal inventory fills gaps - ensuring revenue stability.
+**Revenue implications:** RTB provides market-driven pricing. When demand is high, bids increase automatically. When low, internal inventory fills gaps: ensuring revenue stability.
 
 *The sections below detail OpenRTB protocol implementation, timeout handling, and DSP integration mechanics.*
 
@@ -268,7 +271,7 @@ sequenceDiagram
 
     AdServer-->>DSP1: Win notification<br/>(async, best-effort)
 
-    Note over AdServer,Auction: Total elapsed: ~35ms
+    Note over AdServer,Auction: Total elapsed: ~143ms
 {% end %}
 
 **OpenRTB BidRequest Structure:**
@@ -322,7 +325,7 @@ The ad server sends a JSON request to DSPs (OpenRTB 2.5+):
       "lon": -122.4194
     }
   },
-  "at": 2,
+  "at": 1,
   "tmax": 100,
   "cur": ["USD"]
 }
@@ -371,12 +374,12 @@ DSPs respond with their bid (OpenRTB 2.5+):
 ```
 
 **Key fields** (per OpenRTB 2.5 spec):
-- `id`: Required - matches request ID for correlation
+- `id`: Required, matches request ID for correlation
 - `bidid`: Optional response tracking ID for win notifications
 - `seatbid`: Array of seat bids (at least one required if bidding)
 - `seatbid[].bid[]`: Individual bid objects
 - `price`: Required bid price (CPM for banner, e.g., 2.50 = $2.50 per 1000 impressions)
-- `impid`: Required - links to impression ID from request
+- `impid`: Required, links to impression ID from request
 - `adm`: Ad markup (HTML/VAST/VPAID creative to render)
 - `crid`: Creative ID for audit and reporting
 - `cid`: Campaign ID for tracking
@@ -407,10 +410,10 @@ where \\(P_{95}(H_{dsp})\\) is the 95th percentile latency for each DSP, capped 
 - **Configuration:** Track 1-1000ms range with 2 significant digits precision
 
 **Storage & Update:**
-- **Location:** In-memory per Ad Server instance (not Redis) - each instance tracks its own latency view
+- **Location:** In-memory per Ad Server instance (not Redis); each instance tracks its own latency view
 - **Update frequency:** Real-time on every DSP response (asynchronous update, no blocking)
 - **Aggregation window:** Rolling 5-minute window (balances responsiveness vs stability)
-- **Persistence:** Not required - histograms rebuild from live traffic within minutes after instance restart
+- **Persistence:** Not required; histograms rebuild from live traffic within minutes after instance restart
 
 **Cold Start Handling:**
 - **New DSPs:** Default timeout = 100ms (global max) until 100 samples collected
@@ -419,7 +422,7 @@ where \\(P_{95}(H_{dsp})\\) is the 95th percentile latency for each DSP, capped 
 
 **Operational Flow:**
 
-Each Ad Server instance maintains an in-memory map of DSP identifiers to their latency histograms. When a DSP response arrives, the latency is recorded asynchronously into that DSP's histogram without blocking the critical path. When initiating a new RTB request, the system queries the histogram for that DSP's P95 latency - if the histogram exists and has sufficient samples (≥100), use the P95 value capped at 100ms; otherwise, use the global default of 100ms.
+Each Ad Server instance maintains an in-memory map of DSP identifiers to their latency histograms. When a DSP response arrives, the latency is recorded asynchronously into that DSP's histogram without blocking the critical path. When initiating a new RTB request, the system queries the histogram for that DSP's P95 latency: if the histogram exists and has sufficient samples (≥100), use the P95 value capped at 100ms; otherwise, use the global default of 100ms.
 
 **Example Scenario:**
 - DSP-A consistently responds in 60-70ms → P95 = 68ms → timeout set to 68ms
@@ -448,7 +451,7 @@ $$W(t) = \arg\max_{i: t_i \leq t} B_i \times \text{CTR}_i$$
 Revenue optimization:
 $$\mathbb{E}[\text{Revenue}] = \sum_{i=1}^{N} P(t_i \leq T) \times B_i \times \text{CTR}_i$$
 
-This shows the expected revenue decreases as timeout \\(T\\) decreases (fewer DSPs respond).
+Here \\(\text{CTR}_i = 1\\) for DSP bids, since DSP bids already represent eCPM. This shows the expected revenue decreases as timeout \\(T\\) decreases (fewer DSPs respond).
 
 ### Connection Pooling and HTTP/2 Multiplexing
 
@@ -487,7 +490,7 @@ Connection setup time \\(T_{conn}\\):
 - HTTP/2 with pooling: 0ms (amortized)
 - gRPC (internal): 0ms amortized + faster serialization (~2-5ms savings)
 
-**Latency savings: ~50ms per cold start** - important for minimizing tail latency in RTB auctions.
+**Latency savings: ~50ms per cold start**, important for minimizing tail latency in RTB auctions.
 
 ### Geographic Distribution and Edge Deployment
 
@@ -502,7 +505,7 @@ where \\(d\\) is distance, \\(c\\) is speed of light, 0.67 accounts for fiber op
 **Example:** New York to London (5,585 km):
 $$T_{propagation} \geq \frac{5,585,000m}{3 \times 10^8 m/s \times 0.67} \approx 28ms$$
 
-**Important:** This 28ms is the **theoretical minimum** - the absolute best case if light could travel in a straight line through fiber with zero processing delays.
+**Important:** This 28ms is the **theoretical minimum**, the absolute best case if light could travel in a straight line through fiber with zero processing delays.
 
 **Real-world latency is 2.5-3× higher due to:**
 - **Router/switch processing**: 15-20 network hops × 1-2ms per hop = 15-40ms
@@ -512,7 +515,7 @@ $$T_{propagation} \geq \frac{5,585,000m}{3 \times 10^8 m/s \times 0.67} \approx 
 
 **Measured latency** NY-London in practice: **80-100ms round-trip** (vs 28ms theoretical minimum).
 
-This demonstrates why latency budgets must account for real-world networking overhead, not just theoretical limits. The 100ms RTB maximum timeout (industry standard fallback) is impossible to achieve for global DSPs without geographic sharding - regional deployment is mandatory, not optional, to minimize distance and achieve practical 50-70ms response times.
+This demonstrates why latency budgets must account for real-world networking overhead, not just theoretical limits. The 100ms RTB maximum timeout (industry standard fallback) is impossible to achieve for global DSPs without geographic sharding: regional deployment is mandatory to minimize distance and achieve practical 50-70ms response times.
 
 **Optimal DSP Integration Points:**
 
@@ -533,7 +536,7 @@ Again, this is theoretical minimum. **Practical regional latency** (within 1,000
 
 ### RTB Geographic Sharding and Timeout Strategy
 
-> **Architectural Driver: Latency** - Physics constraints make global DSP participation within 100ms impossible. Geographic sharding with aggressive early termination (50-70ms cutoff) captures 95%+ revenue while maintaining sub-150ms SLO.
+> **Architectural Driver: Latency**. Physics constraints make global DSP participation within 100ms impossible. Geographic sharding with aggressive early termination (50-70ms cutoff) captures 95%+ revenue while maintaining sub-150ms SLO.
 
 **The 100ms Timeout Reality:**
 
@@ -541,7 +544,7 @@ While OpenRTB documentation cites 100ms `tmax` timeouts, **production reality re
 
 - **Timeout specification (tmax):** 100ms (when we give up waiting)
 - **Production target:** 50-70ms p80 for quality auctions
-- **Absolute cutoff:** 80ms (capturing 85-90% of DSPs)
+- **Final early-termination cutoff:** 80ms (capturing ~90% of DSPs)
 
 **Why the discrepancy?** The 100ms timeout is your **failure deadline**, not your target. High-performing platforms aim for 50-70ms p80 to maximize auction quality.
 
@@ -564,7 +567,7 @@ Regional clusters call only geographically proximate DSPs:
 | **EU-West** | EU + EMEA | 10-25ms | 93-96% | 25-30 regional + 10 premium |
 | **APAC** | Asia-Pacific | 15-35ms | 88-92% | 15-20 regional + 10 premium |
 
-**Premium Tier (10-15 DSPs):** High-value DSPs (Google AdX, Magnite, PubMatic) called globally regardless of latency - their bid value justifies lower response rate (65-75%).
+**Premium Tier (10-15 DSPs):** High-value DSPs (Google AdX, Magnite, PubMatic) called globally regardless of latency; their bid value justifies lower response rate (65-75%).
 
 **How Premium Tier DSPs Achieve Global Coverage Within Physics Constraints:**
 
@@ -576,10 +579,10 @@ Major DSPs operate multi-region infrastructure with geographically-distributed e
 - **PubMatic**: Similar regional deployment across major markets
 
 **Request routing per region:**
-- **US-East cluster** → calls `adx-us.google.com` (15-25ms RTT) - Within 70ms target
-- **EU-West cluster** → calls `adx-eu.google.com` (10-20ms RTT) - Within 70ms target
-- **APAC cluster** → calls `adx-asia.google.com` (15-30ms RTT) - Within 70ms target
-- **NOT**: US-East → `adx-asia.google.com` (200ms RTT) - Physics impossible
+- **US-East cluster** → calls `adx-us.google.com` (15-25ms RTT): Within 70ms target
+- **EU-West cluster** → calls `adx-eu.google.com` (10-20ms RTT): Within 70ms target
+- **APAC cluster** → calls `adx-asia.google.com` (15-30ms RTT): Within 70ms target
+- **NOT**: US-East → `adx-asia.google.com` (200ms RTT). Physics impossible
 
 **What "called globally" means:**
 - **Global user coverage**: Every user worldwide sees premium DSPs (called from their nearest regional cluster)
@@ -592,7 +595,7 @@ Major DSPs operate multi-region infrastructure with geographically-distributed e
 
 Premium DSP configuration (e.g., Google AdX):
 - **DSP ID**: google_adx
-- **Tier**: 1 (Premium - always included)
+- **Tier**: 1 (Premium, always included)
 - **Multi-region**: Enabled
 - **Regional endpoints**:
   - US-East: adx-us.google.com/bid
@@ -630,15 +633,17 @@ $$Score_{DSP} = 0.3 \times S_{latency} + 0.25 \times S_{bid rate} + 0.25 \times 
 
 Progressive timeout tiers:
 
-- **50ms:** First cutoff - run preliminary auction (captures 60-70% of DSPs, 85-88% revenue)
-- **70ms:** Second cutoff - update if better bid arrives (captures 85-90% of DSPs, 95-97% revenue)
-- **80ms:** Final cutoff - last chance stragglers (captures 90-92% of DSPs, 97-98% revenue)
+- **50ms:** First cutoff, run preliminary auction (captures 60-70% of DSPs, 85-88% revenue)
+- **70ms:** Second cutoff, update if better bid arrives (captures 85-90% of DSPs, 95-97% revenue)
+- **80ms:** Final cutoff, last chance stragglers (captures 90-92% of DSPs, 97-98% revenue)
 
-**Trade-off:** Waiting 70ms→100ms (+30ms) yields only +1-2% revenue. **Not worth the latency cost.**
+**Trade-off:** Waiting 70ms→100ms (+30ms) yields only +2-3% revenue. **Not worth the latency cost.**
 
 **Revenue Impact Model:**
 
 $$\text{Revenue}(t) = \sum_{i=1}^{N} P(\text{DSP}_i \text{ responds by } t) \times E[\text{bid}_i] \times \text{CTR}_i$$
+
+As above, \\(\text{CTR}_i = 1\\) for DSP bids.
 
 **Empirical data:**
 
@@ -652,7 +657,7 @@ $$\text{Revenue}(t) = \sum_{i=1}^{N} P(\text{DSP}_i \text{ responds by } t) \tim
 
 | Timeout | DSPs Responding | Revenue (% of max) | Latency Impact |
 |---------|----------------|-------------------|----------------|
-| 50ms | 30-35 (70%) | 85-88% | Excellent (fast UX) |
+| 50ms | 30-35 (60-70%) | 85-88% | Excellent (fast UX) |
 | 70ms | 40-45 (85%) | 95-97% | Good (target) |
 | 80ms | 45-48 (90%) | 97-98% | Acceptable |
 | 100ms | 48-50 (95%) | 98-99% | Slow (diminishing returns) |
@@ -683,7 +688,7 @@ For each incoming ad request:
 2. **Calculate health score** for each DSP (based on latency, bid rate, win rate, value)
 3. **Assign tier** based on health score threshold
 4. **Apply tier-specific selection logic:**
-   - **Tier 1 (Premium)**: Always include, regardless of region - multi-region endpoints ensure low latency
+   - **Tier 1 (Premium)**: Always include regardless of region; multi-region endpoints ensure low latency
    - **Tier 2 (Regional)**: Include only if same region AND score > 50, else SKIP (avoids cross-region latency)
    - **Tier 3 (Opportunistic)**: Include only for premium inventory AND score > 30, else SKIP (saves bandwidth)
 
@@ -721,9 +726,9 @@ flowchart TD
 
     Auction --> End[Return winning bid]
 
-    style Timeout fill:#ffa
-    style Cancel fill:#f99
-    style Auction fill:#9f9
+    style Timeout fill:#ddd6fe,stroke:#7c3aed,stroke-width:2px
+    style Cancel fill:#ddd6fe,stroke:#7c3aed,stroke-width:2px
+    style Auction fill:#ddd6fe,stroke:#7c3aed,stroke-width:2px
 {% end %}
 
 **Key behaviors:**
@@ -734,7 +739,7 @@ flowchart TD
 
 **Key Implementation Details:**
 
-1. **Pre-request filtering**: Tier 3 DSPs don't receive requests for normal inventory → saves ~20-25 HTTP requests per auction
+1. **Pre-request filtering**: Tier 3 DSPs don't receive requests for normal inventory, and out-of-region Tier 2 DSPs are skipped → together these save ~20-25 HTTP requests per auction
 2. **Progressive collection**: Bids collected as they arrive (streaming), not blocking until timeout
 3. **Graceful cancellation**: HTTP/2 stream-level cancellation (RST_STREAM) preserves connection pool
 4. **Monitoring integration**: Record timeouts per DSP to update health scores hourly
@@ -750,7 +755,7 @@ With 25-30 DSPs per auction, the probability that at least one times out increas
 
 ### The 100ms RTB Timeout: Why Multi-Tier Optimization is Mandatory
 
-**Industry Context:** This architecture uses a **100ms timeout for DSP responses**, aligning with industry standard OpenRTB implementations (IAB OpenRTB `tmax` field). However, as demonstrated in the physics analysis and geographic sharding section above, achieving this timeout with global DSP participation is **impossible without aggressive optimization**. This section explains the constraint and why the multi-tier approach (geographic sharding + bidder health scoring + early termination) is not optional - it's mandatory.
+**Industry Context:** This architecture uses a **100ms timeout for DSP responses**, aligning with industry standard OpenRTB implementations (IAB OpenRTB `tmax` field). However, as demonstrated in the physics analysis and geographic sharding section above, achieving this timeout with global DSP participation is **impossible without aggressive optimization**. This section explains the constraint and why the multi-tier approach (geographic sharding + bidder health scoring + early termination) is not optional: it's mandatory.
 
 The IAB OpenRTB specification defines a `tmax` field (maximum time in milliseconds) but does not mandate a specific value. Real-world implementations vary:
 - **Google AdX**: ~100ms
@@ -760,7 +765,7 @@ The IAB OpenRTB specification defines a `tmax` field (maximum time in millisecon
 
 **The Physics Reality:**
 
-Network latency is fundamentally bounded by the speed of light. For global DSP communication (showing **theoretical minimums** - real-world latency is 2-3× higher due to routing overhead):
+Network latency is fundamentally bounded by the speed of light. For global DSP communication (showing **theoretical minimums at vacuum light speed**; the fiber bound from the formula above is 1.5× higher, about 20/30/50/40ms one-way for these routes, and real-world latency is 2-3× the vacuum figures due to routing overhead). The last column subtracts the practical round trip from the 100ms RTB timeout:
 
 <style>
 #tbl_1 + table th:first-of-type  { width: 25%; }
@@ -772,12 +777,12 @@ Network latency is fundamentally bounded by the speed of light. For global DSP c
 </style>
 <div id="tbl_1"></div>
 
-| Route | Distance | Min Latency<br/>(one-way) | Round-trip<br/>(theoretical) | Practical Round-trip | Available time for DSP |
+| Route | Distance | Min Latency<br/>(one-way, vacuum) | Round-trip<br/>(theoretical, vacuum) | Practical Round-trip | Time left for DSP<br/>(100ms timeout) |
 |-------|----------|---------------------|--------------------------|---------------------|---------------------|
-| **US-East → US-West** | 4,000 km | ~13ms | ~26ms | ~60-80ms | -30 to -50ms<br/>**impossible!** |
-| **US → Europe** | 6,000 km | ~20ms | ~40ms | ~100-120ms | -70 to -90ms<br/>**impossible!** |
-| **US → Asia** | 10,000 km | ~33ms | ~66ms | ~150-200ms | -120 to -170ms<br/>**impossible!** |
-| **Europe → Asia** | 8,000 km | ~27ms | ~54ms | ~120-150ms | -90 to -120ms<br/>**impossible!** |
+| **US-East → US-West** | 4,000 km | ~13ms | ~26ms | ~60-80ms | +20 to +40ms<br/>**tight** |
+| **US → Europe** | 6,000 km | ~20ms | ~40ms | ~100-120ms | 0 to -20ms<br/>**impossible!** |
+| **US → Asia** | 10,000 km | ~33ms | ~66ms | ~150-200ms | -50 to -100ms<br/>**impossible!** |
+| **Europe → Asia** | 8,000 km | ~27ms | ~54ms | ~120-150ms | -20 to -50ms<br/>**impossible!** |
 
 **Mathematical reality:**
 
@@ -787,16 +792,16 @@ For a DSP in Singapore processing a request from New York (using **practical** l
 - Network to DSP: ~100ms (including routing, queuing, TCP overhead)
 - DSP processing: 10ms (auction logic, database lookup)
 - Network back: ~100ms
-- **Total: 210ms** - exceeds even the generous 100ms industry-standard timeout by 2×
+- **Total: 210ms**, exceeds even the generous 100ms industry-standard timeout by 2×
 
-Even the theoretical physics limit (66ms one-way, 132ms round-trip) would challenge a 100ms budget, and practical networking makes it far worse.
+Even the theoretical physics limit (33ms one-way, 66ms round-trip at vacuum light speed; about 100ms round-trip in fiber) would challenge a 100ms budget, and practical networking makes it far worse.
 
 **Why the 100ms timeout enables global DSP participation:**
 
 With regional deployment and intelligent DSP selection:
-- **Regional DSPs** (co-located within ~500km): 15-25ms round-trip - can respond reliably
-- **Cross-region DSPs** (1,000-3,000km): 40-80ms round-trip - many can respond within budget
-- **Global DSPs** (5,000-10,000km): 100-200ms round-trip - timeout frequently, but high-value bids justify occasional participation
+- **Regional DSPs** (co-located within ~500km): 15-25ms round-trip, can respond reliably
+- **Cross-region DSPs** (1,000-3,000km): 40-80ms round-trip, many can respond within budget
+- **Global DSPs** (5,000-10,000km): 100-200ms round-trip, timeout frequently, but high-value bids justify occasional participation
 
 The 100ms budget accepts that some global DSPs will timeout, but captures enough responses to maximize auction competition while maintaining user experience (within 150ms total SLO).
 
@@ -810,39 +815,39 @@ gantt
     dateFormat x
     axisFormat %L
 
-    section Sequential 0-25ms
+    section Sequential 0-30ms
     Network overhead 10ms      :done, 0, 10
     Gateway 5ms                :done, 10, 15
-    User Profile 10ms          :done, 15, 25
+    Profile + Integrity 15ms   :done, 15, 30
 
     section Parallel ML Path
-    Feature Store 10ms         :active, 25, 35
-    Ad Selection 15ms          :active, 35, 50
-    ML Inference 40ms          :active, 50, 90
-    Idle wait 35ms             :90, 125
+    Feature Store 10ms         :active, 30, 40
+    Ad Selection 15ms          :active, 40, 55
+    ML Inference 40ms          :active, 55, 95
+    Idle wait 35ms             :95, 130
 
     section Parallel RTB Path
-    RTB Auction 100ms          :crit, 25, 125
+    RTB Auction 100ms          :crit, 30, 130
 
-    section Final 125-150ms
-    Auction + Budget 8ms       :done, 125, 133
-    Serialization 5ms          :done, 133, 138
-    Buffer 12ms                :138, 150
+    section Final 130-150ms
+    Auction + Budget 8ms       :done, 130, 138
+    Serialization 5ms          :done, 138, 143
+    Buffer 7ms                 :143, 150
 {% end %}
 
 **Before parallel execution (30ms):** Network overhead (10ms), gateway routing (5ms), user profile lookup (10ms), and integrity check (5ms) must complete sequentially before the parallel ML/RTB phase begins.
 
 **Parallel execution phase:** Two independent paths start at 30ms (after User Profile + Integrity Check):
 - **Internal ML path (65ms):** Feature Store (10ms) → Ad Selection (15ms) → ML Inference (40ms). Completes at 95ms and waits idle for 35ms.
-- **External RTB path (100ms):** Broadcasts to 50+ DSPs and waits for responses. Completes at 130ms. **This is the bottleneck** - the critical path that determines overall timing.
+- **External RTB path (100ms):** Broadcasts to 50+ DSPs and waits for responses. Completes at 130ms. **This is the bottleneck**: the critical path that determines overall timing.
 
-**After synchronization (13ms avg, 15ms p99):** Once RTB completes at 130ms, we run Auction Logic (3ms), Budget Check (3ms avg, 5ms p99) via Redis Lua script, add overhead (2ms), and serialize the response (5ms), reaching 143ms avg (145ms p99). The budget check uses Redis Lua script for atomic check-and-deduct (detailed in [the budget pacing section of Part 3](/blog/ads-platform-part-3-data-revenue/#budget-pacing-distributed-spend-control)).
+**After synchronization (13ms avg, 15ms p99):** Once RTB completes at 130ms, we run Auction Logic (3ms), Budget Check (3ms avg, 5ms p99) via Redis Lua script, add overhead (2ms), and serialize the response (5ms), reaching 143ms avg (145ms p99). The budget check uses Redis Lua script for atomic check-and-deduct.
 
 **Buffer (5-7ms):** Leaves 5-7ms headroom to reach the 150ms SLO, accounting for network variance and tail latencies. The 5ms Integrity Check investment is justified by massive annual savings in RTB bandwidth costs (eliminating 20-30% fraudulent traffic before DSP fan-out).
 
-**Key constraint:** Increasing RTB timeout beyond 100ms directly increases total latency. A 150ms RTB timeout would push total latency to 185ms (150 RTB + 25 startup + 10 final), violating the 150ms SLO by 35ms.
+**Key constraint:** Increasing RTB timeout beyond 100ms directly increases total latency. A 150ms RTB timeout would push total latency to 193ms (150 RTB + 30 startup + 13 final), violating the 150ms SLO by 43ms.
 
-**Key architectural insight:** RTB auction (100ms) is the **critical path** - it dominates the latency budget. The internal ML path (Feature Store 10ms + Ad Selection 15ms + ML Inference 40ms = 65ms) completes well before RTB responses arrive, so they run in parallel without blocking each other.
+**Key architectural insight:** RTB auction (100ms) is the **critical path**; it dominates the latency budget. The internal ML path (Feature Store 10ms + Ad Selection 15ms + ML Inference 40ms = 65ms) completes well before RTB responses arrive, so they run in parallel without blocking each other.
 
 **Why 100ms RTB timeout is the p95 target (with p99 protection at 120ms):**
 - **Industry standard**: OpenRTB implementations use 100-200ms timeouts (IAB Tech Lab recommendation)
@@ -855,7 +860,7 @@ The 150ms total latency provides good user experience (mobile apps timeout at 20
 
 **Why Regional Sharding + Bidder Health Scoring are Mandatory (not optional)**
 
-The physics constraints demonstrated above make it clear: **regional sharding is not an optimization - it's a mandatory requirement**. Without geographic sharding, dynamic bidder selection, and early termination, the 100ms RTB budget is impossible to achieve:
+The physics constraints demonstrated above make it clear: **regional sharding is a mandatory requirement, well beyond an optimization**. Without geographic sharding, dynamic bidder selection, and early termination, the 100ms RTB budget is impossible to achieve:
 
 {% mermaid() %}
 graph TB
@@ -886,9 +891,9 @@ graph TB
     USER --> ADV
     ADV --> PROFILE
 
-    classDef active fill:#ccffcc,stroke:#00cc00,stroke-width:2px
-    classDef inactive fill:#ffcccc,stroke:#cc0000,stroke-width:2px,stroke-dasharray: 5 5
-    classDef logic fill:#e3f2fd,stroke:#1976d2,stroke-width:2px
+    classDef active fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px
+    classDef inactive fill:#ddd6fe,stroke:#7c3aed,stroke-width:2px,stroke-dasharray: 5 5
+    classDef logic fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px
 
     class US_DSPS,INCLUDE active
     class EU_DSPS,ASIA_DSPS,SKIP inactive
@@ -903,9 +908,9 @@ For each auction request, select DSPs based on multi-criteria optimization:
 
 **DSP Selection Criteria** (include if any condition is met):
 
-- \\(L_i < 15\text{ms}\\) — Always include (low latency)
-- \\(L_i < 25\text{ms} \land V_i > V_{\text{threshold}}\\) — Include if high-value
-- \\(L_i < 30\text{ms} \land P_i > 0.80\\) — Include if reliable
+- \\(L_i < 15\text{ms}\\): always include (low latency)
+- \\(L_i < 25\text{ms} \land V_i > V_{\text{threshold}}\\): include if high-value
+- \\(L_i < 30\text{ms} \land P_i > 0.80\\): include if reliable
 
 where:
 - \\(L_i\\) = estimated network latency (great circle distance ÷ speed of light × 0.67)
@@ -920,7 +925,7 @@ Maximize expected revenue while respecting latency constraint.
 
 **Impact of regional sharding:**
 
-- **Before**: Query 50 global DSPs, 20 timeout (40% response rate), avg latency 35ms
+- **Before**: Query 50 global DSPs, 30 timeout (40% response rate), avg latency 35ms
 - **After**: Query 25 regional DSPs, 23 respond (92% response rate), avg latency 18ms
 
 **Revenue trade-off:**
@@ -974,7 +979,7 @@ Automatically demote underperforming DSPs or increase timeout threshold for cons
 **Theoretical impact:**
 
 Based on the physics constraints shown above, regional sharding should yield:
-- **Latency reduction**: From 5ms (regional) vs 28ms (transcontinental) — up to 5× improvement for distant DSPs
+- **Latency reduction**: From 5ms (regional) vs 28ms (transcontinental), up to 5× improvement for distant DSPs
 - **Response rate**: DSPs that previously timed out (>100ms) can now respond within budget with regional deployment
 - **Revenue impact**: More responsive DSPs → better price discovery (exact uplift depends on DSP mix)
 - **Timeout errors**: Eliminated for DSPs within regional proximity (<1000km)
@@ -987,7 +992,7 @@ The 100ms RTB timeout aligns with **industry-standard practices**, but achieving
 2. **Dynamic bidder health scoring (mandatory)**: De-prioritize/skip slow DSPs before making requests based on p50/p95/p99 latency tracking and revenue contribution
 3. **Adaptive early termination (mandatory)**: 50-70ms operational target with progressive timeout ladder (not 100ms as primary goal)
 
-> **Architectural Driver: Latency + Revenue** - The 100ms RTB timeout is the **absolute fallback deadline**, not the operational target. The multi-tier optimization approach achieves 60-70ms typical latency while capturing 95-97% of revenue, making the 150ms total SLO achievable with real-world network physics.
+> **Architectural Driver: Latency + Revenue**. The 100ms RTB timeout is the **absolute fallback deadline**, not the operational target. The multi-tier optimization approach achieves 60-70ms typical latency while capturing 95-97% of revenue, making the 150ms total SLO achievable with real-world network physics.
 
 **Reality of this approach:**
 - **Regional DSP participation**: 60-70ms practical response time enables 92-95% response rates within geographic clusters
@@ -996,34 +1001,34 @@ The 100ms RTB timeout aligns with **industry-standard practices**, but achieving
 
 ### Cascading Timeout Strategy: Maximizing Revenue from Slow Bidders
 
-> **Architectural Driver: Revenue Optimization** - The traditional approach (wait 100ms for all DSP responses before running auction) leaves revenue on the table. A cascading auction mechanism harvests fast responses for low-latency users while still capturing late bids for revenue optimization.
+> **Architectural Driver: Revenue Optimization**. The traditional approach (wait 100ms for all DSP responses before running auction) leaves revenue on the table. A cascading auction mechanism harvests fast responses for low-latency users while still capturing late bids for revenue optimization.
 
 **The Problem with Single-Timeout Auctions:**
 
 Traditional RTB integration uses a single timeout: wait until 100ms deadline, collect all responses, run one unified auction. This creates a tradeoff:
 
-- **Low timeout (50ms)**: Fast user experience, but lose 15-20% revenue from slow DSPs
+- **Low timeout (50ms)**: Fast user experience, but lose 12-15% revenue from slow DSPs
 - **High timeout (100ms)**: Maximum revenue capture, but violates latency budget for fast bidders
 
 **The Cascading Solution: Staged Bid Harvesting**
 
 Instead of a binary timeout, implement a **progressive auction ladder** that runs multiple auctions at different thresholds:
 
-**Stage 1 - Fast Track Auction (50ms deadline):**
+**Stage 1. Fast Track Auction (50ms deadline):**
 - **Goal**: Deliver ad to latency-sensitive users as quickly as possible
-- **Participants**: Fast DSPs (typically 70-80% of regional bidders) + internal ML-scored ads
-- **Latency**: 50ms RTB + 15ms overhead = 65ms total (well within 150ms SLO)
-- **Revenue capture**: 85-90% of maximum possible revenue
+- **Participants**: Fast DSPs (typically 60-70% of bidders) + internal ads ranked by cached CTR predictions (the fresh ML path finishes 65ms after fan-out, after this checkpoint)
+- **Latency**: 30ms startup + 50ms RTB + 13ms final processing = 93ms end-to-end (95ms p99, well within 150ms SLO)
+- **Revenue capture**: 85-88% of maximum possible revenue
 - **User experience**: Optimal (ad renders immediately)
 
-**Stage 2 - Revenue Maximization Auction (80-100ms deadline):**
+**Stage 2. Revenue Maximization Auction (80-100ms deadline):**
 - **Goal**: Harvest remaining bids from slower but valuable DSPs
-- **Participants**: All Stage 1 bids PLUS late arrivals (20-30% slower DSPs)
-- **Latency**: 100ms RTB + 15ms overhead = 115ms total (marginal for 150ms SLO)
+- **Participants**: All Stage 1 bids PLUS late arrivals (30-40% slower DSPs), with internal ads re-ranked by fresh ML scores
+- **Latency**: 30ms startup + 100ms RTB + 13ms final processing = 143ms end-to-end (marginal for 150ms SLO)
 - **Revenue capture**: 100% of maximum possible revenue (full bid pool)
 - **User decision**: Not shown to user (Stage 1 ad already delivered)
 
-**Stage 3 - Absolute Cutoff (120ms hard deadline):**
+**Stage 3. Absolute Cutoff (120ms hard deadline):**
 - **Goal**: Prevent P99 tail latency violations
 - **Action**: Force timeout on any remaining open DSP connections
 - **Rationale**: Responses after 120ms cannot fit within 150ms SLO (15ms overhead + budget + response)
@@ -1038,17 +1043,17 @@ sequenceDiagram
     participant DSPs as 50 DSPs
     participant Analytics
 
-    Note over AdServer: t=0ms: Request arrives
+    Note over AdServer: t=0ms: Fan-out (30ms after request arrival)
     AdServer->>DSPs: Broadcast bid requests (parallel)
 
     Note over AdServer: t=50ms: Stage 1 Checkpoint
-    DSPs-->>AdServer: Fast responses (70-80% of DSPs)
-    AdServer->>AdServer: Run Stage 1 auction<br/>(ML ads + fast DSP bids)
+    DSPs-->>AdServer: Fast responses (60-70% of DSPs)
+    AdServer->>AdServer: Run Stage 1 auction<br/>(cached-score ads + fast DSP bids)
     AdServer->>User: Deliver winning ad (Stage 1)
     AdServer->>Analytics: Log Stage 1 winner
 
     Note over AdServer: t=100ms: Stage 2 Checkpoint (async)
-    DSPs-->>AdServer: Late responses (remaining 20-30%)
+    DSPs-->>AdServer: Late responses (remaining 30-40%)
     AdServer->>AdServer: Run Stage 2 auction<br/>(all bids collected)
     AdServer->>Analytics: Log revenue differential<br/>(Stage2 eCPM - Stage1 eCPM)
 
@@ -1066,19 +1071,19 @@ sequenceDiagram
 
 **Operational Flow:**
 
-**Phase 1 - Request Initiation (t=0ms):**
+**Phase 1. Request Initiation (t=0ms):**
 - Ad server broadcasts bid requests to all DSPs simultaneously
 - Does NOT wait for responses before proceeding
 - Sets up three independent timeout handlers (50ms, 100ms, 120ms)
 
-**Phase 2 - Fast Track Harvest (t=50ms):**
-- Collect all DSP responses received so far (typically 70-80% response rate)
-- Combine with internal ML-scored ads
+**Phase 2. Fast Track Harvest (t=50ms):**
+- Collect all DSP responses received so far (typically 60-70% response rate)
+- Combine with internal ads ranked by cached CTR predictions (fresh ML scores arrive at 65ms after fan-out and feed Stage 2)
 - Run unified auction across collected bids
 - **Critical decision:** Select winner and deliver to user immediately
-- Do NOT wait for remaining 20-30% of slow DSPs
+- Do NOT wait for remaining 30-40% of slow DSPs
 
-**Phase 3 - Revenue Optimization (t=100ms, async):**
+**Phase 3. Revenue Optimization (t=100ms, async):**
 - Continue collecting late DSP responses in background
 - User has already received ad from Phase 2 (no blocking)
 - Run second auction with complete bid pool (fast + late responses)
@@ -1088,7 +1093,7 @@ sequenceDiagram
   - Else: Keep Stage 1 billing (differential too small to matter)
 - **Key insight:** User experience based on Stage 1, publisher revenue based on Stage 2
 
-**Phase 4 - Safety Cutoff (t=120ms, forced):**
+**Phase 4. Safety Cutoff (t=120ms, forced):**
 - Absolute deadline to prevent P99 tail violations
 - Forcibly terminate any remaining open DSP connections
 - Prevents requests from exceeding 150ms total SLO
@@ -1101,16 +1106,16 @@ Real-world latency distributions show diminishing returns beyond 50ms:
 | Timeout | DSP Response Rate | Revenue Capture | Latency Impact |
 |---------|-------------------|-----------------|----------------|
 | 30ms | 45-55% | 70-75% | Optimal UX, significant revenue loss |
-| 50ms | 70-80% | 85-90% | Excellent UX, minor revenue loss |
-| 80ms | 90-95% | 95-98% | Acceptable UX, minimal revenue loss |
-| 100ms | 95-97% | 99-100% | Marginal UX, maximum revenue |
+| 50ms | 60-70% | 85-88% | Excellent UX, minor revenue loss |
+| 80ms | ~90% | 97-98% | Acceptable UX, minimal revenue loss |
+| 100ms | ~95% | 98-99% | Marginal UX, maximum revenue |
 | 120ms+ | 98-100% | 100% | Poor UX, violates SLO |
 
-**Key insight:** Going from 50ms to 100ms adds 50ms latency but only captures an extra 10-15% revenue. The cascading approach gets both - 50ms user experience AND 100% revenue capture.
+**Key insight:** Going from 50ms to 100ms adds 50ms latency but only captures an extra 10-14% revenue. The cascading approach gets both: 50ms user experience AND 100% revenue capture.
 
 **Why This Works:**
 
-1. **User sees fast ad**: Stage 1 delivers in 65ms total (50ms RTB + 15ms overhead)
+1. **User sees fast ad**: Stage 1 delivers in 93ms end-to-end (30ms startup + 50ms RTB + 13ms final processing)
 2. **Publisher gets maximum revenue**: Stage 2 billing uses highest bid from full auction
 3. **DSP fairness**: All DSPs get chance to participate (within physics constraints)
 4. **P99 protection**: 120ms absolute cutoff prevents tail latency violations
@@ -1153,7 +1158,7 @@ Track Stage 1 vs Stage 2 revenue differential to optimize timeout thresholds. Da
 
 **Trade-off Articulation:**
 
-This cascading approach is not free - it adds operational complexity:
+This cascading approach has a cost in operational complexity:
 
 **Complexity added:**
 - Dual auction logic (fast track + revenue max)
@@ -1162,8 +1167,8 @@ This cascading approach is not free - it adds operational complexity:
 - Billing reconciliation (which auction determines final price?)
 
 **Complexity justified by:**
-- 30-50ms latency improvement for 70-80% of requests
-- 0% revenue loss (vs 10-15% with naive fast cutoff)
+- 30-50ms latency improvement for 70-80% of requests (93ms vs 123-143ms single-stage at 80-100ms)
+- 0% revenue loss (vs 12-15% with naive fast cutoff)
 - Better P99 protection (absolute 120ms cutoff prevents tail violations)
 
 **Implementation requirements:**
@@ -1173,7 +1178,7 @@ This cascading approach is not free - it adds operational complexity:
 
 ### Egress Bandwidth Cost Optimization: Predictive DSP Timeouts
 
-> **Architectural Driver: Cost Efficiency** - Egress bandwidth is the largest variable operational cost in RTB integration. At 1M QPS sending requests to 50+ DSPs, the platform pays for every byte sent to DSPs, regardless of whether they respond in time or win the auction. Optimizing which DSPs receive requests and with what timeouts directly impacts infrastructure costs.
+> **Architectural Driver: Cost Efficiency**. Egress bandwidth is the largest variable operational cost in RTB integration. At 1M QPS sending requests to 50+ DSPs, the platform pays for every byte sent to DSPs, regardless of whether they respond in time or win the auction. Optimizing which DSPs receive requests and with what timeouts directly impacts infrastructure costs.
 
 **The Egress Bandwidth Problem:**
 
@@ -1184,7 +1189,7 @@ RTB integration involves sending HTTP POST requests (2-8KB each) to dozens of ex
 - **DSPs per request**: 50 DSPs (without optimization)
 - **Request size**: ~4KB average (OpenRTB 2.5 bid request JSON)
 - **Egress bandwidth**: 1M × 50 × 4KB = **200GB/sec = 17,280 TB/day**
-- **Baseline monthly egress**: 17,280 TB/month
+- **Baseline daily egress**: 17,280 TB/day
 
 **The Waste:** DSPs that consistently respond slowly (>100ms) rarely win auctions due to the 150ms total SLO constraint. Yet the platform still pays full egress costs to send them bid requests.
 
@@ -1258,6 +1263,8 @@ Extend the existing 3-tier system to incorporate egress cost optimization:
 | **Tier 3 (Opportunistic)** | P95 80-100ms | P95 + 10ms (capped at 100ms) | Call only premium inventory | 40-50% reduction |
 | **Tier 4 (Excluded)** | P95 > 100ms | N/A | **SKIP entirely** | **100% saved** |
 
+The health score from the Tier Assignment table sets tier membership. The P95 bands describe each tier's typical latency, and only P95 > 100ms overrides the score (forcing Tier 4). A premium multi-region DSP such as Magnite (P95 55ms) therefore stays in Tier 1, and a same-region DSP with a 28ms P95 can sit in Tier 2.
+
 **DSP Selection Algorithm with Cost Optimization:**
 
 Enhanced algorithm that incorporates both latency AND cost:
@@ -1278,11 +1285,11 @@ Ad Server retrieves current performance data from Redis cache for all DSPs:
 
 **Tier 4 DSPs (P95 > 100ms):** Skip entirely. These DSPs timeout too frequently to justify egress bandwidth cost. **Result:** 100% egress savings for excluded DSPs.
 
-**Tier 3 DSPs (P95 80-100ms):** Include only for premium inventory. For standard or remnant inventory, the slow response time doesn't justify waiting. **Result:** 40-50% of Tier 3 calls eliminated.
+**Tier 3 DSPs (typically P95 80-100ms):** Include only for premium inventory. For standard or remnant inventory, the slow response time doesn't justify waiting. **Result:** 40-50% of Tier 3 calls eliminated.
 
-**Tier 2 DSPs (P95 50-80ms):** Include only if DSP region matches user region. Cross-region calls add 30-60ms network latency, making these DSPs non-competitive. **Result:** 15-25% of Tier 2 calls eliminated.
+**Tier 2 DSPs (typically P95 50-80ms):** Include only if DSP region matches user region. Cross-region calls add 30-60ms network latency, making these DSPs non-competitive. **Result:** 15-25% of Tier 2 calls eliminated.
 
-**Tier 1 DSPs (P95 < 50ms):** Always include with optimized timeout. Premium DSPs like Google AdX and Magnite have multi-region infrastructure, ensuring fast response regardless of user location.
+**Tier 1 DSPs (typically P95 < 50ms):** Always include with optimized timeout. Premium DSPs like Google AdX and Magnite have multi-region infrastructure, ensuring fast response regardless of user location.
 
 **Step 4: Assign Dynamic Timeouts**
 
@@ -1293,9 +1300,9 @@ For each included DSP, set individualized timeout based on predictive timeout ca
 **Selected DSPs:** 20-30 DSPs per request (down from 50 without optimization)
 
 **Timeout distribution:**
-- 10-15 DSPs with 35-50ms timeout (Tier 1)
-- 8-12 DSPs with 50-70ms timeout (Tier 2)
-- 2-3 DSPs with 80-100ms timeout (Tier 3)
+- 10-15 DSPs with 35-65ms timeout (Tier 1)
+- 8-12 DSPs with 35-90ms timeout (Tier 2)
+- 2-3 DSPs with 90-100ms timeout (Tier 3)
 
 **Savings achieved:**
 - 40-60% fewer DSPs called (pre-filtering)
@@ -1308,13 +1315,13 @@ For each included DSP, set individualized timeout based on predictive timeout ca
 - DSPs called per request: 50
 - Average timeout wait: 80ms
 - Egress per request: 50 × 4KB = 200KB
-- Monthly egress bandwidth: 17,280 TB (baseline = 100%)
+- Daily egress bandwidth: 17,280 TB (baseline = 100%)
 
 **After optimization** (with predictive timeouts):
 - DSPs called per request: 25-30 (Tier 1+2+3, Tier 4 excluded)
 - Average timeout wait: 55ms (dynamic timeouts)
 - Egress per request: 27.5 × 4KB = 110KB
-- Monthly egress bandwidth: ~9,500 TB (55% of baseline)
+- Daily egress bandwidth: ~9,500 TB (55% of baseline)
 - **Egress reduction: 45% compared to baseline**
 
 **Additional benefits:**
@@ -1360,9 +1367,9 @@ graph TB
     CACHE --> LOOKUP
     FANOUT --> METRICS
 
-    style SAVINGS fill:#d4edda
-    style FILTER fill:#fff3cd
-    style TIER fill:#e1f5ff
+    style SAVINGS fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px
+    style FILTER fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px
+    style TIER fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px
 {% end %}
 
 **Implementation Details:**
@@ -1390,11 +1397,11 @@ Automated job runs every hour:
 1. **Query** last 1 hour of DSP latency data
 2. **Calculate** P95 for each DSP
 3. **Compute** predictive timeout: `T = min(P95 + 10ms, 100ms)`
-4. **Assign** tier based on P95:
+4. **Assign** tier from the health score (P95 feeds its latency component); typical P95 by tier:
    - Tier 1: P95 < 50ms
    - Tier 2: P95 50-80ms
    - Tier 3: P95 80-100ms
-   - Tier 4: P95 > 100ms (exclude)
+   - Tier 4: P95 > 100ms (exclude, regardless of score)
 5. **Update** Redis cache with new tier + timeout data
 6. **Alert** if Tier 1 DSP degrades to Tier 2/3
 
@@ -1503,7 +1510,7 @@ This optimization transforms egress bandwidth from the largest variable operatio
 Machine learning for CTR prediction requires real-time feature computation. Features fall into four categories, ordered by **signal availability** (most reliable first):
 
 1. **Contextual features** (always available): Page URL/content, device type, time of day, geo-IP location, referrer, session depth. These are the **primary signals** when user identity is unavailable (40-60% of mobile traffic due to ATT/Privacy Sandbox).
-2. **Static features** (pre-computed, stored in cache): User demographics, advertiser account info, historical campaign performance - requires stable user_id
+2. **Static features** (pre-computed, stored in cache): User demographics, advertiser account info, historical campaign performance, requires stable user_id
 3. **Real-time features** (computed on request): Current session behavior, recently viewed categories, cart contents
 4. **Aggregated features** (streaming aggregations): User's last 7-day engagement rate, advertiser's hourly budget pace, category-level CTR trends
 
@@ -1511,7 +1518,7 @@ Machine learning for CTR prediction requires real-time feature computation. Feat
 
 Traditional ML pipelines treat contextual signals as "fallback" features. This is backwards in 2024/2025:
 - **40-60% of mobile traffic** has no stable user_id (iOS ATT opt-out, Safari/Firefox cookie blocking)
-- **Contextual targeting delivers comparable conversions** at lower CPMs - [research shows](https://gumgum.com/blog/landmark-study-proves-the-effectiveness-of-contextual-over-behavioral-targeting) 48% lower CPC and 50% higher click likelihood than non-contextual
+- **Contextual targeting delivers comparable conversions** at lower CPMs: [research shows](https://gumgum.com/blog/landmark-study-proves-the-effectiveness-of-contextual-over-behavioral-targeting) 48% lower CPC and 50% higher click likelihood than non-contextual
 - **Training on contextual-first** ensures the model degrades gracefully when identity signals are missing
 
 Our feature pipeline computes contextual features **first**, then enriches with identity-based features when available.
@@ -1554,7 +1561,7 @@ While Pulsar offers elegant storage/compute separation, Kafka's ecosystem maturi
 
 **Partition count:** 100 partitions = 1,000 events/sec per partition (100K total throughput)
 - Sweet spot: high enough for parallelism, low enough to avoid coordinator overhead
-- Each partition handles ~100MB/sec max (well below Kafka's limit)
+- Each partition handles ~1MB/sec (well below Kafka's ~100MB/sec limit)
 
 **Partition key:** `hash(user_id) % 100`
 - **Why `user_id`:** Maintains event ordering per user (impression → click → conversion must stay ordered)
@@ -1565,7 +1572,7 @@ Kafka guarantees ordering within a partition, not across partitions. User-keyed 
 
 **Cost comparison:** Self-hosted Kafka (~1-2% of infrastructure baseline at scale) is significantly cheaper than AWS Kinesis at high sustained throughput (20-50× cost difference at billions of events/month). Managed services trade cost for operational simplicity.
 
-**Note:** Kafka's cost advantage scales with throughput volume - at lower volumes, managed streaming services may be more cost-effective when factoring in operational overhead.
+**Note:** Kafka's cost advantage scales with throughput volume; at lower volumes, managed streaming services may be more cost-effective when factoring in operational overhead.
 
 **Technology Selection: Stream Processing**
 
@@ -1593,9 +1600,9 @@ Kafka guarantees ordering within a partition, not across partitions. User-keyed 
 
 **Initial recommendation: Kafka Streams for most use cases**
 
-For this architecture's primary use case - windowed aggregations for feature engineering - **Kafka Streams is simpler**:
+For this architecture's primary use case, windowed aggregations for feature engineering, **Kafka Streams is simpler**:
 
-- **No separate cluster:** Kafka Streams runs as library in your application - just scale app instances
+- **No separate cluster:** Kafka Streams runs as library in your application, just scale app instances
 - **Better latency:** <50ms vs Flink's <100ms
 - **Simpler ops:** No JobManager, TaskManager, savepoint management
 - **Native Kafka integration:** Uses consumer groups directly, no external connector needed
@@ -1619,7 +1626,7 @@ $$state\\_size = \lambda \times W \times event\\_size$$
 
 Example: 100K events/sec, 60s window, 1KB/event → **~6GB state per operator**.
 
-**Kafka Streams**: 6GB state stored locally in RocksDB per instance. With 10 app instances partitioning load, that's 600MB per instance - easily manageable.
+**Kafka Streams**: 6GB state stored locally in RocksDB per instance. With 10 app instances partitioning load, that's 600MB per instance: easily manageable.
 
 **Trade-off accepted:** Start with Kafka Streams for operational simplicity. Migrate specific pipelines to Flink if/when complex CEP patterns needed (e.g., sophisticated fraud detection requiring temporal pattern matching).
 
@@ -1728,9 +1735,9 @@ graph TB
     MERGE --> INFERENCE[ML Inference<br/>TensorFlow Serving<br/>Latency: 40ms]
     INFERENCE --> PREDICTION[CTR Prediction<br/>0.0 - 1.0]
 
-    classDef rt fill:#ffe0e0,stroke:#cc0000
-    classDef batch fill:#e0e0ff,stroke:#0000cc
-    classDef store fill:#e0ffe0,stroke:#00cc00
+    classDef rt fill:#ddd6fe,stroke:#7c3aed,stroke-width:2px
+    classDef batch fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px
+    classDef store fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px
 
     class REQ,PARSE,CONTEXT,SESSION rt
     class S3,SPARK,FEATURE_GEN,REDIS_BATCH batch
@@ -1802,12 +1809,12 @@ $$T_{ml} = T_{feature} + T_{inference} + T_{overhead}$$
 
 **Accuracy Comparison:**
 
-CTR prediction is fundamentally constrained by signal sparsity - user click rates are 0.1-2% in ads (industry benchmark: display 0.5%, video 1.8%), creating severe class imbalance. Model performance expectations:
+CTR prediction is fundamentally constrained by signal sparsity; user click rates are 0.1-2% in ads (industry benchmark: display 0.5%, video 1.8%), creating severe class imbalance. Model performance expectations:
 
-- **GBDT**: Target AUC 0.78-0.82 - Strong baseline for CTR tasks due to handling of feature interactions via tree splits. Performance ceiling exists because trees can't learn arbitrary feature combinations beyond depth limit.
-- **DNN**: Target AUC 0.80-0.84 - Higher theoretical ceiling from learned embeddings and non-linear interactions, but requires significantly more training data (millions of samples) and risks overfitting with sparse signals.
-- **FM**: Target AUC 0.75-0.78 - Lower ceiling due to limitation to pairwise feature interactions, but more data-efficient and stable with limited training samples.
-- **DeepFM** (Hybrid): Target AUC 0.80-0.82 with 10-15ms latency - Modern approach combining FM's efficient feature interactions with DNN's representation learning. Bridges the GBDT vs DNN gap but adds architectural complexity. Research shows DeepFM outperforms pure FM or pure DNN components alone. Not evaluated here due to less mature production ecosystem compared to GBDT, but worth considering for teams comfortable with hybrid architectures.
+- **GBDT**: Target AUC 0.78-0.82. Strong baseline for CTR tasks due to handling of feature interactions via tree splits. Performance ceiling exists because trees can't learn arbitrary feature combinations beyond depth limit.
+- **DNN**: Target AUC 0.80-0.84. Higher theoretical ceiling from learned embeddings and non-linear interactions, but requires significantly more training data (millions of samples) and risks overfitting with sparse signals.
+- **FM**: Target AUC 0.75-0.78. Lower ceiling due to limitation to pairwise feature interactions, but more data-efficient and stable with limited training samples.
+- **DeepFM** (Hybrid): Target AUC 0.80-0.82 with 10-15ms latency. Modern approach combining FM's efficient feature interactions with DNN's representation learning. Bridges the GBDT vs DNN gap but adds architectural complexity. Research shows DeepFM outperforms pure FM or pure DNN components alone. Not evaluated here due to less mature production ecosystem compared to GBDT, but worth considering for teams comfortable with hybrid architectures.
 
 AUC improvements translate directly to revenue: at 100M daily impressions, a 1% AUC improvement (~0.5-1% CTR lift) generates **significant monthly revenue gain** proportional to baseline CPM and monthly volume.
 
@@ -1827,14 +1834,14 @@ FM has the highest infrastructure value, but this analysis **omits operational c
 
 Operational factors favor GBDT despite FM's infrastructure advantage:
 
-1. **Ecosystem maturity:** LightGBM/XGBoost have 10× more production deployments - easier hiring, better tooling, more community support
-2. **Debuggability:** SHAP values enable root cause analysis when CTR drops unexpectedly - FM provides limited interpretability
-3. **Incremental learning:** GBDT supports online learning - FM requires full retraining
+1. **Ecosystem maturity:** LightGBM/XGBoost have 10× more production deployments, easier hiring, better tooling, more community support
+2. **Debuggability:** SHAP values enable root cause analysis when CTR drops unexpectedly. FM provides limited interpretability
+3. **Incremental learning:** GBDT supports online learning. FM requires full retraining
 4. **Production risk:** Deploying less-common FM technology introduces operational burden that outweighs the 16-point mathematical advantage
 
-**Trade-off:** Accept 5ms extra latency and 2-3% AUC gap for operational simplicity and team velocity.
+**Trade-off:** Accept 5ms extra latency (vs FM) for operational simplicity and team velocity.
 
-> **Architectural Driver: Latency** - GBDT's 20ms total inference time (including feature lookup) fits within our 40ms ML budget. We rejected DNNs despite their 2-3% accuracy advantage because their 45ms latency would push the ML path to 75ms, reducing our variance buffer significantly.
+> **Architectural Driver: Latency**. GBDT's 20ms total inference time (including feature lookup) fits within our 40ms ML budget. We rejected DNNs despite their 2-3% accuracy advantage because their 45ms latency would push the ML path to 75ms, reducing our variance buffer significantly.
 
 **Trade-off accepted:** 5ms extra latency (GBDT vs FM) for operational benefits.
 
@@ -1878,8 +1885,8 @@ The "DNN is too slow" argument is increasingly outdated. Modern inference optimi
 
 The industry standard at scale (Google, Meta, TikTok) is a [two-stage ranking architecture](https://developers.google.com/machine-learning/recommendation/dnn/re-ranking):
 
-1. **Stage 1 - Candidate Generation (GBDT, 5-10ms)**: Fast model reduces millions of ads → 50-200 candidates. This is where our GBDT excels.
-2. **Stage 2 - Reranking (Lightweight DL, 10-15ms)**: More expressive model scores the small candidate set. Distilled neural network captures complex feature interactions.
+1. **Stage 1. Candidate Generation (GBDT, 5-10ms)**: Fast model reduces millions of ads → 50-200 candidates. This is where our GBDT excels.
+2. **Stage 2. Reranking (Lightweight DL, 10-15ms)**: More expressive model scores the small candidate set. Distilled neural network captures complex feature interactions.
 
 **Why start with GBDT-only:**
 
@@ -1898,9 +1905,9 @@ Our Day-1 GBDT approach is pragmatic, not a permanent ceiling:
 **The Challenge:**
 
 Your CTR prediction models depend on historical user behavior, advertiser performance, and engagement patterns. But what happens when:
-- **New user** signs up - zero click history
-- **New advertiser** launches first campaign - no performance data
-- **Platform launch** (day 1) - entire system has no historical data
+- **New user** signs up: zero click history
+- **New advertiser** launches first campaign: no performance data
+- **Platform launch** (day 1): entire system has no historical data
 
 Serving random ads would devastate revenue and user experience. You need a **multi-tier fallback strategy** that gracefully degrades from personalized to increasingly generic predictions.
 
@@ -1942,7 +1949,7 @@ The key architectural principle: **graceful degradation from personalized to gen
 
 - **Prediction source:** Historical CTR by ad category/format across all users (industry benchmarks or platform historical averages)
 - **When to use:** Platform launch, complete data loss, or strict privacy mode
-- **What you know:** Nothing about the user - only the ad itself
+- **What you know:** Nothing about the user, only the ad itself
 - **Example:** Platform day 1, no user data exists → fall back to category priors like "e-commerce ads: 1.8% CTR, gaming ads: 3.2% CTR, finance ads: 0.9% CTR" from industry reports
 
 **Accuracy Trade-off Pattern:**
@@ -1964,7 +1971,7 @@ $$Accuracy_{\text{(Tier N)}} < Accuracy_{\text{(Tier N-1)}}$$
 
 **Key insight:** Even degraded predictions (Tier 3-4) significantly outperform random serving (AUC 0.50), which would be catastrophic for revenue.
 
-**Mathematical Model - ε-greedy Exploration:**
+**Mathematical Model of ε-greedy Exploration:**
 
 For new users, balance **exploitation** (show known high-CTR ads) vs **exploration** (gather data for future personalization):
 
@@ -1985,7 +1992,7 @@ where \\(n\\) is the number of impressions served to this user. New users get \\
 
 **Advertiser Bootstrapping:**
 
-New advertisers face similar challenges - their ads have no performance history. Strategy:
+New advertisers face similar challenges: their ads have no performance history. Strategy:
 
 1. **Minimum spend requirement**: Require minimum spend threshold before enabling full optimization
 2. **Broad targeting phase**: First 10K impressions use broad targeting to gather signal across demographics
@@ -2033,7 +2040,7 @@ Cold start (new users with no history) and **signal loss** (returning users we c
 | **Signal Loss** | ATT opt-out, cookie blocked | Device, geo, time + page context | Contextual-only bidding |
 | **Partial Signal** | Cross-device, new browser | Some history, fragmented | Probabilistic identity matching |
 
-**Key difference:** Cold start users will eventually accumulate history. Signal loss users **never will** - they remain anonymous indefinitely.
+**Key difference:** Cold start users will eventually accumulate history. Signal loss users **never will**: they remain anonymous indefinitely.
 
 **Bidding Strategy Without User Identity:**
 
@@ -2112,7 +2119,7 @@ Container orchestration must handle GPU scheduling for ML workloads, scale appro
 
 **Decision: Kubernetes**
 
-> **Architectural Driver: Availability** - Kubernetes auto-scaling (HPA) and self-healing prevent capacity exhaustion during traffic spikes. GPU node affinity ensures ML inference survives node failures by automatically rescheduling pods.
+> **Architectural Driver: Availability**. Kubernetes auto-scaling (HPA) and self-healing prevent capacity exhaustion during traffic spikes. GPU node affinity ensures ML inference survives node failures by automatically rescheduling pods.
 
 Rationale:
 - **GPU scheduling:** Native support for GPU node affinity and resource limits, critical for ML workloads
@@ -2127,7 +2134,7 @@ While Kubernetes introduces operational complexity, GPU orchestration and multi-
 
 1. **Horizontal Pod Autoscaler (HPA) with Custom Metrics:**
 
-   CPU/memory metrics are lagging indicators for this workload - ML inference is GPU-bound (CPU at 20% while GPU saturated), and CPU spikes occur after queue buildup. Use workload-specific metrics instead:
+   CPU/memory metrics are lagging indicators for this workload: ML inference is GPU-bound (CPU at 20% while GPU saturated), and CPU spikes occur after queue buildup. Use workload-specific metrics instead:
 
    **Scaling formula:** \\(\text{desired replicas} = \lceil \text{current replicas} \times \frac{\text{current metric}}{\text{target metric}} \rceil\\)
 
@@ -2160,8 +2167,8 @@ While Kubernetes introduces operational complexity, GPU orchestration and multi-
 **Why not AWS ECS?**
 
 ECS advantages (managed, lower cost) offset by:
-- Vendor lock-in - migration to GCP/Azure requires rewriting task definitions
-- Auto-scaling is limited to CPU/memory target tracking - no custom metrics
+- Vendor lock-in: migration to GCP/Azure requires rewriting task definitions
+- Auto-scaling is limited to CPU/memory target tracking: no custom metrics
 - GPU support requires manual AMI management without node affinity
 - Insufficient for complex ML infrastructure
 
@@ -2190,7 +2197,7 @@ AWS ECS (Fargate):
 
 The GPU support and multi-cloud portability matter for this use case. ECS Fargate has limited GPU support, and I prefer not being locked into AWS. The premium (perhaps 10-20% higher monthly costs) acts as insurance against vendor lock-in and provides proper GPU scheduling for ML workloads.
 
-That said, your calculation might differ - ECS could make sense if you're committed to AWS and don't need GPU orchestration.
+That said, your calculation might differ: ECS could make sense if you're committed to AWS and don't need GPU orchestration.
 
 **Deployment Strategy Comparison:**
 
@@ -2200,7 +2207,7 @@ That said, your calculation might differ - ECS could make sense if you're commit
 | **Kubernetes pods** | 30-60s | Auto (HPA) | Medium | Medium |
 | Serverless (Lambda) | 5-10s | Instant | Low (pay-per-use) | Low (cold starts) |
 
-**Decision: Dedicated GPU instances** with **Kubernetes orchestration**
+**Decision: Kubernetes with auto-scaling (Option B)** for GPU-served models (Day-1 GBDT runs CPU-only, see below)
 
 **Cost-benefit calculation:**
 
@@ -2217,7 +2224,7 @@ That said, your calculation might differ - ECS could make sense if you're commit
 **Option C: AWS Lambda with GPU**
 - Not viable: 5-10s cold start violates 100ms latency SLA
 
-**Winner: Option B (Kubernetes with auto-scaling)** - balances cost and performance.
+**Winner: Option B (Kubernetes with auto-scaling)**, balances cost and performance.
 
 To meet sub-40ms latency requirements, use TensorFlow Serving with optimizations:
 
@@ -2279,18 +2286,18 @@ We chose **CPU-only architecture** for our Day 1 GBDT deployment:
 
 **Advantages (why CPU):**
 - **Sufficient latency:** 10-20ms GBDT inference fits within 40ms budget with 2× safety margin
-- **Cost efficiency:** At 1M QPS, CPU infrastructure costs 30-40% less than GPU for GBDT workloads (see [Part 3 cost analysis](/blog/ads-platform-part-3-data-revenue/#infrastructure-cost-optimization))
+- **Cost efficiency:** At 1M QPS, CPU infrastructure costs 30-40% less than GPU for GBDT workloads
 - **Operational simplicity:** No GPU driver management, CUDA versions, or specialized orchestration
 - **Easier scaling:** Standard Kubernetes HPA on CPU/memory metrics (vs GPU-specific autoscaling)
 - **Lower risk:** CPU deployment expertise widely available vs GPU ML infrastructure specialists
 
 **Trade-offs (what we give up):**
-- **Throughput:** 4-8× lower throughput per compute unit (50-200 vs 1,000+ req/sec)
-  - *Impact:* Need more pods (1,500-3,000 vs 400-600 GPU pods), but total cost still lower
+- **Throughput:** 5-30× lower throughput per compute unit (50-200 vs 1,000-1,500 req/sec)
+  - *Impact:* Need more pods (1,500-3,000 vs ~700-1,000 GPU pods), but total cost still lower
 - **Future model constraints:** Limits model evolution to CPU-compatible architectures
   - *Mitigation:* Distilled DNNs with INT8 quantization achieve 10-15ms on CPU (see evolution path below)
 - **Latency ceiling:** 10-20ms floor vs 8-15ms on GPU
-  - *Impact:* Minimal - our 40ms budget has 2× headroom either way
+  - *Impact:* Minimal, our 40ms budget has 2× headroom either way
 
 **Evolution Path: Adding DNN Reranking on CPU**
 
@@ -2298,11 +2305,11 @@ Our Day-1 CPU architecture supports planned model evolution *without* infrastruc
 
 **Phase 2 (6-12 months): Two-Stage Ranking on CPU**
 
-1. **Stage 1 - GBDT Candidate Generation (5-10ms):**
+1. **Stage 1. GBDT Candidate Generation (5-10ms):**
    - Current architecture, reduce 10M ads → 200 top candidates
    - CPU-based, unchanged from Day 1
 
-2. **Stage 2 - Distilled DNN Reranking (10-15ms):**
+2. **Stage 2. Distilled DNN Reranking (10-15ms):**
    - Lightweight neural network scores top-200 candidates only
    - **Runs on same CPU infrastructure** using INT8 quantization + ONNX runtime
    - Proven latency: [DistilBERT achieves p50 <10ms on CPU](https://getstream.io/blog/optimize-transformer-inference/) with quantization
@@ -2380,13 +2387,13 @@ graph LR
     KAFKA --> STREAM
     STREAM --> COMPUTE
 
-    style FLINK fill:#f0f0f0,stroke:#666,stroke-dasharray: 5 5
-    style KAFKA fill:#fff3cd,stroke:#333,stroke-width:3px
-    style STREAM fill:#e1f5ff
-    style COMPUTE fill:#e1f5ff
+    style FLINK fill:#f8f6f4,stroke:#6b7280,stroke-width:1px,stroke-dasharray: 5 5
+    style KAFKA fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px
+    style STREAM fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px
+    style COMPUTE fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px
 {% end %}
 
-This separation follows the "dbt for streams" pattern - Flink normalizes data infrastructure concerns (left of Kafka), Tecton handles ML-specific transformations (right of Kafka).
+This separation follows the "dbt for streams" pattern: Flink normalizes data infrastructure concerns (left of Kafka), Tecton handles ML-specific transformations (right of Kafka).
 
 **2. Computation Engine Selection**
 
@@ -2415,7 +2422,7 @@ The offline/online store separation addresses fundamentally different access pat
 - **Consistency model**: Strong (latest materialized value)
 - **Query example**: "Current features for user X"
 - **Critical for**: Inference-time serving (<10ms p99 SLA)
-- **Technology choice**: Redis selected over DynamoDB (5ms vs 8ms p99 latency, see detailed comparison in Database Technology Decisions section)
+- **Technology choice**: Redis selected over DynamoDB (5ms vs 8ms p99 latency)
 
 **Why not a unified store?** Columnar formats (Parquet) optimize analytical queries but introduce 100ms+ latency for point lookups. Key-value stores (Redis) can't efficiently handle time-range scans. The dual-store pattern accepts storage duplication to optimize each access pattern independently.
 
@@ -2423,11 +2430,11 @@ The offline/online store separation addresses fundamentally different access pat
 
 Tecton's source types map to different freshness/availability guarantees:
 
-- **BatchSource**: Historical data (S3, Snowflake) - daily/hourly materialization
-- **StreamSource**: Event streams (Kafka, Kinesis) - <1s freshness via continuous processing
-- **RequestSource**: Request-time context (APIs, DBs) - 0ms freshness, computed on-demand
+- **BatchSource**: Historical data (S3, Snowflake), daily/hourly materialization
+- **StreamSource**: Event streams (Kafka, Kinesis), <1s freshness via continuous processing
+- **RequestSource**: Request-time context (APIs, DBs), 0ms freshness, computed on-demand
 
-**Architectural insight**: RequestSource features bypass the online store entirely - computed per-request via Rift. This avoids cache invalidation complexity for contextual data (time-of-day, request headers) that changes per-request.
+**Architectural insight**: RequestSource features bypass the online store entirely, computed per-request via Rift. This avoids cache invalidation complexity for contextual data (time-of-day, request headers) that changes per-request.
 
 #### Feature Materialization Flow
 
@@ -2457,11 +2464,11 @@ graph TB
     REQ_TRAIN -->|Scan user_id + timestamps| OFFLINE
     OFFLINE -->|Return time-series| RESP_TRAIN
 
-    style RIFT fill:#e1f5ff
-    style ONLINE fill:#fff3cd
-    style OFFLINE fill:#fff3cd
-    style RESP_SERVE fill:#d4edda
-    style RESP_TRAIN fill:#d4edda
+    style RIFT fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px
+    style ONLINE fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px
+    style OFFLINE fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px
+    style RESP_SERVE fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px
+    style RESP_TRAIN fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px
 {% end %}
 
 **Critical property**: Both stores materialize from the **same transformation definition** (executed in Rift), guaranteeing training/serving consistency. The transformation runs once, writes to both stores atomically.
@@ -2480,11 +2487,11 @@ graph TB
 - Stream: ≤100ms (critical for recent behavior like "last-hour clicks")
 - Real-time: 0ms (computed per-request for contextual features)
 
-**Serving APIs**: REST (HTTP/2), gRPC (lower protocol overhead), and SDK (testing/batch) all query the same online store - interface choice driven by client requirements, not architectural constraints.
+**Serving APIs**: REST (HTTP/2), gRPC (lower protocol overhead), and SDK (testing/batch) all query the same online store; interface choice driven by client requirements, not architectural constraints.
 
 **Feature Classification and SLA:**
 
-Not all features are equal - different types have different freshness and failure characteristics:
+Not all features are equal; different types have different freshness and failure characteristics:
 
 | Feature Type | Examples | Freshness | Fallback on Failure |
 |--------------|----------|-----------|---------------------|
@@ -2534,13 +2541,13 @@ When Feature Store fails/exceeds budget:
 
 **Failure Modes:**
 
-**Mode 1: Individual cache misses (5-10%)** - Use default values, -1-2% revenue
+**Mode 1: Individual cache misses (5-10%)**. Use default values, -1-2% revenue
 
-**Mode 2: Partial Redis failure (30-50%)** - Mixed normal + cold start, -4-6% revenue
+**Mode 2: Partial Redis failure (30-50%)**. Mixed normal + cold start, -4-6% revenue
 
-**Mode 3: Total Redis failure (100%)** - All cold start, -10% revenue, P1 alert
+**Mode 3: Total Redis failure (100%)**. All cold start, -10% revenue, P1 alert
 
-**Mode 4: Latency spike (p99 > 15ms)** - Circuit trips, cold start, -10% revenue
+**Mode 4: Latency spike (p99 > 15ms)**. Circuit trips, cold start, -10% revenue
 
 **Monitoring:**
 
@@ -2586,14 +2593,14 @@ graph LR
     ML_INF --> AUCTION
     AUCTION --> BID_RESP
 
-    style FEAT_STORE fill:#fff3cd
-    style ML_INF fill:#e1f5ff
-    style BID_RESP fill:#d4edda
+    style FEAT_STORE fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px
+    style ML_INF fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px
+    style BID_RESP fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px
 {% end %}
 
 **Architectural constraint**: Feature lookup must complete within 10ms to preserve 40ms ML inference budget. This eliminates database-backed stores (CockroachDB: 10-15ms p99) and necessitates in-memory key-value stores. **Redis selected** (5ms p99) over DynamoDB (8ms p99) for the tightest latency margin.
 
-The diagram below illustrates how features flow through Tecton's architecture - from raw data ingestion through computation and storage, to serving ML inference. The system supports three parallel computation paths optimized for different data freshness requirements: batch (daily updates), streaming (sub-second updates), and real-time (computed per request).
+The diagram below illustrates how features flow through Tecton's architecture: from raw data ingestion through computation and storage, to serving ML inference. The system supports three parallel computation paths optimized for different data freshness requirements: batch (daily updates), streaming (sub-second updates), and real-time (computed per request).
 
 {% mermaid() %}
 graph TB
@@ -2636,11 +2643,11 @@ graph TB
     ONLINE -->|Feature lookup| API
     API -->|Features| INFERENCE
 
-    classDef source fill:#e1f5fe,stroke:#01579b,stroke-width:2px
-    classDef compute fill:#fff3e0,stroke:#e65100,stroke-width:2px
-    classDef storage fill:#e8f5e9,stroke:#1b5e20,stroke-width:2px
-    classDef serving fill:#fce4ec,stroke:#880e4f,stroke-width:2px
-    classDef consumer fill:#f3e5f5,stroke:#4a148c,stroke-width:2px
+    classDef source fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px
+    classDef compute fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px
+    classDef storage fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px
+    classDef serving fill:#ddd6fe,stroke:#7c3aed,stroke-width:2px
+    classDef consumer fill:#f8f6f4,stroke:#6b7280,stroke-width:1px
 
     class S3,KAFKA,DB source
     class BATCH,STREAM,REALTIME compute
@@ -2658,10 +2665,10 @@ graph TB
 
 2. **Engine alternatives** (not separate systems):
    - Batch path uses **Spark** for distributed processing
-   - Stream path uses **Spark Streaming OR Rift** (Tecton's proprietary engine - choice depends on scale and latency requirements)
+   - Stream path uses **Spark Streaming OR Rift** (Tecton's proprietary engine: choice depends on scale and latency requirements)
    - Real-time path uses **Rift** for sub-10ms computation
 
-3. **Serving API consolidation**: Single Feature Server exposes **three API options** (REST, gRPC, SDK) - these are different interfaces to the same service, not separate deployments
+3. **Serving API consolidation**: Single Feature Server exposes **three API options** (REST, gRPC, SDK); these are different interfaces to the same service, not separate deployments
 
 4. **Dual storage purpose**:
    - **Offline Store**: Provides point-in-time consistent training datasets for ML model training
@@ -2686,7 +2693,7 @@ Achieved with Redis (selected):
 
 ## ML Operations & Continuous Model Monitoring
 
-> **Architectural Driver: Production ML Reliability** - Deploying a CTR prediction model is the beginning, not the end. Production ML systems degrade over time as user behavior shifts, competitors change strategies, and seasonal patterns emerge. Without continuous monitoring and automated retraining, model accuracy drops 5-15% within weeks, directly impacting revenue.
+> **Architectural Driver: Production ML Reliability**. Deploying a CTR prediction model is only the beginning. Production ML systems degrade over time as user behavior shifts, competitors change strategies, and seasonal patterns emerge. Without continuous monitoring and automated retraining, model accuracy drops 5-15% within weeks, directly impacting revenue.
 
 **The Hidden Challenge of Production ML:**
 
@@ -2697,8 +2704,9 @@ Models trained on historical data assume the future resembles the past. This ass
 
 **Impact without MLOps:**
 - Week 1 post-deployment: AUC = 0.78 (baseline)
-- Week 4: AUC = 0.74 (5% degradation → ~3-5% revenue loss)
-- Week 12: AUC = 0.70 (10% degradation → ~8-12% revenue loss)
+- Week 4: AUC = 0.75 (3-point drop)
+- Week 8: AUC = 0.72 (6-point drop → ~4-6% revenue loss)
+- Week 12: AUC = 0.68 (10-point drop → ~8-12% revenue loss)
 
 **Solution:** Automated monitoring, drift detection, and retraining pipeline that maintains model performance within acceptable bounds (AUC ≥ 0.75) while minimizing operational overhead.
 
@@ -2779,9 +2787,9 @@ Concept drift occurs when the statistical properties of the target variable chan
 **Impact Magnitude:**
 
 Without drift detection:
-- **Week 1-4**: Gradual AUC decline from 0.78 → 0.75 (3% drop, acceptable)
-- **Week 5-8**: Accelerated decline to 0.72 (6% drop, revenue loss: ~4-6%)
-- **Week 9-12**: Model severely degraded to 0.68 (10% drop, revenue loss: ~8-12%)
+- **Week 1-4**: Gradual AUC decline from 0.78 → 0.75 (3-point drop, acceptable)
+- **Week 5-8**: Accelerated decline to 0.72 (6-point drop, revenue loss: ~4-6%)
+- **Week 9-12**: Model severely degraded to 0.68 (10-point drop, revenue loss: ~8-12%)
 
 **Detection Methods:**
 
@@ -2797,7 +2805,7 @@ where \\(n\\) = number of bins (typically 10).
 **Interpretation Thresholds:**
 - **PSI < 0.10**: Stable (no action needed)
 - **0.10 ≤ PSI < 0.25**: Moderate drift (monitor closely, consider retraining)
-- **PSI ≥ 0.25**: Significant drift (immediate retraining trigger)
+- **PSI ≥ 0.25**: Significant drift (retraining trigger if sustained 3 days; P1 if PSI > 0.30)
 
 **Implementation:**
 - **Frequency**: Daily calculation on last 24 hours of production data
@@ -2816,7 +2824,7 @@ Compare training data distribution vs production data distribution (10 bins):
 | ... | ... | ... | ... |
 | 10 | 0.5% | 0.5% | (0.005-0.005)×ln(1) = 0 |
 
-**Total PSI = 0.12** (Moderate drift - monitor closely)
+**Total PSI = 0.12** (Moderate drift: monitor closely)
 
 **Kolmogorov-Smirnov (KS) Test:**
 
@@ -2843,8 +2851,8 @@ Track model AUC on production data over time.
 - Alert if rolling AUC drops below threshold
 
 **Thresholds:**
-- **Warning**: AUC < 0.76 for 7 consecutive days (2% below target)
-- **Critical**: AUC < 0.75 for 3 consecutive days (3% below target, immediate retraining)
+- **Warning**: AUC < 0.76 for 7 consecutive days (2 points below target)
+- **Critical**: AUC < 0.75 for 3 consecutive days (3 points below target, immediate retraining)
 
 **Automated Alerting Strategy:**
 
@@ -2926,16 +2934,16 @@ Already established choice (see Model Architecture section above for rationale).
 **Hyperparameter Grid Search:**
 
 Parameters to tune:
-- `learning_rate`: [0.01, 0.05, 0.1] - Controls overfitting vs convergence speed
-- `max_depth`: [4, 6, 8] - Tree depth (deeper = more complex, higher overfitting risk)
-- `num_leaves`: [31, 63, 127] - Leaves per tree (more = more complex)
-- `min_data_in_leaf`: [100, 500, 1000] - Prevents overfitting on rare patterns
+- `learning_rate`: [0.01, 0.05, 0.1]. Controls overfitting vs convergence speed
+- `max_depth`: [4, 6, 8]. Tree depth (deeper = more complex, higher overfitting risk)
+- `num_leaves`: [31, 63, 127]. Leaves per tree (more = more complex)
+- `min_data_in_leaf`: [100, 500, 1000]. Prevents overfitting on rare patterns
 
 **Search Strategy:**
 - 5-fold cross-validation on training data
 - Evaluate: AUC, log loss, calibration on each fold
 - Select: Best hyperparameters by average AUC across folds
-- **Trade-off**: Grid search 27 combinations (3×3×3) takes 2-4 hours vs single model (20 min)
+- **Trade-off**: Grid search 81 combinations (3×3×3×3) × 5 folds = 405 fits at ~20 min each, about 135 instance-hours; run in parallel across 35-70 training instances it finishes in 2-4 hours vs a single model (20 min)
 
 **Hardware:**
 - 32-core CPU instance (m5.8xlarge)
@@ -2963,7 +2971,7 @@ Parameters to tune:
 - **Action on failure**: Reject model (miscalibrated predictions break eCPM calculations)
 
 **Criterion 3: Performance Improvement**
-- **Requirement**: New model AUC ≥ Current model AUC + 0.005 (0.5% improvement)
+- **Requirement**: New model AUC ≥ Current model AUC + 0.005 (half a point of improvement)
 - **Rationale**: Avoid churning models for negligible gains (operational overhead)
 - **Exception**: If AUC < 0.75 (degraded), deploy even if not improved (restore to baseline)
 
@@ -3095,9 +3103,9 @@ graph TB
     CANARY -->|Healthy| FULL
     CANARY -->|Issues| FAIL
 
-    style EVAL fill:#ffffcc
-    style FAIL fill:#ffe6e6
-    style FULL fill:#e6ffe6
+    style EVAL fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px
+    style FAIL fill:#ddd6fe,stroke:#7c3aed,stroke-width:2px
+    style FULL fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px
 {% end %}
 
 ### A/B Testing Framework: Statistical Rigor for Model Comparison
@@ -3198,25 +3206,25 @@ graph LR
 
     CONTINUE --> MONITOR
 
-    style DEPLOY fill:#e1f5ff
-    style DEGRADED fill:#fff4e6
-    style ROLLBACK fill:#ffe6e6
-    style VERIFY fill:#e6ffe6
-    style CONTINUE fill:#e6ffe6
+    style DEPLOY fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px
+    style DEGRADED fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px
+    style ROLLBACK fill:#ddd6fe,stroke:#7c3aed,stroke-width:2px
+    style VERIFY fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px
+    style CONTINUE fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px
 {% end %}
 
 **Cross-References:**
 
 - AUC target (≥ 0.78) established in Part 2's ML Inference Pipeline section above
 - Latency budget (P95 < 40ms) from Part 2's Model Serving Infrastructure section above
-- A/B testing integrates with [Part 4's testing strategy](/blog/ads-platform-part-4-production/#critical-testing-requirements)
-- Model serving infrastructure detailed in [Part 5's implementation blueprint](/blog/ads-platform-part-5-implementation/)
+- How A/B tests of new models fit into the platform's wider testing strategy remains open
+- So does the concrete model serving deployment (instance types, counts and autoscaling)
 
 **Production MLOps Summary:**
 
 This monitoring and retraining infrastructure ensures model quality remains high despite natural drift. The 7-step automated pipeline, combined with multi-signal drift detection, maintains AUC ≥ 0.75 with minimal manual intervention. A/B testing provides statistical rigor for model comparisons, while fast rollback (< 5 min) protects against bad deployments.
 
-**Key Insight:** Production ML is an ongoing engineering challenge, not a one-time deployment. Without continuous monitoring and automated retraining, model accuracy degradation costs 8-12% revenue within 12 weeks. The investment in MLOps infrastructure (1-2 engineers for 2-3 months + minimal ongoing infrastructure cost) pays for itself within 2-3 months through prevented revenue loss.
+**Key Insight:** Production ML is an ongoing engineering challenge that continues long after deployment. Without continuous monitoring and automated retraining, model accuracy degradation costs 8-12% revenue within 12 weeks. The investment in MLOps infrastructure (1-2 engineers for 2-3 months + minimal ongoing infrastructure cost) pays for itself within 2-3 months through prevented revenue loss.
 
 ---
 
@@ -3238,13 +3246,13 @@ This post detailed the dual-source architecture combining real-time bidding with
 
 | Approach | Revenue | Fill Rate | Problem |
 |----------|---------|-----------|---------|
-| RTB only | 70% baseline | 35% | Blank ads, poor UX |
-| Internal only | 52% baseline | 100% | Misses market pricing |
-| **Dual-source** | **Baseline** | **100%** | **30-48% lift vs single-source** |
+| RTB only | 70% baseline | 100% | Misses premium pricing |
+| Internal only | 52% baseline | 35% | Blank ads, poor UX |
+| **Dual-source** | **Baseline** | **100%** | **Single-source earns 30-48% less** |
 
 **Key Decisions:**
 
-1. **GBDT over neural nets**: 20-40ms CPU inference vs 10-20ms GPU at 6-10× cost. Cost-efficiency wins at 1M QPS.
+1. **GBDT over neural nets**: 10-20ms CPU inference vs 20-40ms DNN on GPU at 1.5-2× the cost. Cost-efficiency wins at 1M QPS.
 
 2. **Feature Store (Tecton)**: Pre-computed aggregations serve in 10ms p99 vs 50-100ms direct DB queries. Trades storage for latency.
 

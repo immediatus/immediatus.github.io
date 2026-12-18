@@ -1,9 +1,15 @@
 {% extends "base.html" %}
 
 {% block content %}
-<h1>{{ section.title }}</h1>
+{# The title wears the same restless lettering as "Beyond" on the home page; the h1 holds the real text #}
+{% if section.title %}<header class="bb-title-block">
+  <h1 class="bb-title">{{ section.title }}</h1>
+  <svg class="bb-fig bb-fig-word" viewBox="0 13 120 52" aria-hidden="true" focusable="false">
+    <text class="bb-t bb-t-beyond" x="1" y="53" dx="0 -1 -1 -1 0" dy="0 -1 1.5 -2 2.5" rotate="-4 3 -2 5 -3" font-size="36">{{ section.title }}</text>
+  </svg>
+</header>{% endif %}
 
-<p>{{ section.description }}</p>
+<p>{{ section.extra.tagline | default(value=section.description) }}</p>
 
 <hr/>
 

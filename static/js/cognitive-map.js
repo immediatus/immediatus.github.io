@@ -83,150 +83,215 @@
       group.points = group.points.map((p, i) => (Array.isArray(p) ? p : [i + 1, deriveTopic(p), p]));
     });
 
-    const W = 900, H = 760, CX = 450, CY = 380, HUB_R = 54, THEME_R = 44, LEAF_R = 15;
-    const branchDist = 150;
 
-    // A single shared tooltip per widget, in real HTML (not cramped SVG
-    // text), so hovering any bubble shows its full label at a readable size.
-    // It lives directly on the widget (which is position:relative), not
-    // inside the canvas holder, so the canvas's own overflow:hidden never
-    // clips it when a bubble near the top or edge is hovered.
-    const tooltip = document.createElement("div");
-    tooltip.className = "cm-tooltip";
-    widget.appendChild(tooltip);
-
+    // Labels are readable on the sheet itself; the full text stays available
+    // to screen readers as the node's accessible name.
     function attachTooltip(nodeEl, text) {
-      function show() {
-        tooltip.textContent = text;
-        tooltip.classList.add("visible");
-        const widgetRect = widget.getBoundingClientRect();
-        const nodeRect = nodeEl.getBoundingClientRect();
-        const x = nodeRect.left + nodeRect.width / 2 - widgetRect.left;
-        const y = nodeRect.top - widgetRect.top;
-        tooltip.style.left = x + "px";
-        tooltip.style.top = y + "px";
-      }
-      function hide() {
-        tooltip.classList.remove("visible");
-      }
-      nodeEl.addEventListener("mouseenter", show);
-      nodeEl.addEventListener("mouseleave", hide);
-      nodeEl.addEventListener("focus", show);
-      nodeEl.addEventListener("blur", hide);
+      nodeEl.setAttribute("aria-label", text);
     }
 
-    const linkLayer = el("g", {});
-    const nodeLayer = el("g", {});
-    svg.appendChild(linkLayer);
-    svg.appendChild(nodeLayer);
-
-    const hubG = el("g", { class: "mm-node-g mm-node hub", transform: "translate(" + CX + "," + CY + ")", tabindex: "0" });
-    hubG.appendChild(el("circle", { class: "halo", r: HUB_R + 12, fill: "var(--accent)" }));
-    hubG.appendChild(el("circle", { class: "body", r: HUB_R, fill: "var(--accent)" }));
-    const hubLines = wrapWords(ROOT_TOPIC, 13);
-    addMultiline(hubG, hubLines, 0, -6 * (hubLines.length - 1), 12, { style: "font-size:11.5px" });
-    nodeLayer.appendChild(hubG);
-    attachTooltip(hubG, ROOT_TOPIC);
-
-    const angleStep = (2 * Math.PI) / DATA.length;
-    const branches = [];
-    const leafByKey = {};
-    const rootLinks = [];
-
-    DATA.forEach((group, gi) => {
-      const angle = -Math.PI / 2 + gi * angleStep;
-      const bx = CX + branchDist * Math.cos(angle);
-      const by = CY + branchDist * Math.sin(angle);
-
-      rootLinks.push(drawLine(linkLayer, CX, CY, bx, by, "mm-link root-link", gi * 90));
-
-      // Leaf links live in the shared, always-behind link layer (not inside
-      // this branch's own group) so a wide-spread branch's own connectors can
-      // never paint over a sibling branch's theme bubble, whatever the angle.
-      const leafLinks = el("g", { class: "mm-leaf-links", "data-c": group.c });
-      linkLayer.appendChild(leafLinks);
-
-      const branchG = el("g", { class: "branch collapsed", "data-idx": gi });
-      const themeG = el("g", { class: "mm-node-g mm-node theme", "data-c": group.c, transform: "translate(" + bx + "," + by + ")", tabindex: "0" });
-      const themeInner = el("g", { class: "theme-inner" });
-      themeInner.appendChild(el("circle", { class: "halo", r: THEME_R + 10, fill: "var(--" + group.c + ")" }));
-      themeInner.appendChild(el("circle", { class: "body", r: THEME_R }));
-      const themeLines = wrapWords(group.theme, 13);
-      addMultiline(themeInner, themeLines, 0, -6 * (themeLines.length - 1), 12.5, { class: "theme-label" });
-      const subLabel = el("text", { x: 0, y: THEME_R + 18, "text-anchor": "middle", class: "theme-sub" });
-      subLabel.textContent = group.points.length + " points";
-      themeInner.appendChild(subLabel);
-      themeG.appendChild(themeInner);
-      branchG.appendChild(themeG);
-      attachTooltip(themeG, group.theme);
-
-      const leafWrap = el("g", { class: "mm-leaf-wrap" });
-      const leafAngleSpread = Math.PI * (group.points.length > 4 ? 1.3 : 0.9);
-      const startA = angle - leafAngleSpread / 2;
-      const CARD_W = 100, CARD_H = 38;
-
-      group.points.forEach((point, li) => {
-        const n = point[0], topic = point[1], text = point[2];
-        const t = group.points.length === 1 ? 0.5 : li / (group.points.length - 1);
-        const la = startA + t * leafAngleSpread;
-        const ldist = branchDist + (li % 2 === 0 ? 120 : 190);
-        const lx = CX + ldist * Math.cos(la);
-        const ly = CY + ldist * Math.sin(la);
-
-        drawLine(leafLinks, bx, by, lx, ly, "mm-link leaf-link", li * 55);
-
-        const leafG = el("g", {
-          class: "mm-node-g mm-node leaf", "data-c": group.c, "data-gi": gi, "data-li": li,
-          transform: "translate(" + lx + "," + ly + ")", tabindex: "0"
-        });
-        const leafInner = el("g", { class: "leaf-inner" });
-        leafInner.style.transitionDelay = li * 55 + "ms";
-        leafInner.style.setProperty("--dx", (bx - lx) + "px");
-        leafInner.style.setProperty("--dy", (by - ly) + "px");
-        leafInner.appendChild(el("rect", { class: "halo", x: -CARD_W / 2 - 6, y: -CARD_H / 2 - 6, width: CARD_W + 12, height: CARD_H + 12, rx: 14, fill: "var(--" + group.c + ")" }));
-        leafInner.appendChild(el("rect", { class: "body", x: -CARD_W / 2, y: -CARD_H / 2, width: CARD_W, height: CARD_H, rx: 9 }));
-        const topicLines = wrapWords(topic, 16).slice(0, 2);
-        addMultiline(leafInner, topicLines, 0, topicLines.length > 1 ? -3 : 3, 11, { class: "card-topic" });
-        const badge = el("g", { class: "num-badge", transform: "translate(" + (-CARD_W / 2 + 2) + "," + (-CARD_H / 2 + 2) + ")" });
-        badge.appendChild(el("circle", { r: 9 }));
-        const badgeText = el("text", { x: 0, y: 3.5, "text-anchor": "middle" });
-        badgeText.textContent = n;
-        badge.appendChild(badgeText);
-        leafInner.appendChild(badge);
-        leafG.appendChild(leafInner);
-        leafWrap.appendChild(leafG);
-        leafByKey[gi + "-" + li] = leafG;
-        attachTooltip(leafG, n + ". " + topic);
-
-        leafG.addEventListener("click", (e) => {
-          e.stopPropagation();
-          openDeck(gi, li);
-        });
+    // Schematic sheet. Wide screens read left to right: subject, themes, then the
+    // open theme's points, joined by right-angle bus lines with square terminals.
+    // Narrow screens stack the same three sections top to bottom at full width,
+    // so the drawing stays close to 1:1 on a phone instead of shrinking.
+    const NARROW_BELOW = 600;
+    const holderEl = widget.querySelector(".cm-canvas-holder");
+    let branches = [], leafByKey = {}, rootLinks = [];
+    let themeEls = [], leafLinkGroups = [];
+    let narrowMode = null;
+    function busPath(x1, y1, xb, x2, y2) {
+      return "M" + x1 + "," + y1 + " H" + xb + " V" + y2 + " H" + x2;
+    }
+    function drawBus(parent, d, cls, delayMs) {
+      const path = el("path", { class: cls, d: d });
+      parent.appendChild(path);
+      const len = path.getTotalLength();
+      path.style.strokeDasharray = len;
+      path.style.strokeDashoffset = len;
+      if (delayMs) path.style.transitionDelay = delayMs + "ms";
+      return path;
+    }
+    function isNarrow() {
+      const w = (holderEl || widget).clientWidth || window.innerWidth;
+      return w < NARROW_BELOW;
+    }
+    function showTheme(gi) {
+      branches.forEach((b, i) => b.classList.toggle("collapsed", i !== gi));
+      leafLinkGroups.forEach((g, i) => g.classList.toggle("open", i === gi));
+      themeEls.forEach((t, i) => {
+        t.classList.toggle("open", i === gi);
+        t.classList.toggle("dimmed", i !== gi);
       });
-
-      branchG.appendChild(leafWrap);
-      nodeLayer.appendChild(branchG);
-      branches.push(branchG);
-
-      themeG.addEventListener("click", () => {
-        branches.forEach((b) => b.classList.add("collapsed"));
-        linkLayer.querySelectorAll(".mm-leaf-links").forEach((g) => g.classList.remove("open"));
-        nodeLayer.querySelectorAll(".mm-node.theme").forEach((t) => t.classList.remove("open"));
-        nodeLayer.querySelectorAll(".mm-node.theme").forEach((t) => t.classList.toggle("dimmed", t !== themeG));
-        branchG.classList.remove("collapsed");
-        leafLinks.classList.add("open");
-        themeG.classList.add("open");
-        openDeck(gi, 0);
-      });
-    });
-
-    hubG.addEventListener("click", () => {
+      rootLinks.forEach((l, i) => l.classList.toggle("dimmed", i !== gi));
+    }
+    function resetSheet() {
       branches.forEach((b) => b.classList.add("collapsed"));
-      linkLayer.querySelectorAll(".mm-leaf-links").forEach((g) => g.classList.remove("open"));
-      nodeLayer.querySelectorAll(".mm-node.theme").forEach((t) => t.classList.remove("open", "dimmed"));
-      curGi = null;
-      renderIntro();
-    });
+      leafLinkGroups.forEach((g) => g.classList.remove("open"));
+      themeEls.forEach((t) => t.classList.remove("open", "dimmed"));
+      rootLinks.forEach((l) => l.classList.remove("dimmed"));
+    }
+    function buildSheet(narrow) {
+      narrowMode = narrow;
+      while (svg.firstChild) svg.removeChild(svg.firstChild);
+      branches = []; leafByKey = {}; rootLinks = []; themeEls = []; leafLinkGroups = [];
+      const G = narrow
+        ? { W: 360, HUB_X: 12, HUB_W: 336, TH_X: 40, TH_W: 300, LF_X: 40, LF_W: 300, hubWrap: 32, themeWrap: 32, leafWrap: 32, GAP: 12 }
+        : { W: 900, HUB_X: 30, HUB_W: 190, TH_X: 300, TH_W: 250, LF_X: 630, LF_W: 240, hubWrap: 19, themeWrap: 26, leafWrap: 24, GAP: 16 };
+      const W = G.W, GAP = G.GAP, PAD = 40, LF_H = 40, LF_PITCH = 50;
+      const themeBoxes = DATA.map((group) => {
+        const lines = wrapWords(group.theme, G.themeWrap);
+        return { lines: lines, h: lines.length * 17 + 34 };
+      });
+      const themesH = themeBoxes.reduce((t, b) => t + b.h, 0) + GAP * (DATA.length - 1);
+      const maxPoints = Math.max.apply(null, DATA.map((g) => g.points.length));
+      const leavesH = maxPoints * LF_PITCH - (LF_PITCH - LF_H);
+      const hubLines = wrapWords(ROOT_TOPIC, G.hubWrap);
+      const hubH = hubLines.length * 18 + 40;
+      // Vertical placement of the three sections.
+      let H, hubY, themesY, leavesY, CY, heads;
+      if (narrow) {
+        hubY = 42;
+        const themesHead = hubY + hubH + 32;
+        themesY = themesHead + 18;
+        const pointsHead = themesY + themesH + 32;
+        leavesY = pointsHead + 18;
+        H = leavesY + leavesH + 40;
+        heads = [["SUBJECT", 22], ["THEMES", themesHead], ["POINTS", pointsHead]];
+      } else {
+        H = Math.max(themesH, leavesH, 200) + 2 * PAD + 28;
+        CY = PAD + (H - 2 * PAD - 28) / 2;
+        hubY = CY - hubH / 2;
+        themesY = CY - themesH / 2;
+        heads = [["SUBJECT", G.HUB_X], ["THEMES", G.TH_X], ["POINTS", G.LF_X]];
+      }
+      svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+      if (holderEl) holderEl.style.aspectRatio = W + " / " + H;
+      // 45-degree section hatch, the site's own device, marks the idea being read.
+      const hatchId = "mm-hatch-" + Math.random().toString(36).slice(2, 8);
+      const defs = el("defs", {});
+      const pat = el("pattern", { id: hatchId, width: 6, height: 6, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" });
+      pat.appendChild(el("line", { x1: 0, y1: 0, x2: 0, y2: 6, class: "mm-hatch-line" }));
+      defs.appendChild(pat);
+      svg.appendChild(defs);
+      const HATCH = "url(#" + hatchId + ")";
+      const frameLayer = el("g", { class: "mm-frame" });
+      const linkLayer = el("g", {});
+      const nodeLayer = el("g", {});
+      svg.appendChild(frameLayer);
+      svg.appendChild(linkLayer);
+      svg.appendChild(nodeLayer);
+      // Sheet furniture: section heads and a title block, in the site's drafting labels.
+      if (narrow) {
+        heads.forEach(([label, y]) => {
+          const t = el("text", { x: G.HUB_X, y: y, class: "mm-colhead" });
+          t.textContent = label;
+          frameLayer.appendChild(t);
+          frameLayer.appendChild(el("path", { class: "mm-rule", d: "M" + G.HUB_X + "," + (y + 8) + " H" + (W - 12) }));
+        });
+      } else {
+        heads.forEach(([label, x]) => {
+          const t = el("text", { x: x, y: 22, class: "mm-colhead" });
+          t.textContent = label;
+          frameLayer.appendChild(t);
+        });
+        frameLayer.appendChild(el("path", { class: "mm-rule", d: "M" + G.HUB_X + ",30 H" + (G.LF_X + G.LF_W) }));
+      }
+      const totalPoints = DATA.reduce((t, g) => t + g.points.length, 0);
+      const tb = el("text", { x: narrow ? W - 12 : G.LF_X + G.LF_W, y: H - 14, "text-anchor": "end", class: "mm-titleblock" });
+      tb.textContent = "MAP · " + DATA.length + " THEMES · " + totalPoints + " POINTS";
+      frameLayer.appendChild(tb);
+      const hubG = el("g", { class: "mm-node-g mm-node hub", transform: "translate(" + G.HUB_X + "," + hubY + ")", tabindex: "0" });
+      hubG.appendChild(el("rect", { class: "body", x: 0, y: 0, width: G.HUB_W, height: hubH }));
+      hubG.appendChild(el("rect", { class: "hatch", x: 0, y: 0, width: G.HUB_W, height: hubH, fill: HATCH }));
+      const hubCap = el("text", { x: 12, y: 18, class: "mm-cap" });
+      hubCap.textContent = "ROOT";
+      hubG.appendChild(hubCap);
+      addMultiline(hubG, hubLines, 12, 38, 18, { class: "hub-label", "text-anchor": "start" });
+      nodeLayer.appendChild(hubG);
+      attachTooltip(hubG, ROOT_TOPIC);
+      // Bus routes: wide uses two vertical buses between columns; narrow uses a
+      // left spine from the subject to the themes and a right spine down to the points.
+      const BUS1 = (G.HUB_X + G.HUB_W + G.TH_X) / 2, BUS2 = (G.TH_X + G.TH_W + G.LF_X) / 2;
+      const SPINE_L = 26, SPINE_R = W - 10;
+      let ty = themesY;
+      DATA.forEach((group, gi) => {
+        const box = themeBoxes[gi];
+        const tcy = ty + box.h / 2;
+        const rootD = narrow
+          ? "M" + SPINE_L + "," + (hubY + hubH) + " V" + tcy + " H" + G.TH_X
+          : busPath(G.HUB_X + G.HUB_W, CY, BUS1, G.TH_X, tcy);
+        rootLinks.push(drawBus(linkLayer, rootD, "mm-link root-link", gi * 90));
+        const leafLinks = el("g", { class: "mm-leaf-links", "data-c": group.c });
+        linkLayer.appendChild(leafLinks);
+        leafLinkGroups.push(leafLinks);
+        const branchG = el("g", { class: "branch collapsed", "data-idx": gi });
+        const themeG = el("g", { class: "mm-node-g mm-node theme", "data-c": group.c, transform: "translate(" + G.TH_X + "," + ty + ")", tabindex: "0" });
+        const themeInner = el("g", { class: "theme-inner" });
+        themeInner.appendChild(el("rect", { class: "body", x: 0, y: 0, width: G.TH_W, height: box.h }));
+        themeInner.appendChild(el("rect", { class: "hatch", x: 0, y: 0, width: G.TH_W, height: box.h, fill: HATCH }));
+        const cap = el("text", { x: 12, y: 17, class: "mm-cap theme-sub" });
+        cap.textContent = "THEME " + String(gi + 1).padStart(2, "0") + " · " + group.points.length + " POINTS";
+        themeInner.appendChild(cap);
+        themeInner.appendChild(el("rect", { class: "mm-terminal", x: -3, y: box.h / 2 - 3, width: 6, height: 6 }));
+        addMultiline(themeInner, box.lines, 12, 36, 17, { class: "theme-label", "text-anchor": "start" });
+        themeG.appendChild(themeInner);
+        branchG.appendChild(themeG);
+        themeEls.push(themeG);
+        attachTooltip(themeG, group.theme);
+        const leafWrap = el("g", { class: "mm-leaf-wrap" });
+        const n = group.points.length;
+        const ly0 = narrow ? leavesY : CY - (n * LF_PITCH - (LF_PITCH - LF_H)) / 2;
+        group.points.forEach((point, li) => {
+          const num = point[0], topic = point[1];
+          const ly = ly0 + li * LF_PITCH;
+          const lcy = ly + LF_H / 2;
+          const leafD = narrow
+            ? busPath(G.TH_X + G.TH_W, tcy, SPINE_R, G.LF_X + G.LF_W, lcy)
+            : busPath(G.TH_X + G.TH_W, tcy, BUS2, G.LF_X, lcy);
+          drawBus(leafLinks, leafD, "mm-link leaf-link", li * 45);
+          const leafG = el("g", {
+            class: "mm-node-g mm-node leaf", "data-c": group.c, "data-gi": gi, "data-li": li,
+            transform: "translate(" + G.LF_X + "," + ly + ")", tabindex: "0"
+          });
+          const leafInner = el("g", { class: "leaf-inner" });
+          leafInner.style.transitionDelay = (120 + li * 45) + "ms";
+          leafInner.appendChild(el("rect", { class: "mm-terminal", x: (narrow ? G.LF_W : 0) - 3, y: LF_H / 2 - 3, width: 6, height: 6 }));
+          leafInner.appendChild(el("rect", { class: "body", x: 0, y: 0, width: G.LF_W, height: LF_H }));
+          leafInner.appendChild(el("rect", { class: "hatch", x: 30, y: 0, width: G.LF_W - 30, height: LF_H, fill: HATCH }));
+          const badge = el("g", { class: "num-badge" });
+          badge.appendChild(el("rect", { x: 0, y: 0, width: 30, height: LF_H }));
+          const badgeText = el("text", { x: 15, y: LF_H / 2 + 4, "text-anchor": "middle" });
+          badgeText.textContent = String(num).padStart(2, "0");
+          badge.appendChild(badgeText);
+          leafInner.appendChild(badge);
+          const allLines = wrapWords(topic, G.leafWrap);
+          const topicLines = allLines.slice(0, 2);
+          if (allLines.length > 2) topicLines[1] = topicLines[1].replace(/\W*$/, "") + "…";
+          addMultiline(leafInner, topicLines, 40, topicLines.length > 1 ? 16 : 24, 15, { class: "card-topic", "text-anchor": "start" });
+          leafG.appendChild(leafInner);
+          leafWrap.appendChild(leafG);
+          leafByKey[gi + "-" + li] = leafG;
+          attachTooltip(leafG, num + ". " + topic);
+          leafG.addEventListener("click", (e) => {
+            e.stopPropagation();
+            openDeck(gi, li);
+          });
+        });
+        branchG.appendChild(leafWrap);
+        nodeLayer.appendChild(branchG);
+        branches.push(branchG);
+        ty += box.h + GAP;
+        themeG.addEventListener("click", () => {
+          showTheme(gi);
+          openDeck(gi, 0);
+        });
+      });
+      hubG.addEventListener("click", () => {
+        resetSheet();
+        curGi = null;
+        renderIntro();
+      });
+    }
 
     function markSelectedLeaf(gi, li) {
       Object.values(leafByKey).forEach((l) => {
@@ -340,9 +405,22 @@
     let resizeTimer = null;
     window.addEventListener("resize", () => {
       clearTimeout(resizeTimer);
-      resizeTimer = setTimeout(() => { curGi === null ? renderIntro() : renderDeck(); }, 150);
+      resizeTimer = setTimeout(() => {
+        // Crossing the phone breakpoint redraws the sheet in the other layout,
+        // keeping the open theme and selected point.
+        if (isNarrow() !== narrowMode) {
+          buildSheet(isNarrow());
+          rootLinks.forEach((l) => { l.style.transitionDelay = "0ms"; l.style.strokeDashoffset = 0; });
+          if (curGi !== null) {
+            showTheme(curGi);
+            markSelectedLeaf(curGi, curLi);
+          }
+        }
+        curGi === null ? renderIntro() : renderDeck();
+      }, 150);
     });
 
+    buildSheet(isNarrow());
     renderIntro();
 
     requestAnimationFrame(() => requestAnimationFrame(() => {

@@ -1,29 +1,30 @@
 +++
 authors = ["Yuriy Polyulya"]
 title = "Why Protocol Choice Locks Physics For Years"
-description = "Once latency is validated as the demand constraint, protocol choice determines the physics floor. This is the second constraint - and it's a one-time decision with 3-year lock-in."
+description = "Once latency is confirmed as the demand constraint, protocol choice sets the physics floor. It is the second constraint in the sequence, and a one-time decision that stays locked in for about three years."
 date = 2025-11-29
+updated = 2026-12-13
 slug = "microlearning-platform-part2-video-delivery"
 
 [taxonomies]
-tags = ["distributed-systems", "video-streaming", "microlearning"]
+tags = ["distributed-systems", "architecture", "trade-offs"]
 series = ["engineering-platforms-at-scale"]
 
 [extra]
 toc = false
 series_order = 2
 series_title = "Engineering Platforms at Scale: The Constraint Sequence"
-series_description = "In distributed systems, solving the right problem at the wrong time is just an expensive way to die. We've all been to the optimization buffet - tuning whatever looks tasty until things feel 'good enough.' But here's the trap: systems fail in a specific order, and each constraint gives platforms a limited window to act. The ideal system reveals its own bottleneck; if it doesn't, that's the first constraint to solve. The optimization workflow itself is part of the system under optimization."
+series_description = "In distributed systems, solving the right problem at the wrong time is an expensive way to die. Most teams have been to the optimization buffet, tuning whatever looks tasty until things feel 'good enough'. Systems fail in a specific order, and each constraint gives a platform a limited window to act. A well-built system reveals its own bottleneck; if yours does not, that is the first constraint to solve."
 
 +++
 
-[Latency Kills Demand](/blog/microlearning-platform-part1-foundation/) established that latency is killing your demand - users abandon before experiencing content quality. You've validated the constraint with data. Now comes the decision that will define your architecture for the next three years.
+[Latency Kills Demand](/blog/microlearning-platform-part1-foundation/) established that latency is killing your demand: users abandon before they ever judge content quality. You've validated the constraint with data. Now comes the decision that will define your architecture for the next three years.
 
-Most teams approach latency as a performance optimization problem. They spend six months and $2M on CDN edge workers, video compression, and frontend optimization. They squeeze every millisecond out of application code. Yet when users swipe, the loading spinner persists. The team is demoralized. Leadership questions whether the investment was worth it.
+Most teams approach latency as a performance optimization problem. They spend six months and $2M on CDN edge workers, video compression, and frontend optimization. They squeeze every millisecond out of application code. Yet when users swipe, the loading spinner is still there, the team is demoralized, and leadership asks whether the investment was worth it.
 
-The constraint is physical, not computational: building instant video on TCP, a protocol from the 1980s designed for reliable text transfer, imposes a ~370ms production p95 latency floor when combined with HLS (HTTP Live Streaming - Apple's video delivery protocol that breaks videos into sequential chunks). Even with TLS 1.3 reducing the handshake to 2 round-trips, head-of-line blocking stalls and TCP slow start ramp-up push real-world latency past the 300ms budget. No amount of application-layer optimization can bypass this physics floor.
+The constraint is physical, and no amount of computation removes it. Building instant video on TCP, a protocol from the 1980s designed for reliable text transfer, imposes a ~370ms production p95 latency floor when combined with HLS (HTTP Live Streaming, Apple's video delivery protocol that breaks videos into sequential chunks). Even with TLS 1.3 reducing the handshake to 2 round-trips, head-of-line blocking stalls and TCP slow start ramp-up push real-world latency past the 300ms budget. No amount of application-layer optimization can bypass this physics floor.
 
-TCP+HLS creates a ceiling that makes sub-300ms mathematically impossible. This is a one-way door - the choice cannot be reversed without rebuilding everything. Protocol selection today locks platforms into a physics reality for 3-5 years. (HLS fallback exists as emergency escape, but sacrifices all performance benefits - it's a degraded exit, not a reversible migration.)
+TCP+HLS creates a ceiling that makes sub-300ms mathematically impossible. This is a one-way door: the choice cannot be reversed without rebuilding everything. Protocol selection today locks platforms into a physics reality for 3-5 years. (HLS fallback exists as emergency escape, but it gives up all the performance benefits, so it is a degraded exit and no true reversal.)
 
 Breaking 300ms requires a different protocol with fundamentally different latency characteristics.
 
@@ -33,26 +34,26 @@ Breaking 300ms requires a different protocol with fundamentally different latenc
 
 This protocol analysis only matters if ALL six prerequisites are true:
 
-- **Causality validated**: Within-user fixed-effects regression confirms latency causes abandonment (beta > 0, p < 0.05; revenue impact > $3M/year) — not mere correlation.
+- **Causality validated**: Within-user fixed-effects regression confirms latency causes abandonment (beta > 0, p < 0.05; revenue impact > $3M/year), which goes beyond correlation.
 - **UX mitigation ruled out**: A/B tests of skeleton loaders, prefetch, and perceived-latency techniques show the perception multiplier theta > 0.70 (client-side tactics cannot achieve sub-300ms perceived latency).
-- **Supply is flowing**: Creator upload queue p95 < 120s, monthly creator churn < 10%, and more than 30K active creators — content supply is not the binding constraint.
+- **Supply is flowing**: Creator upload queue p95 < 120s, monthly creator churn < 10%, and more than 30K active creators, so content supply is not the binding constraint.
 - **Scale justifies complexity**: More than 100K DAU, so dual-stack overhead (running TCP+HLS and QUIC+MoQ simultaneously) stays below 20% of infrastructure budget.
-- **Budget exists**: Infrastructure budget > $2M/year with capacity to allocate 23% to the protocol layer.
+- **Budget exists**: Infrastructure budget > $5.8M/year, so the $2.90M dual-stack stays under 50% of it (40% at the $7.20M scale budget).
 - **Team capacity**: 5–6 engineers available for an 18-month migration plus 18-month stabilization period.
 
-Full details in Appendix A.
+Full details in [When This IS the Right Bet](#when-this-is-the-right-bet).
 
 ---
 
 ## The Physics Floor
 
-Demand-side latency sets the performance budget. Protocol choice determines whether platforms can meet it. This is not a software optimization - it is a physics gate. The number of round-trips required by a protocol specification is as immutable as the speed of light in fiber. No CDN spend, no edge optimization, no engineering effort changes how many packets must cross the wire before the first video frame is decodable.
+Demand-side latency sets the performance budget. Protocol choice determines whether platforms can meet it. No software optimization gets past it, which makes it a physics gate. The number of round-trips required by a protocol specification is as immutable as the speed of light in fiber. No CDN spend, no edge optimization, no engineering effort changes how many packets must cross the wire before the first video frame is decodable.
 
-This analysis compares two protocol stacks: **TCP+HLS** (the industry baseline) and **QUIC+MoQ** (Media over QUIC - a streaming protocol that delivers video frames directly over QUIC transport, eliminating HLS playlist overhead).
+This analysis compares two protocol stacks: **TCP+HLS** (the industry baseline) and **QUIC+MoQ** (Media over QUIC, a streaming protocol that delivers video frames directly over QUIC transport and so removes HLS playlist overhead).
 
 ### Line-by-Line RTT Budget: TCP+TLS 1.3+HLS (Cold Start)
 
-Assume 50ms RTT to the nearest CDN edge (typical for mobile on 4G/5G). Every row below is a mandatory packet exchange - none can be skipped, parallelized, or optimized away on the TCP stack.
+Assume 50ms RTT to the nearest CDN edge (typical for mobile on 4G/5G). Every row below is a mandatory packet exchange, and none can be skipped, parallelized, or optimized away on the TCP stack.
 
 <style>
 #tbl_tcp_handshake + table th:first-of-type { width: 12%; }
@@ -103,11 +104,11 @@ The baseline is a laboratory number. Production traffic on mobile networks hits 
 
 **Production p95: 200ms + 170ms (median penalty) = approximately 370ms.** The 300ms budget is exceeded by 23%.
 
-**Head-of-line blocking deserves emphasis.** In TCP, the byte stream is ordered. If packet #47 is lost but packets #48-60 arrive, the receiving application sees nothing until #47 is retransmitted and received. On a video delivery path, this means a lost playlist packet blocks segment delivery, and a lost segment packet blocks frame decoding. The retransmission timeout (RTO) is typically max(1 RTT, 200ms) - a single loss event can add an entire RTT to the critical path. At 1% packet loss rate on mobile networks, approximately 1 in 100 connections experiences this stall. At \\(3\text{M DAU} \times 20\text{ sessions/day}\\), that's 600K stalled sessions daily.
+**Head-of-line blocking deserves emphasis.** In TCP, the byte stream is ordered. If packet #47 is lost but packets #48-60 arrive, the receiving application sees nothing until #47 is retransmitted and received. On a video delivery path, this means a lost playlist packet blocks segment delivery, and a lost segment packet blocks frame decoding. The retransmission timeout (RTO) is typically max(1 RTT, 200ms), so a single loss event can add an entire RTT to the critical path. At 1% packet loss on mobile networks, assume approximately 1 in 100 sessions hits a full RTO stall. At \\(3\text{M DAU} \times 20\text{ sessions/day}\\), that's 600K stalled sessions daily.
 
 ### Line-by-Line RTT Budget: QUIC+MoQ (0-RTT Resumption)
 
-Same 50ms RTT. Returning user (60% of sessions) with cached session ticket (PSK):
+With the same 50ms RTT, a returning user (60% of sessions) with a cached session ticket (PSK) sees:
 
 <style>
 #tbl_quic_handshake + table th:first-of-type { width: 12%; }
@@ -136,7 +137,7 @@ Same 50ms RTT. Returning user (60% of sessions) with cached session ticket (PSK)
 | CDN routing (+10-20ms) | Same | CDN routing is network-layer, not transport-layer. |
 | **Cumulative p95 penalty** | **+30-70ms** (vs TCP's +140-240ms) | |
 
-**Production p95: 30ms + 50ms (median penalty) = approximately 80ms for returning users.** Even first-time visitors land at ~120ms p95 (50ms baseline + 70ms penalty). Both are well within the 300ms budget.
+**Production p95: 30ms + 45ms (DNS and CDN routing at p95, as in the summary table below) = approximately 75ms for returning users.** Even first-time visitors land at ~120ms p95 (50ms baseline + 70ms penalty). Both are well within the 300ms budget.
 
 ### The ACK Frequency Problem
 
@@ -147,7 +148,7 @@ TCP acknowledges every other packet by default (delayed ACK, RFC 1122). On a fre
 3. Client ACKs → server grows to 40 segments
 4. Repeat until segment is fully delivered
 
-Each ACK cycle costs 1 RTT. Delivering 300KB through TCP slow start takes approximately \\(5 \times 50\,\text{ms RTT} = 250\,\text{ms}\\) just for congestion window ramp-up - on top of the handshake overhead.
+Each ACK cycle costs 1 RTT. Delivering 300KB through TCP slow start takes approximately \\(5 \times 50\,\text{ms RTT} = 250\,\text{ms}\\) just for congestion window ramp-up, on top of the handshake overhead.
 
 QUIC uses a similar congestion control algorithm (Cubic or BBR), but for returning users, the remembered congestion window skips the ramp-up entirely. The first packet burst can send at the previously-learned rate, often 100+ segments. This eliminates 200+ ms of slow start penalty for the majority of sessions.
 
@@ -165,9 +166,9 @@ QUIC uses a similar congestion control algorithm (Cubic or BBR), but for returni
 | **Production p95** | **370ms** | **75ms** |
 | **vs 300ms budget** | **23% over** | **75% under** |
 
-The 370ms floor is not a configuration problem. It is the arithmetic sum of mandatory packet exchanges defined in RFC 793 (TCP), RFC 8446 (TLS 1.3), and RFC 8216 (HLS). Reducing any individual component - faster TLS, shorter playlists, smaller segments - shifts latency between rows but cannot eliminate rows. The number of round-trips is specified in the protocol, and round-trip time is bounded by the speed of light in fiber.
+No configuration change moves the 370ms floor, because it is the arithmetic sum of mandatory packet exchanges defined in RFC 793 (TCP), RFC 8446 (TLS 1.3), and RFC 8216 (HLS). Reducing any individual component (faster TLS, shorter playlists, smaller segments) shifts latency between rows but cannot eliminate a row. The number of round-trips is specified in the protocol, and round-trip time is bounded by the speed of light in fiber.
 
-This is what makes protocol choice a physics gate rather than a software optimization. Application-layer improvements (better caching, smarter prefetching, faster encoders) operate on top of the protocol floor. They cannot reach below it.
+That is why protocol choice is a physics gate, beyond the reach of software optimization. Application-layer improvements (better caching, smarter prefetching, faster encoders) operate on top of the protocol floor and cannot reach below it.
 
 ## Protocol Migration at Scale
 
@@ -180,16 +181,16 @@ Research from 23 million video views ([University of Massachusetts + Akamai stud
 | Each +1 second | 6% higher abandonment (2-10s range) | Compounds exponentially |
 | Over 10 seconds | >50% have abandoned | Massive abandonment |
 
-YouTube, TikTok, Instagram, Cloudflare all migrated transport protocols. Not because they wanted complexity - they hit the physics ceiling. YouTube saw [30% fewer rebuffers after QUIC](https://www.rackspace.com/blog/quic-a-game-changer) ([18% desktop, 15.3% mobile in later studies](https://balakrishnanc.github.io/papers/palmer-epiq2018.pdf)). TikTok runs [sub-150ms latency with QUIC](https://asyncthinking.com/p/tiktok-architecture-secrets). Google reports QUIC now accounts for [over 30% of their egress traffic](https://arxiv.org/html/2310.09423v2).
+YouTube, TikTok, Instagram, Cloudflare all migrated transport protocols. None of them took on that complexity by choice; each one hit the physics ceiling. YouTube saw [30% fewer rebuffers after QUIC](https://www.rackspace.com/blog/quic-a-game-changer) ([18% desktop, 15.3% mobile in later studies](https://balakrishnanc.github.io/papers/palmer-epiq2018.pdf)). TikTok runs [sub-150ms latency with QUIC](https://asyncthinking.com/p/tiktok-architecture-secrets). Google reports QUIC now accounts for [over 30% of their egress traffic](https://arxiv.org/html/2310.09423v2).
 
 ## Architecture Analysis: The 3-Year Commitment
 
-Protocol migration is not a feature toggle; it is an architectural floor. Unlike database sharding or CDN switching, transport protocol changes require:
+Protocol migration sets an architectural floor, and nobody flips it like a feature toggle. Unlike database sharding or CDN switching, transport protocol changes require:
 1.  Client-side SDK rollout (6-12 months to reach 90-95% adoption; 99% is unrealistic due to iOS update lag).
 2.  Dual-stack operations (approximately 2x ops complexity).
 3.  Vendor dependency (CDNs have divergent protocol support).
 
-Committing to QUIC+MoQ (Media over QUIC - streaming protocol built on QUIC transport) creates a minimum 3-year lock-in (18 months implementation + 18 months stabilization). Reversion is cost-prohibitive.
+Committing to QUIC+MoQ (Media over QUIC, a streaming protocol built on QUIC transport) creates a minimum 3-year lock-in (18 months implementation + 18 months stabilization), and reverting costs too much to be a real option.
 
 ### Vendor Lock-In: The Cloudflare Constraint
 
@@ -204,24 +205,24 @@ Mitigation:
 - Negotiate 3-year fixed rate contract before implementation
 - Maintain HLS fallback logic (required for Safari anyway) as a "break-glass" degraded escape path
 
-Important: This is NOT a reversible migration. Falling back to HLS means sacrificing ALL MoQ benefits (multi-million dollar annual revenue loss from connection migration, base latency, and DRM optimizations) and returning to 220ms+ latency floor. It's an emergency exit that accepts performance degradation, not a cost-free reversal.
+Important: This is NOT a reversible migration. Falling back to HLS means sacrificing ALL MoQ benefits (multi-million dollar annual revenue loss from connection migration, base latency, and DRM optimizations) and returning to 220ms+ latency floor. It is an emergency exit that accepts performance degradation, and it costs real money.
 
-Decision gate: Migrating with <24 months runway carries existential risk. The migration itself consumes 18 months. Platforms cannot afford to die mid-surgery.
+Decision gate: Migrating with <36 months runway carries existential risk, because the migration itself consumes 18 months, stabilization another 18, and a platform that runs out of money halfway through dies mid-surgery.
 
 
 ### Why Protocol Is Step 2
 
-Protocol choice is a physics gate determining the floor for all subsequent optimizations. Unlike costs or supply, protocols cannot be tuned incrementally - migrations take 18 months. QUIC enables connection migration and DRM prefetch multiplexing that are physically impossible on TCP.
+Protocol choice is a physics gate determining the floor for all subsequent optimizations. Costs and supply can be tuned incrementally; protocols cannot, because a migration takes 18 months. QUIC enables connection migration and DRM prefetch multiplexing that are physically impossible on TCP.
 
 ### Applying the Four Laws to Protocol Choice
 
-The [Four Laws framework](/blog/microlearning-platform-part1-foundation/#the-math-framework) - Universal Revenue, Weibull Abandonment, Theory of Constraints, and 3x ROI Threshold - provides the decision structure. Applying each law to protocol choice:
+The [Four Laws framework](/blog/microlearning-platform-part1-foundation/#the-math-framework) (Universal Revenue, Weibull Abandonment, Theory of Constraints, and 3x ROI Threshold) provides the decision structure. Applying each law to protocol choice:
 
 ### Dual-Stack Infrastructure Cost Model
 
 Before applying the Four Laws, we need to derive the infrastructure cost that appears throughout this analysis. The original estimate was $2.40M/year. The revised model below adds two components the original omitted: the Safari Tax (LL-HLS bridge for iOS users) and Complexity Debt (dual congestion control algorithms).
 
-**What is "dual-stack"?** Running BOTH TCP+HLS and QUIC+MoQ simultaneously. This is not an 18-month migration state - it is the **permanent operating model**. Safari/iOS (42% of mobile) lacks MoQ support and will require an HLS fallback indefinitely (until Apple ships WebTransport, which has no committed date). Corporate firewalls (5% of users) block UDP. The dual-stack is the destination, not the journey.
+**Dual-stack** means running BOTH TCP+HLS and QUIC+MoQ simultaneously, and it is the **permanent operating model**, far more than an 18-month transition. Safari/iOS (42% of mobile) lacks MoQ support and will need an HLS fallback indefinitely (until Apple ships WebTransport, which has no committed date), and corporate firewalls (5% of users) block UDP.
 
 **Cost breakdown:**
 
@@ -238,9 +239,9 @@ Before applying the Four Laws, we need to derive the infrastructure cost that ap
 - Dual monitoring/metrics systems: $250K/year (Datadog APM + infrastructure monitoring for both stacks at 3M DAU scale)
 - **Infrastructure subtotal: $0.40M/year** (A/B testing absorbed into existing canary infrastructure)
 
-**3. Safari Tax - LL-HLS Bridge: $0.32M/year**
+**3. Safari Tax, LL-HLS Bridge: $0.32M/year**
 
-42% of mobile users (Safari/iOS) cannot use MoQ. Without optimization, these users experience 529ms p95 - 76% over the 300ms budget. The platform has two choices: accept 529ms for nearly half its mobile users, or invest in LL-HLS to bring Safari down to ~280ms. For a mobile-first educational platform, accepting 529ms for 42% of users is not viable - the abandonment differential (1.44% vs 0.34%) costs $0.69M/year in lost revenue at 3M DAU (see [LL-HLS analysis](#the-pragmatic-bridge-low-latency-hls) below).
+42% of mobile users (Safari/iOS) cannot use MoQ. Without optimization, these users experience 529ms p95, 76% over the 300ms budget. The platform has two choices: accept 529ms for nearly half its mobile users, or invest in LL-HLS to bring Safari down to ~280ms. For a mobile-first educational platform, accepting 529ms for 42% of users is not viable: the abandonment differential (1.44% vs 0.34%) costs $0.29M/year in lost revenue at 3M DAU (see [LL-HLS analysis](#the-pragmatic-bridge-low-latency-hls) below).
 
 | Component | Cost | Recurrence | Notes |
 | :--- | ---: | :--- | :--- |
@@ -250,7 +251,7 @@ Before applying the Four Laws, we need to derive the infrastructure cost that ap
 | LL-HLS engineering maintenance | $0.07M/year | Annual | ~0.3 FTE for Safari-specific bug fixes, Apple OS update compatibility |
 | **Safari Tax subtotal** | **$0.32M/year** | | Amortized migration + annual operations |
 
-**4. Complexity Debt - Dual Congestion Control: $0.18M/year**
+**4. Complexity Debt, Dual Congestion Control: $0.18M/year**
 
 The dual-stack runs two different congestion control algorithms simultaneously: BBR (Bottleneck Bandwidth and Round-trip propagation time) on the QUIC path and CUBIC on the TCP path. These algorithms have fundamentally different behaviors:
 
@@ -272,7 +273,7 @@ The operational cost:
 | Congestion regression testing | $0.03M/year | Per-release validation that QUIC BBR and TCP CUBIC don't interfere on shared edge infrastructure |
 | **Complexity Debt subtotal** | **$0.18M/year** | |
 
-The subtlety: BBR and CUBIC competing on the same bottleneck link (e.g., a congested cell tower) creates unfairness. BBR's bandwidth probing captures disproportionate capacity, meaning Android users on QUIC get better throughput than iOS users on TCP - even when both connect to the same edge. This is a known issue ([Google's BBR fairness studies](https://dl.acm.org/doi/10.1145/3366693)) and creates support ticket patterns ("video works fine on my Android but buffers on iPhone") that require protocol-aware debugging, not generic CDN investigation.
+The subtle part is that BBR and CUBIC competing on the same bottleneck link (e.g., a congested cell tower) creates unfairness. BBR's bandwidth probing captures disproportionate capacity, meaning Android users on QUIC get better throughput than iOS users on TCP, even when both connect to the same edge. This is a known issue ([Google's BBR fairness studies](https://dl.acm.org/doi/10.1145/3366693)) and creates support ticket patterns ("video works fine on my Android but buffers on iPhone") that need protocol-aware debugging; a generic CDN investigation will not find the cause.
 
 **Revised Total Annual Dual-Stack Cost:**
 
@@ -286,11 +287,11 @@ The subtlety: BBR and CUBIC competing on the same bottleneck link (e.g., a conge
 
 **Delta from original estimate:** $2.90M - $2.40M = **+$0.50M/year** (+21%). The Safari Tax and Complexity Debt were implicit in the original "1.5-2x complexity factor" but not separately quantified. Making them explicit changes the breakeven math.
 
-**Post-migration steady state:** The original model claimed costs drop to ~$1.2M/year after migration completes. This is incorrect because migration never truly completes - Safari requires LL-HLS indefinitely. Steady-state costs drop to ~$1.70M/year (baseline engineering $1.25M + Safari Tax $0.32M + residual Complexity Debt $0.13M) once the QUIC-side stabilizes and the 3 additional dual-stack engineers can be partially redeployed. The $0.18M Complexity Debt drops to $0.13M as debugging tooling matures, but never reaches zero while both stacks are active.
+**Post-migration steady state:** The original model claimed costs drop to ~$1.2M/year after migration completes. This is incorrect because migration never truly completes: Safari requires LL-HLS indefinitely. Steady-state costs drop to ~$1.70M/year (baseline engineering $1.25M + Safari Tax $0.32M + residual Complexity Debt $0.13M) once the QUIC-side stabilizes and the 3 additional dual-stack engineers can be partially redeployed. The $0.18M Complexity Debt drops to $0.13M as debugging tooling matures, but never reaches zero while both stacks are active.
 
 The dual-stack tax is unavoidable. You cannot "skip to QUIC-only" without abandoning 42% of your mobile users. The Safari Tax is the cost of reaching 100% of your market. The Complexity Debt is the cost of running two transport stacks with incompatible congestion control philosophies on shared infrastructure.
 
-The 18-month timeline for initial migration is non-negotiable. Client SDK changes require app store review cycles (iOS: 2-4 weeks per release). Gradual rollout (1% → 10% → 50% → 100%) catches edge cases. Faster migration creates production incidents that cost more than waiting. But unlike the original framing, 18 months is the timeline to reach dual-stack steady state - not to retire the TCP path.
+The 18-month timeline for initial migration is non-negotiable. Client SDK changes require app store review cycles (iOS: 2-4 weeks per release). Gradual rollout (1% → 10% → 50% → 100%) catches edge cases. Faster migration creates production incidents that cost more than waiting. Correcting the original framing, 18 months is the timeline to reach dual-stack steady state; the TCP path is never retired.
 
 ---
 
@@ -342,7 +343,7 @@ This value scales linearly: @10M DAU = $4.49M/year, @50M DAU = $22.43M/year (all
 
 ### DRM Prefetch Revenue Analysis
 
-Before completing the revenue breakdown, we need to derive the $0.31M DRM prefetch value.
+Before completing the revenue breakdown, we need to derive the $0.30M DRM prefetch value.
 
 **What is DRM prefetch?** Digital Rights Management (DRM) licenses protect creator content through encryption. Without prefetching, fetching a DRM license adds 125ms latency on the critical path. QUIC's multiplexing capability allows parallel DRM license requests, removing this from the playback critical path.
 
@@ -352,14 +353,14 @@ Before completing the revenue breakdown, we need to derive the $0.31M DRM prefet
 - Latency delta: 125ms removed from critical path
 
 **Abandonment calculation using Weibull ({% katex() %}\lambda=3.39\text{s}, k=2.28{% end %}):**
-- {% katex() %}F(425\text{ms}) = 1 - \exp\left(-\left(\frac{0.425}{3.39}\right)^{2.28}\right) = 0.880\%{% end %}
-- {% katex() %}F(300\text{ms}) = 1 - \exp\left(-\left(\frac{0.300}{3.39}\right)^{2.28}\right) = 0.399\%{% end %}
-- **Delta: 0.481% abandonment prevented**
+- {% katex() %}F(425\text{ms}) = 1 - \exp\left(-\left(\frac{0.425}{3.39}\right)^{2.28}\right) = 0.875\%{% end %}
+- {% katex() %}F(300\text{ms}) = 1 - \exp\left(-\left(\frac{0.300}{3.39}\right)^{2.28}\right) = 0.396\%{% end %}
+- **Delta: 0.479% abandonment prevented**
 
 **Annual revenue impact:**
-- \\(3\text{M DAU} \times 0.481\\% \times \\$0.0573\text{/day ARPU} \times 365\text{ days}\\) = **$0.31M/year @3M DAU**
+- \\(3\text{M DAU} \times 0.479\\% \times \\$0.0573\text{/day ARPU} \times 365\text{ days}\\) = **$0.30M/year @3M DAU**
 
-This value scales linearly: @10M DAU = $1.03M/year, @50M DAU = $5.17M/year.
+This value scales linearly: @10M DAU = $1.00M/year, @50M DAU = $5.00M/year.
 
 This optimization requires MoQ support (QUIC multiplexing), so it only applies to 58% of users (Safari/iOS lacks WebTransport API required for MoQ as of 2025, though Safari partially supports QUIC transport on macOS).
 
@@ -369,7 +370,7 @@ This optimization requires MoQ support (QUIC multiplexing), so it only applies t
 
 Critical Browser Limitation (Safari/iOS):
 
-Before calculating ROI, we must account for real-world browser compatibility. Safari/iOS represents approximately 42% of mobile users in consumer apps as of 2025 (US iOS share is ~55-58%, global is ~27-28%; 42% models a US-heavy but internationally diverse user base - adjust for your actual geographic mix). Safari has partial QUIC support but lacks the full feature set needed for protocol-layer optimizations:
+Before calculating ROI, we must account for real-world browser compatibility. Safari/iOS represents approximately 42% of mobile users in consumer apps as of 2025 (US iOS share is ~55-58%, global is ~27-28%; 42% models a US-heavy but internationally diverse user base; adjust it for your actual geographic mix). Safari has partial QUIC support but lacks the full feature set needed for protocol-layer optimizations:
 
 - **Connection migration**: Requires QUIC transport with WebTransport API. iOS Safari lacks WebTransport support, and mobile apps cannot leverage Safari's networking stack. **Only 58% of mobile users benefit.**
 - **Base latency reduction**: Requires MoQ (Media over QUIC). Safari lacks MoQ support. **Only 58% of mobile users benefit.**
@@ -385,7 +386,7 @@ C_{\text{reach}} = 1 - \text{Safari mobile share} = 1 - 0.42 = 0.58
 
 **Blended Abandonment Rate:**
 
-Rather than assuming binary latency improvement, the platform experiences a blended abandonment rate:
+Latency does not improve for everyone at once, so the platform sees a blended abandonment rate:
 
 {% katex(block=true) %}
 F_{\text{blended}} = (1 - C_{\text{reach}}) \cdot F_{\text{HLS}} + C_{\text{reach}} \cdot F_{\text{MoQ}}
@@ -397,14 +398,14 @@ For connection migration (1,650ms TCP reconnect vs 50ms QUIC migration):
 F_{\text{blended}} = 0.42 \times F(1.65\text{s}) + 0.58 \times F(0.05\text{s}) = 0.42 \times 0.176 + 0.58 \times 0.0001 = 0.0739 = 7.39\%
 {% end %}
 
-This means the **effective abandonment prevented** is not 17.6% but rather \\(17.6\\% - 7.39\\% = 10.21\\%\\) when accounting for Safari users who still experience TCP reconnection.
+The **effective abandonment prevented** is therefore smaller than 17.6%: \\(17.6\\% - 7.39\\% = 10.21\\%\\) when accounting for Safari users who still experience TCP reconnection.
 
 **Revenue breakdown (Safari-adjusted via \\(C_{\text{reach}}\\)):**
 - Connection migration: \\(\\$2.32\text{M} \times 58\\% =\\) **$1.35M**
 - Base latency: \\(\\$0.38\text{M} \times 58\\% = \\$0.22\text{M}\\)
-- DRM prefetch: \\(\\$0.31\text{M} \times 58\\% = \\$0.18\text{M}\\)
-- **Total: $1.75M @3M DAU** (Safari-adjusted actual)
-- *Would be $3.01M with full MoQ support across all browsers*
+- DRM prefetch: \\(\\$0.30\text{M} \times 58\\% = \\$0.17\text{M}\\)
+- **Total: $1.74M @3M DAU** (Safari-adjusted actual; the unrounded components sum to $1.740M)
+- *Would be $3.00M with full MoQ support across all browsers*
 
 Now we apply the Four Laws framework with Safari-adjusted numbers:
 
@@ -413,30 +414,31 @@ Now we apply the Four Laws framework with Safari-adjusted numbers:
 | 1. Universal Revenue | \\(\Delta F\\) (abandonment delta) between 370ms (TCP) and 100ms (QUIC) is 0.606pp (calculated: F(0.370) - F(0.100) = 0.006386 - 0.000324 = 0.006062). Revenue calculation: \\(3\text{M} \times \\$1.72 \times 12 \times 0.00606 = \\$0.38\text{M}\\). | $0.22M/year protected @3M DAU from base latency reduction after Safari adjustment (scales to $3.67M @50M DAU). |
 | 2. Weibull Model | Input t=370ms vs t=100ms into F(t; λ=3.39, k=2.28). | F(0.370) = 0.6386%, F(0.100) = 0.0324%, \\(\Delta F\\) = 0.606pp. |
 | 3. Theory of Constraints | Latency is the active constraint; Protocol is the governing mechanism. | Latency cannot be fixed without fixing protocol. |
-| 4. ROI Threshold | Infrastructure cost ($2.90M) vs Revenue ($1.75M Safari-adjusted @3M DAU: $0.22M base latency + $1.35M connection migration + $0.18M DRM prefetch). | 0.60x ROI @3M DAU (Below 3x threshold). **Strategic Headroom**: scales to 2.0x @10M DAU, 10.1x @50M DAU. |
+| 4. ROI Threshold | Infrastructure cost ($2.90M) vs Revenue ($1.74M Safari-adjusted @3M DAU: $0.22M base latency + $1.35M connection migration + $0.17M DRM prefetch). | 0.60x ROI @3M DAU (Below 3x threshold). **Strategic Headroom**: scales to 2.0x @10M DAU, 10.0x @50M DAU. |
 
 **Strategic Headroom Classification:** Protocol migration qualifies as a Strategic Headroom investment per the framework in [Latency Kills Demand](/blog/microlearning-platform-part1-foundation/#strategic-headroom-investments):
 
 | Criterion | Value | Assessment |
 | :--- | :--- | :--- |
-| Current ROI @3M DAU | 0.60x | Below break-even, below 3x threshold |
+| Current ROI @3M DAU | 0.60x | Below break-even, inside the 0.5x-3.0x band the criteria allow |
 | Projected ROI @10M DAU | 2.0x | Sub-threshold (approaching 3.0x) |
-| Scale factor | 2.0x @10M DAU | Non-linear: largely fixed infrastructure ($2.90M) vs. linear revenue |
+| Projected ROI @50M DAU | 10.0x | Above the 5.0x criterion |
+| Scale factor | 3.3x @10M DAU | Non-linear: largely fixed infrastructure ($2.90M) vs. linear revenue |
 | Lead time | 18 months | One-way door, cannot deploy just-in-time |
 | Reversibility | Low | HLS fallback exists but sacrifices all MoQ benefits |
 
 The sub-threshold ROI is justified because:
 - Infrastructure costs are largely fixed ($2.90M dual-stack, with modest scaling at higher DAU)
-- Revenue protection scales linearly ($1.75M @3M → $5.83M @10M → $29.17M @50M)
+- Revenue protection scales linearly ($1.74M @3M → $5.80M @10M → $29.01M @50M)
 - ROI therefore scales super-linearly: \\(\text{ROI}(N) \propto N / C_{\text{fixed}}\\)
 
-Critical: This ROI is scale-dependent. At 100K DAU, ROI is approximately 0.02x, failing the threshold. Protocol optimization is a high-volume play requiring **~14.9M DAU** (Safari-adjusted) to clear the 3x ROI hurdle - or ~8.7M DAU if all users could benefit from QUIC (theoretical ceiling without Safari/iOS limitation).
+Critical: This ROI is scale-dependent. At 100K DAU, ROI is approximately 0.02x, failing the threshold. Protocol optimization is a high-volume play requiring **~15.0M DAU** (Safari-adjusted) to clear the 3x ROI hurdle, or ~8.7M DAU if all users could benefit from QUIC (theoretical ceiling without Safari/iOS limitation).
 
 ### Mixed-Mode Latency: The Real-World p95
 
 The 300ms target assumes a uniform protocol stack. In practice, the platform is fragmented: 58% of users (Android Chrome, Desktop) benefit from MoQ (100ms p95), while 42% (Safari/iOS) fall back to TCP+HLS (529ms p95).
 
-Note: The HLS p95 of 529ms used below is the full-stack production latency including handshake, segment fetch, edge cache, DRM, and routing overhead - derived in the "Latency Budget Breakdown" section later in this article. The protocol-only floor is 370ms; the additional ~160ms comes from real-world infrastructure components.
+Note: The HLS p95 of 529ms used below is the full-stack production latency including handshake, segment fetch, edge cache, DRM, and routing overhead, derived in the "Latency Budget Breakdown" section later in this article. The protocol-only floor is 370ms; the additional ~160ms comes from real-world infrastructure components.
 
 A common error is calculating system p95 as a weighted average: {% katex() %} (0.58 \times 100) + (0.42 \times 529) = 280\text{ms} {% end %}. This is incorrect because percentiles are non-linear. The system p95 is the point {% katex() %} x {% end %} where the cumulative probability across both populations reaches 0.95:
 
@@ -466,14 +468,14 @@ graph LR
     end
 
     H3 -->|"430ms"| p95[System p95]
-    style H3 fill:#f66,stroke:#333,stroke-width:4px
+    style H3 fill:#ddd6fe,stroke:#7c3aed,stroke-width:2px
 {% end %}
 
 The result confirms that the system p95 is a metric of the tail. Because the MoQ majority is well below 300ms, they provide probability mass but have no influence on the p95 value. The metric is defined entirely by the Safari minority. To lower the system p95, the performance floor of the fallback protocol must be moved.
 
 | Metric | MoQ-Only | HLS-Only | Blended (Real-World) |
 | :--- | :--- | :--- | :--- |
-| p50 latency | 70ms | 280ms | **158ms** |
+| p50 latency | 70ms | 280ms | **<100ms** |
 | p95 latency | 100ms | 529ms | **430ms** |
 | Budget status | 67% under | 76% over | **43% over** |
 
@@ -535,11 +537,11 @@ L_{95}^{\text{HLS}} &\leq 300\text{ms} \quad \text{(42\% of users, requires LL-H
 \end{aligned}
 {% end %}
 
-The single "300ms target" from Part 1 is a **blended aspiration**. Real-world physics creates a bimodal latency distribution where MoQ users experience 3x better performance than Safari users. This fragmentation will persist until Safari adopts MoQ (WebTransport) or the platform accepts permanent Safari degradation.
+The single "300ms target" from [Latency Kills Demand](/blog/microlearning-platform-part1-foundation/) is a **blended aspiration**. Real-world physics creates a bimodal latency distribution where MoQ users experience 5x better performance than Safari users. This fragmentation will persist until Safari adopts MoQ (WebTransport) or the platform accepts permanent Safari degradation.
 
-The 300ms target is marketing; 430ms blended p95 is physics. Safari's 42% market share means nearly half your mobile users experience 5x worse latency than Android users. This isn't a bug to fix - it's a platform constraint to manage.
+The 300ms target is marketing; 430ms blended p95 is physics. Safari's 42% market share means nearly half your mobile users experience 5x worse latency than Android users. Nobody can fix this as a bug; it is a platform constraint to manage.
 
-Revenue attribution matters: the $1.75M Safari-adjusted revenue already accounts for this fragmentation via the Market Reach Coefficient (\\(C_{\text{reach}} = 0.58\\)). All QUIC-dependent benefits - connection migration, base latency, and DRM prefetch - are multiplied by 58% to reflect Safari/iOS users who fall back to TCP+HLS. Don't double-count the Safari limitation - it's baked into the Safari-adjusted calculations throughout this analysis.
+Revenue attribution matters: the $1.74M Safari-adjusted revenue already accounts for this fragmentation via the Market Reach Coefficient (\\(C_{\text{reach}} = 0.58\\)). All QUIC-dependent benefits (connection migration, base latency, and DRM prefetch) are multiplied by 58% to reflect Safari/iOS users who fall back to TCP+HLS. Don't double-count the Safari limitation; it is already built into the Safari-adjusted calculations throughout this analysis.
 
 ---
 
@@ -547,7 +549,7 @@ Revenue attribution matters: the $1.75M Safari-adjusted revenue already accounts
 
 The latency analysis established that latency kills demand ($2.77M annual impact @3M DAU). Understanding where that latency comes from and why protocol choice is the binding constraint requires deconstructing the latency budget.
 
-The goal: 300ms p95 budget.
+The goal is a 300ms p95 budget.
 
 ### Quantifying the Physics Floor
 
@@ -555,36 +557,36 @@ Application code optimization cannot overcome physics: the speed of light and th
 
 TCP+TLS 1.3+HLS: 370ms production p95
 - TCP 3-way handshake: 50ms (1 RTT)
-- TLS 1.3 handshake: 50ms (1 RTT - TLS 1.2 would add another 50ms)
+- TLS 1.3 handshake: 50ms (1 RTT; TLS 1.2 would add another 50ms)
 - HLS playlist + segment fetch: ~100ms (master playlist, variant playlist, first segment with slow start)
 - **Baseline: ~200ms** (before network variance, packet loss, DNS)
-- **Production p95: 370ms** (after HOL blocking stalls, TCP slow start ramp-up, DNS resolution, CDN routing - see [detailed RTT budget](#the-physics-floor))
+- **Production p95: 370ms** (after HOL blocking stalls, TCP slow start ramp-up, DNS resolution, CDN routing; see [detailed RTT budget](#the-physics-floor))
 
-No amount of CDN spend, edge optimization, or engineering gets below 370ms at p95 with TCP+HLS. The 200ms baseline is already 67% of the 300ms budget, leaving only 100ms for all production variance - insufficient for mobile networks with 1-2% packet loss.
+No amount of CDN spend, edge optimization, or engineering gets the TCP+HLS protocol path below 370ms at p95. The 200ms baseline is already 67% of the 300ms budget, leaving only 100ms for all production variance, which is not enough for mobile networks with 1-2% packet loss.
 
-This is a physics lock - the protocol defines the floor.
+This is a physics lock: the protocol defines the floor.
 
 QUIC+MoQ: 100ms production p95
-- 0-RTT resumption: <1ms local crypto (encrypted data in first packet for returning users - zero network round-trips)
+- 0-RTT resumption: <1ms local crypto (encrypted data in the first packet for returning users, with zero network round-trips)
 - Independent stream multiplexing: eliminates head-of-line blocking
 - Remembered congestion window: skips TCP slow start for returning connections
 - Connection migration: 50ms transitions (vs 1,650ms TCP reconnect)
 - **Baseline: ~30ms** for returning users (0-RTT + MoQ direct subscribe)
-- **Production p95: ~80ms** for returning users, ~120ms for first-time visitors (see [detailed RTT budget](#the-physics-floor))
+- **Production p95: ~75ms** for returning users, ~120ms for first-time visitors (see [detailed RTT budget](#the-physics-floor))
 
 The decision:
-- Accept TCP+HLS 370ms physics ceiling (23% over 300ms budget), thus losing $0.22M/year in base latency abandonment @3M DAU after Safari adjustment (scales to $3.67M @50M DAU, but foregoes $1.35M connection migration + $0.18M DRM benefits)
-- Pay $2.90M/year for QUIC+MoQ dual-stack complexity to capture full protocol value ($1.75M Safari-adjusted annual impact @3M DAU: $0.22M base latency + $1.35M connection migration + $0.18M DRM prefetch; scales to $29.17M @50M DAU)
+- Accept TCP+HLS 370ms physics ceiling (23% over 300ms budget), thus losing $0.22M/year in base latency abandonment @3M DAU after Safari adjustment (scales to $3.67M @50M DAU, but foregoes $1.35M connection migration + $0.17M DRM benefits)
+- Pay $2.90M/year for QUIC+MoQ dual-stack complexity to capture full protocol value ($1.74M Safari-adjusted annual impact @3M DAU: $0.22M base latency + $1.35M connection migration + $0.17M DRM prefetch; scales to $29.01M @50M DAU)
 
-Critical context: This is Safari-adjusted revenue via Market Reach Coefficient (\\(C_{\text{reach}} = 0.58\\)) -42% of mobile users on iOS cannot use QUIC features and fall back to TCP+HLS. At 1M DAU (1/3 the scale), the revenue is ~$0.58M/year - which does NOT justify $2.90M/year infrastructure investment. Protocol optimization has a volume threshold of ~15M DAU where ROI exceeds 3x, below which TCP+HLS is the rational choice.
+Critical context: This is Safari-adjusted revenue via Market Reach Coefficient (\\(C_{\text{reach}} = 0.58\\)) -42% of mobile users on iOS cannot use QUIC features and fall back to TCP+HLS. At 1M DAU (1/3 the scale), the revenue is ~$0.58M/year, which does NOT justify $2.90M/year infrastructure investment. Protocol optimization has a volume threshold of ~15M DAU where ROI exceeds 3x, below which TCP+HLS is the rational choice.
 
 **VISUALIZATION: Handshake RTT Comparison (Packet-Level)**
 
 The following sequence diagrams detail the packet-level interactions that create the 370ms vs 100ms latency discrepancy. Each arrow represents an actual network packet. Timing assumes 50ms round-trip time (typical for mobile networks). The diagrams use standard protocol notation: TCP sequence/acknowledgment numbers, TLS record types, and QUIC frame types as defined in RFC 9000 (QUIC) and RFC 8446 (TLS 1.3).
 
-**Diagram 1: TCP+HLS Cold Start Sequence (TLS 1.2 - worst case)**
+**Diagram 1: TCP+HLS Cold Start Sequence (TLS 1.2, worst case)**
 
-This diagram shows the serial dependency chain using TLS 1.2 (2-RTT handshake), which remains common on older CDN configurations. TLS 1.3 reduces the TLS phase to 1 RTT (50ms instead of 100ms), lowering the baseline from 220ms to ~200ms - still insufficient at production p95 (see [Physics Floor analysis](#the-physics-floor)). TCP must complete before TLS can begin, and TLS must complete before HTTP requests can be sent.
+This diagram shows the serial dependency chain using TLS 1.2 (2-RTT handshake), which remains common on older CDN configurations. TLS 1.3 reduces the TLS phase to 1 RTT (50ms instead of 100ms). The diagram compresses the HLS phase to 70ms because the client picks the 720p variant straight from the master playlist, so its TLS 1.2 total is 220ms. Counting the separate variant playlist fetch from the step table above, the TLS 1.2 baseline is ~250ms, and TLS 1.3 brings it to ~200ms, which is still insufficient at production p95 (see [Physics Floor analysis](#the-physics-floor)). TCP must complete before TLS can begin, and TLS must complete before HTTP requests can be sent.
 
 {% mermaid() %}
 sequenceDiagram
@@ -593,7 +595,7 @@ sequenceDiagram
 
     Note over C,S: TCP+HLS Cold Start: 220ms baseline, 370ms production
 
-    rect rgb(255, 235, 235)
+    rect rgb(243, 240, 255)
     Note over C,S: Phase 1 - TCP 3-Way Handshake (1 RTT = 50ms)
     C->>S: SYN (seq=1000, mss=1460, window=65535)
     Note right of S: t=0ms
@@ -603,7 +605,7 @@ sequenceDiagram
     Note right of S: t=50ms - TCP established
     end
 
-    rect rgb(255, 245, 220)
+    rect rgb(243, 240, 255)
     Note over C,S: Phase 2 - TLS 1.2 Handshake (2 RTT = 100ms)
     C->>S: ClientHello (version=TLS1.2, cipher_suites[24], random[32])
     Note right of S: t=50ms
@@ -615,7 +617,7 @@ sequenceDiagram
     Note left of C: t=150ms - Encrypted channel ready
     end
 
-    rect rgb(235, 245, 255)
+    rect rgb(243, 240, 255)
     Note over C,S: Phase 3 - HLS Playlist + Segment Fetch (1.4 RTT = 70ms)
     C->>S: GET /live/abc123/master.m3u8 HTTP/1.1
     Note right of S: t=150ms
@@ -642,7 +644,7 @@ sequenceDiagram
 
     Note over C,S: QUIC+MoQ Cold Start: 50ms baseline, 100ms production
 
-    rect rgb(230, 255, 235)
+    rect rgb(243, 240, 255)
     Note over C,S: Phase 1 - QUIC 1-RTT with Integrated TLS 1.3 (50ms total)
     C->>S: Initial[CRYPTO: ClientHello, supported_versions, key_share] (dcid=0x7B2A, pkt 0)
     Note right of S: t=0ms - TLS ClientHello embedded in CRYPTO frame
@@ -652,11 +654,11 @@ sequenceDiagram
     Note right of S: t=50ms - App data sent with handshake completion
     end
 
-    rect rgb(220, 248, 230)
+    rect rgb(243, 240, 255)
     Note over C,S: Phase 2 - MoQ Stream Delivery (pipelined, no additional RTT)
     S-->>C: 1-RTT[STREAM 4: SUBSCRIBE_OK] + [STREAM 4: OBJECT hdr (track, group, id)]
     S-->>C: 1-RTT[STREAM 4: Video GOP data (keyframe + P-frames)]
-    Note left of C: t=75ms - First frame decodable, no playlist fetch needed
+    Note left of C: t=50ms - First frame decodable, pipelined with handshake completion, no playlist fetch needed
     end
 
     Note over C,S: Total: 50ms (QUIC+TLS integrated) + 0ms (MoQ pipelined) = 50ms baseline
@@ -664,7 +666,7 @@ sequenceDiagram
 
     Note over C,S: QUIC 0-RTT Resumption for Returning Users
 
-    rect rgb(235, 240, 255)
+    rect rgb(243, 240, 255)
     Note over C,S: 0-RTT Early Data using PSK from previous session
     C->>S: Initial[ClientHello + psk_identity] + 0-RTT[STREAM 4: MoQ SUBSCRIBE]
     Note right of S: t=0ms - App data in FIRST packet, encrypted with resumption key
@@ -713,13 +715,13 @@ The physics constraint nobody wants to acknowledge: QUIC and WebRTC use UDP tran
 
 **Empirical validation:** Measurement studies show [3-5% of networks block all UDP traffic](https://en.wikipedia.org/wiki/QUIC#Middlebox_support), with Google reporting ["only a small number of connections were blocked"](https://www.chromium.org/quic/) during exploratory experiments. The 8.1% weighted estimate represents a conservative upper bound accounting for corporate and international environments with higher blocking rates. [Middlebox interference studies](https://ar5iv.labs.arxiv.org/html/2203.11977) confirm heterogeneous blocking behavior across network types.
 
-The 8.1% figure is a **modeled estimate**, not measured production data. Deploy QUIC with HLS fallback and measure actual UDP success rate in production traffic to validate assumptions.
+The 8.1% figure is a **modeled estimate**; no production data has measured it. Deploy QUIC with HLS fallback and measure actual UDP success rate in production traffic to validate assumptions.
 
 ---
 
 Protocol Uncertainty: UDP Fallback Rate Variance
 
-The $1.75M Safari-adjusted estimate (\\(C_{\text{reach}} = 0.58\\)) assumes an estimated 8% UDP fallback rate among non-Safari users. If fallback rates are higher due to aggressive ISP throttling in new markets, the effective Market Reach Coefficient decreases further:
+The $1.74M Safari-adjusted estimate (\\(C_{\text{reach}} = 0.58\\)) assumes no UDP fallback among non-Safari users. At the estimated 8% UDP fallback rate, and more where aggressive ISP throttling in new markets raises it, the effective Market Reach Coefficient decreases further:
 
 {% katex(block=true) %}
 C_{\text{reach}}^{\text{effective}} = (1 - \text{Safari share}) \times (1 - \text{UDP blocked rate}) = 0.58 \times (1 - \text{UDP rate})
@@ -734,11 +736,11 @@ C_{\text{reach}}^{\text{effective}} = (1 - \text{Safari share}) \times (1 - \tex
 All scenarios include 42% Safari/iOS limitation (no QUIC support).
 
 Sensitivity Logic:
-At 3M DAU, even the optimistic scenario (0.59x ROI) falls below the 3x threshold. Protocol migration requires higher scale to justify investment - defer until ~15M DAU where Safari-adjusted ROI exceeds 3.0x. The primary risks are: (1) runway exhaustion before reaching scale, (2) Safari adding MoQ support (making early migration premature), (3) UDP throttling variance in new markets.
+At 3M DAU, even the optimistic scenario (0.59x ROI) falls below the 3x threshold. Protocol migration requires higher scale to justify investment, so defer it until ~15M DAU where Safari-adjusted ROI exceeds 3.0x. The primary risks are: (1) runway exhaustion before reaching scale, (2) Safari adding MoQ support (making early migration premature), (3) UDP throttling variance in new markets.
 
 UDP blocking is geography-dependent. US/EU residential sees 2-3% blocked, corporate networks 25-35%, APAC markets 15-40%. Measure your actual traffic before committing to QUIC-first architecture.
 
-The 8% estimate is a planning number, not a guarantee. Deploy QUIC with HLS fallback first, measure actual fallback rates from production telemetry. If fallback exceeds 15%, reconsider the dual-stack investment.
+The 8% estimate is a planning number and guarantees nothing. Deploy QUIC with HLS fallback first, measure actual fallback rates from production telemetry. If fallback exceeds 30%, reconsider the dual-stack investment: the 3x threshold then moves from ~15M to beyond 21M DAU (15M ÷ 0.70).
 
 ### The Ceiling of Client-Side Tactics
 
@@ -750,15 +752,15 @@ Protocol choice determines the efficacy of UX mitigations: baseline latency sets
 | :--- | :--- | :--- | :--- |
 | TCP+HLS optimized | 370ms minimum | Marginal | Skeleton offset: 370ms down to 170ms (within budget, but no margin) |
 | TCP+HLS realistic p95 | 529ms | No | Skeleton offset: 529ms down to 329ms (9.7% over, losing $0.90M/year) |
-| QUIC+MoQ | 100ms minimum | Yes | Skeleton offset: 100ms down to 50ms (67% under budget) |
+| QUIC+MoQ | 100ms minimum | Yes | Skeleton offset: 100ms down to 50ms (83% under budget) |
 
-The constraint: Client-side tactics are temporary mitigation (buy 12-18 months). Protocol choice is permanent physics limit (determines floor for 3 years).
+Client-side tactics are a temporary mitigation that buys 12-18 months, while protocol choice is a physics limit that sets the floor for 3 years.
 
-If TCP+HLS baseline is 370ms BEFORE adding edge cache, DRM, routing, and international traffic - client-side tactics can't prevent p95 degradation (529ms). This is why protocol choice locks physics: it determines whether client-side tactics are effective or irrelevant.
+If TCP+HLS baseline is 370ms BEFORE adding edge cache, DRM, routing, and international traffic, client-side tactics can't prevent p95 degradation (529ms). Protocol choice locks physics in exactly this sense: it decides whether client-side tactics help at all.
 
 ### The Pragmatic Bridge: Low-Latency HLS
 
-Protocol discussions usually present two extremes: "stay on TCP+HLS (370ms)" or "migrate to QUIC+MoQ (100ms, $2.90M)". This ignores the middle ground.
+Protocol discussions usually present two extremes: "stay on TCP+HLS (370ms)" or "migrate to QUIC+MoQ (100ms, $2.90M)", and they skip the middle ground.
 
 Vendor marketing pushes immediate QUIC migration, but the math reveals a pragmatic bridge option.
 
@@ -821,7 +823,7 @@ THE CONSTRAINT: LL-HLS buys 12-18 months, but hits ceiling at scale:
 
 - Mobile-first platforms: LL-HLS requires persistent connections (battery drain on cellular)
 - International expansion: TCP still suffers packet loss on high-RTT paths (150ms India-to-US becomes 300ms at p95)
-- Team growth: At 15+ engineers, 1.8x ops load becomes manageable - LL-HLS bridge becomes technical debt
+- Team growth: At 15+ engineers, 1.8x ops load becomes manageable, and the LL-HLS bridge turns into technical debt
 
 When LL-HLS is correct decision:
 
@@ -835,24 +837,25 @@ When to skip directly to QUIC+MoQ:
 - International from day one (packet loss mitigation required)
 - Team size \\(\geq 10\\) engineers (ops complexity absorbed in headcount)
 
-Abandonment calculation using Law 2 (Weibull): LL-HLS at 280ms yields \\(F(0.28s) = 0.34\\%\\) abandonment vs TCP+HLS at 529ms with \\(F(0.529s) = 1.44\\%\\) abandonment. Savings: \\(\Delta F = 1.10\text{pp}\\). Revenue protected: \\(3\text{M} \times 365 \times 0.0110 \times \\$0.0573\\) = **$0.69M/year** at 3M DAU.
+Abandonment calculation using Law 2 (Weibull): LL-HLS at 280ms yields \\(F(0.28s) = 0.34\\%\\) abandonment vs TCP+HLS at 529ms with \\(F(0.529s) = 1.44\\%\\) abandonment. Savings: \\(\Delta F = 1.10\text{pp}\\). Revenue protected: \\(3\text{M} \times 42\\% \times 365 \times 0.0110 \times \\$0.0573\\) = **$0.29M/year** at 3M DAU (Safari users only).
 
-ROI: $0.40M/year incremental cost ($0.80M LL-HLS annual minus $0.40M HLS baseline) yields $0.69M/year revenue protection = 1.7x return (below 3x threshold at 3M DAU).
+ROI: $0.40M/year incremental cost ($0.80M LL-HLS annual minus $0.40M HLS baseline) yields $0.29M/year revenue protection = 0.72x return (below break-even at 3M DAU).
 
 **Strategic Headroom Classification:** This qualifies as a Strategic Headroom investment per the framework in [Latency Kills Demand](/blog/microlearning-platform-part1-foundation/#strategic-headroom-investments):
-- Current ROI: 1.7x (above break-even, below threshold)
-- Projected ROI @10M DAU: 5.8x (super-threshold)
-- Scale factor: 3.4x (non-linear due to fixed migration costs vs. linear revenue protection)
+- Current ROI: 0.72x (below break-even, inside the 0.5x-3.0x band the criteria allow)
+- Projected ROI @10M DAU: 2.4x (sub-threshold)
+- Projected ROI @50M DAU: 12.1x (above the 5.0x criterion)
+- Scale factor: 3.3x (non-linear due to fixed migration costs vs. linear revenue protection)
 - Lead time: 3-6 months (cannot deploy just-in-time)
 
-The sub-threshold ROI is justified because infrastructure costs remain fixed ($0.40M migration) while revenue protection scales linearly with DAU (\\(\\$0.69\text{M} \times 3.3 = \\$2.3\text{M}\\) @10M DAU).
+The sub-threshold ROI is justified because infrastructure costs remain fixed ($0.40M migration) while revenue protection scales linearly with DAU (\\(\\$0.29\text{M} \times 3.3 = \\$0.97\text{M}\\) @10M DAU).
 
-The trade-off: LL-HLS is a bridge, not a destination. It buys time to grow the team from 3-5 engineers to 10-15, at which point QUIC+MoQ's 1.8x ops load becomes absorbable. Staying on LL-HLS beyond 18 months incurs opportunity cost ($0.69M LL-HLS vs $1.75M QUIC potential at 3M DAU, Safari-adjusted).
+The trade-off is that LL-HLS is a bridge, and the platform should plan to cross it. It buys time to grow the team from 3-5 engineers to 10-15, at which point QUIC+MoQ's 1.8x ops load becomes absorbable. Staying on LL-HLS beyond 18 months incurs opportunity cost ($0.29M LL-HLS vs $1.74M QUIC potential at 3M DAU, Safari-adjusted).
 
 ---
 ## Protocol Decision Space: Four Options
 
-Most protocol discussions present "TCP+HLS vs QUIC+MoQ vs WebRTC" as the only options. Reality offers four distinct points on the Pareto frontier, each optimal under specific constraints. Battle-tested across Netflix (custom protocol), YouTube (QUIC at scale), Discord (WebRTC for real-time media), and Apple TV+ (LL-HLS).
+Most protocol discussions present "TCP+HLS vs QUIC+MoQ vs WebRTC" as the only options. Reality offers four practical points on the Pareto frontier, each optimal under specific constraints, and a custom protocol at its far end. Battle-tested across Netflix (custom protocol), YouTube (QUIC at scale), Discord (WebRTC for real-time media), and Apple TV+ (LL-HLS).
 
 ### The Four-Protocol Pareto Frontier
 
@@ -861,14 +864,14 @@ Most protocol discussions present "TCP+HLS vs QUIC+MoQ vs WebRTC" as the only op
 | TCP + Standard HLS | 529ms | $0.40M | 1.0 times (baseline) | Excellent (100%) | None (TCP works everywhere) | YES (cost-optimal) |
 | TCP + LL-HLS | 280ms | $0.80M | 1.2 times | Excellent (100%) | None (TCP works everywhere) | YES (balanced) |
 | QUIC + WebRTC | 150ms | $1.20M | 1.5 times | Good (92-95%) | UDP throttling (5-8% fail) | YES (latency + reach trade-off) |
-| QUIC + MoQ | 100ms | $2.90M | 1.8x | Moderate (88-92%) | UDP throttling (8-12% fail) | YES (latency-optimal) |
-| Custom Protocol | 80ms | $5M+ | 3.0 times+ | Poor (requires app) | Network traversal issues | NO (dominated by QUIC) |
+| QUIC + MoQ | 100ms | $2.90M | 1.8x | Moderate (51-53%, no iOS Safari) | UDP throttling (8-12% fail) | YES (latency-optimal) |
+| Custom Protocol | 80ms | $5M+ | 3.0 times+ | Poor (requires app) | Network traversal issues | YES on paper (latency-optimal), excluded on cost and ops |
 
-*All latency figures represent Video Start Latency (time from user tap to first frame rendered), not network RTT or server processing time.*
+*All latency figures represent Video Start Latency (time from user tap to first frame rendered), measured end to end; none of them is a bare network RTT or server processing time.*
 
 Pareto optimality definition: Solution A dominates solution B if A is no worse than B in all objectives AND strictly better in at least one. The Pareto frontier contains all non-dominated solutions.
 
-Analysis: The four mainstream options form the Pareto frontier - each is optimal for a specific constraint set. Custom protocols are dominated (marginally better latency at 3 times the cost).
+Analysis: The four mainstream options are the practical Pareto frontier: each is optimal for a specific constraint set. A custom protocol is also non-dominated, since nothing beats its 80ms, but it buys that 20ms at 1.7 times the cost, 3 times the ops load and poor mobile reach, so it is excluded.
 
 ---
 
@@ -904,7 +907,7 @@ Advantages over LL-HLS:
 
 Advantages over QUIC+MoQ:
 - 59% lower cost ($1.20M vs $2.90M)
-- 20% lower ops complexity (1.5x vs 1.8x)
+- 17% lower ops complexity (1.5x vs 1.8x)
 - Better UDP traversal (92-95% vs 88-92%)
 
 Disadvantages:
@@ -922,18 +925,18 @@ Trade-offs:
 - 5-8% of users get HLS fallback
 
 Results:
-- Revenue protected: $2.54M/year @3M DAU ($42.33M @50M DAU) - includes connection migration ($2.20M) + base latency ($0.34M)
+- Revenue protected: $2.55M/year @3M DAU ($42.50M @50M DAU), including connection migration ($2.20M) + base latency ($0.35M)
 - Cost: $1.20M/year (59% less than MoQ)
 - Ops: 1.5x baseline (manageable at 8-10 engineers)
 - Reach: 92-95% optimal, 5-8% degraded
 
-Revenue analysis: Using Law 2 (Weibull): WebRTC at 150ms yields \\(F(0.15s) = 0.10\\%\\) abandonment vs TCP+HLS baseline at 370ms with \\(F(0.37s) = 0.64\\%\\) abandonment. Savings: \\(\Delta F = 0.54\text{pp}\\). Using Law 1: \\(R_{\text{base}} = 3\text{M} \times 365 \times 0.0054 \times \\$0.0573 = \\$0.34\text{M/year}\\). Adding connection migration \\(\\$2.32\text{M} \times 95\\%\text{ reach} = \\$2.20\text{M}\\): **Total \\(\\$2.54\text{M/year}\\)**. ROI: \\(\\$2.54\text{M} \div \\$1.2\text{M} = 2.1\times\\) at 3M DAU.
+Revenue analysis: Using Law 2 (Weibull): WebRTC at 150ms yields \\(F(0.15s) = 0.08\\%\\) abandonment vs TCP+HLS baseline at 370ms with \\(F(0.37s) = 0.64\\%\\) abandonment. Savings: \\(\Delta F = 0.56\text{pp}\\). Using Law 1: \\(R_{\text{base}} = 3\text{M} \times 365 \times 0.0056 \times \\$0.0573 = \\$0.35\text{M/year}\\). Adding connection migration \\(\\$2.32\text{M} \times 95\\%\text{ reach} = \\$2.20\text{M}\\): **Total \\(\\$2.55\text{M/year}\\)**. ROI: \\(\\$2.55\text{M} \div \\$1.2\text{M} = 2.1\times\\) at 3M DAU.
 
 ---
 
 ### Constraint Satisfaction Problem (CSP) Formulation:
 
-Revenue analysis tells you what to optimize. But optimization is useless if you violate hard constraints - network reachability, budget, team capacity. Protocol choice must satisfy:
+Revenue analysis tells you what to optimize. Optimization is useless if it violates a hard constraint: network reachability, budget, or team capacity. Protocol choice must satisfy:
 
 {% katex(block=true) %}
 \begin{aligned}
@@ -989,20 +992,20 @@ graph TD
     Optimize -->|Optimize latency| MoQ
     Optimize -->|Optimize cost| WebRTC3[QUIC + WebRTC<br/>$1.20M, 150ms<br/>59% cost savings]
 
-    style HLS fill:#ffe1e1
-    style LLHLS fill:#fff4e1
-    style LLHLS2 fill:#fff4e1
-    style WebRTC fill:#e1f5e1
-    style WebRTC2 fill:#e1f5e1
-    style WebRTC3 fill:#e1f5e1
-    style MoQ fill:#e1e8ff
+    style HLS fill:#ddd6fe,stroke:#7c3aed,stroke-width:2px
+    style LLHLS fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px
+    style LLHLS2 fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px
+    style WebRTC fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px
+    style WebRTC2 fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px
+    style WebRTC3 fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px
+    style MoQ fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px
 {% end %}
 
 Key insights from decision tree:
 
 Budget dominates at <$1.50M: TCP-based solutions (HLS, LL-HLS) are rational choices
 Team size gates QUIC adoption: 1.5-1.8x ops load requires 8-10+ engineers
-WebRTC emerges as pragmatic middle ground: 92% of optimal latency at 41% of MoQ cost
+WebRTC emerges as pragmatic middle ground: 67% of optimal latency at 41% of MoQ cost
 Mobile-first platforms must pay for MoQ: Connection migration ($1.35M/year Safari-adjusted @3M DAU, scales to $22.43M @50M DAU) only works with QUIC
 
 ---
@@ -1033,7 +1036,7 @@ L_{p95}^{\text{weighted}} &= P(\text{QUIC works}) \cdot L_{\text{QUIC}} + P(\tex
 \end{aligned}
 {% end %}
 
-This is wrong for decision-making: the 35% of users on HLS fallback experience 280ms, not 163ms. Analyze user segments separately:
+This is wrong for decision-making: the 35% of users on HLS fallback experience 280ms, far from the 163ms average. Analyze user segments separately:
 
 Segment 1 (65% of users): QUIC works, 100ms latency
 - Abandonment: \\(F(0.10) = 0.0003\\) (0.03%)
@@ -1057,7 +1060,7 @@ F_{\text{LL-HLS}} = 1.0 \times 0.0034 = 0.0034 \quad \text{(0.34\%)}
 
 Result: QUIC+MoQ with 35% fallback rate STILL performs better than LL-HLS universal (0.14% vs 0.34% abandonment). The math favors QUIC even with high UDP throttling.
 
-OUTCOME: Deploy QUIC+MoQ for APAC despite 35% fallback rate. The 65% who get optimal experience outweigh the 35% who degrade to LL-HLS baseline.
+OUTCOME: On abandonment alone, QUIC+MoQ wins for APAC despite the 35% fallback rate, because the 65% who get optimal experience outweigh the 35% who degrade to LL-HLS baseline. The cost gate still applies: at 35% blocked the dual-stack needs about 23M DAU (15M ÷ 0.65) to clear 3x.
 
 Breakeven UDP throttling rate:
 
@@ -1071,14 +1074,14 @@ p &= \frac{0.0034 - 0.0003}{0.0034 - 0.0003} = 1.0
 \end{aligned}
 {% end %}
 
-Critical finding: QUIC+MoQ beats LL-HLS at any UDP throttling rate below 100%. The only scenario where LL-HLS wins is if UDP is completely blocked (enterprise firewall mandates).
+Critical finding (abandonment only, ignoring the dual-stack cost): QUIC+MoQ beats LL-HLS at any UDP throttling rate below 100%. The only scenario where LL-HLS wins is if UDP is completely blocked (enterprise firewall mandates).
 
 Even if 99% of users fall back to HLS due to UDP blocking, QUIC+MoQ remains superior. The 1% who access QUIC experience such dramatic improvements (100ms vs 280ms) that they compensate for the HLS fallback majority.
 
-Only at 100% UDP blocking - where no users can access QUIC - does LL-HLS become superior. This is why dual-stack architecture (supporting both protocols) is the rational choice: providing QUIC's speed where possible and HLS fallback where necessary.
+Only at 100% UDP blocking, where no user can reach QUIC, does LL-HLS become superior on abandonment. On abandonment, dual-stack architecture (supporting both protocols) is therefore the rational choice, with QUIC's speed where possible and HLS fallback where necessary. The cost decision uses a different gate, because the $2.90M dual-stack cost does not shrink when fewer users reach QUIC.
 
 Decision rule: Deploy QUIC+MoQ unless:
-- UDP throttling > 90% (extremely rare, only mandated enterprise)
+- UDP blocking > 30% (the cost gate used throughout this post: with reachability below 70%, the 3x threshold moves past 21M DAU, and TCP-based solutions win on ROI)
 - Cost constraint makes $2.90M infeasible (then use LL-HLS or WebRTC)
 
 ---
@@ -1090,7 +1093,7 @@ A global optimum for transport requires balancing two competing metrics: Latency
 The conflict:
 - Engineering local optimum: Maximize protocol speed by forcing QUIC for 100% of traffic
 - Network reality: ~8% of global networks (Corporate/Enterprise) throttle or drop UDP
-- The global optimum: Maintain dual-stack architecture. While this increases infrastructure complexity (1.8x), it prevents a "Reachability Death Spiral" where the fastest platform is inaccessible to the highest-value (Enterprise) segments.
+- The global optimum is to maintain dual-stack architecture. Although this increases infrastructure complexity (1.8x), it prevents a "Reachability Death Spiral" where the fastest platform is inaccessible to the highest-value (Enterprise) segments.
 
 Decision Matrix: Reach vs. Speed
 
@@ -1100,7 +1103,7 @@ Decision Matrix: Reach vs. Speed
 | Enterprise/Office | TCP+HLS | Firewall Policy | Total Session Failure |
 | International (APAC) | QUIC | Packet Loss / RTT | Buffer exhaustion |
 
-We accept dual-stack complexity because optimizing for "Speed" alone (a local optimum) destroys the "Reach" required for global platform survival. The death spiral: chase p95 latency, lose 8% of sessions to UDP blocking, miss enterprise revenue, die anyway.
+We accept dual-stack complexity because optimizing for "Speed" alone (a local optimum) destroys the "Reach" required for global platform survival. The death spiral runs from chasing p95 latency to losing 8% of sessions to UDP blocking, missing enterprise revenue, and dying anyway.
 
 ---
 
@@ -1118,7 +1121,7 @@ Consider this scenario: A 50K DAU early-stage platform optimizes latency before 
 
 Without validation, teams risk optimizing the wrong constraint: Engineering reduces latency from 450ms to 120ms, celebrating 73% improvement with graphs at board meetings. Abandonment stays at 12%, unchanged.
 
-Users leave due to 200 creators making mediocre content, not 450ms vs 120ms load times. By the time this becomes clear, the team has burned $1.24M and 6 months on the wrong problem.
+Users leave because 200 creators are making mediocre content, and the gap between 450ms and 120ms load times has nothing to do with it. By the time this becomes clear, the team has burned $1.24M and 6 months on the wrong problem.
 
 Correct sequence: Validate latency kills demand (prove with analytics: Weibull calibration, within-user regression, causality tests), THEN optimize protocol. Skipping validation gambles $2.90M on an unverified assumption.
 
@@ -1149,7 +1152,7 @@ Model feedback loops: Will local optimization create reinforcing death spiral?
 Validate constraint is active: Before optimizing, prove it's limiting growth
   - Run diagnostic tests: causality analysis, within-user regression, A/B validation
 
-Optimize global objective: Maximize platform survival, not component KPIs
+Optimize global objective: Maximize platform survival over component KPIs
   - \\(\max F_{\text{survival}} = R(L, S, Q) - C(L, S, Q)\\) where L=latency, S=supply, Q=quality
 
 Sequence matters: solve constraints in order. Latency kills demand first, protocol choice locks the physics floor second, GPU quotas kill creator supply third.
@@ -1161,7 +1164,7 @@ Sequence matters: solve constraints in order. Latency kills demand first, protoc
 
 Context: 800K DAU platform, current latency 520ms (TCP+HLS baseline), budget $1.50M for optimization.
 
-The objection: "Before spending $2.90M/year on QUIC+MoQ, why not optimize TCP+HLS with software techniques?"
+The usual objection: "Before spending $2.90M/year on QUIC+MoQ, why not optimize TCP+HLS with software techniques?"
 
 Proposed software optimizations:
 
@@ -1173,21 +1176,21 @@ Proposed software optimizations:
 | Low-latency HLS (LL-HLS with partial segments) | -50ms (smaller segments, faster start) | $0.10M (CDN config + manifest changes) | 120ms |
 | H.265 encoding (30% bandwidth reduction) | -30ms (faster TTFB) | $0.10M (encoder migration) | 90ms |
 
-Result: Get TCP+HLS from 520ms → 90-170ms for $0.40M investment vs $2.90M/year QUIC migration.
+Result: Perceived start latency on TCP+HLS drops from 520ms → 90-170ms for $0.40M investment vs $2.90M/year QUIC migration. These are perceived figures: speculative loading and prefetch run the handshake and segment fetch before the tap, so the user waits less, but the protocol path itself still takes at least 220ms and is hidden only when the prediction is right.
 
 Why this objection is partially correct:
 
-Software optimization SHOULD be exhausted before protocol migration. The table above demonstrates achievable 200-300ms improvement from software techniques alone. The question is whether 60-170ms is sufficient, or if platforms require sub-100ms (which requires QUIC).
+Software optimization SHOULD be exhausted before protocol migration. The table above demonstrates achievable 350-430ms improvement from software techniques alone. The question is whether 90-170ms perceived latency is sufficient, or if platforms require sub-100ms (which requires QUIC).
 
 Engineering comparison: "Optimized TCP+HLS" vs "Baseline QUIC+MoQ"
 
 | Metric | Optimized TCP+HLS | QUIC+MoQ (Baseline) | Delta |
 | :--- | :--- | :--- | :--- |
-| Latency (cold start) | 170ms (with software opts) | 100ms (0-RTT + MoQ) | QUIC 70ms faster |
+| Latency (cold start) | 170ms perceived (with software opts) | 100ms (0-RTT + MoQ) | QUIC 70ms faster |
 | Latency (returning user) | 320ms (speculative load) | 50ms (0-RTT + prefetch) | QUIC 270ms faster |
 | Connection migration | Not supported (1.65s reconnect) | Seamless (50ms) | QUIC +$1.35M value @3M DAU (Safari-adjusted) |
-| Annual cost | $0.70M (software) + $0.40M/year (edge) = $1.10M | $2.90M/year | QUIC +$1.80M/year |
-| Revenue protected | ~$1.60M/year @3M DAU (170ms to 520ms) | ~$1.75M/year @3M DAU Safari-adjusted (100ms to 520ms) | QUIC +$0.15M |
+| Annual cost | $0.40M (software) + $0.40M/year (edge) = $0.80M | $2.90M/year | QUIC +$2.10M/year |
+| Revenue protected | ~$1.60M/year @3M DAU (170ms to 520ms) | ~$1.74M/year @3M DAU Safari-adjusted (100ms to 520ms) | QUIC +$0.14M |
 
 Decision framework:
 
@@ -1203,11 +1206,11 @@ Choose "QUIC+MoQ" if:
 
 The correct sequence:
 
-1. Exhaust software optimizations FIRST (speculative load, predictive prefetch, edge compute) → Get to 170ms for $0.70M
+1. Exhaust software optimizations FIRST (speculative load, predictive prefetch, edge compute) → Get to 170ms perceived for $0.40M
 2. Validate sub-100ms necessity (A/B test: does 170ms → 100ms further reduce abandonment?)
-3. THEN migrate to QUIC (if A/B test shows benefit AND DAU > 500K)
+3. THEN migrate to QUIC (if A/B test shows benefit AND DAU > 15M)
 
-This analysis assumes step 1 is complete. Platforms at 520ms baseline considering QUIC should prioritize software optimization first - the ROI on squeezing application-layer latency is far higher at that starting point and avoids vendor lock-in.
+This analysis assumes step 1 is complete. Platforms at 520ms baseline considering QUIC should prioritize software optimization first: the ROI on squeezing application-layer latency is far higher at that starting point and avoids vendor lock-in.
 
 Why the post focuses on protocol choice:
 
@@ -1216,7 +1219,7 @@ Software optimization techniques (ML prefetch, edge compute, encoding) are cover
 - Cold start: Cold start caps growth (ML personalization, prefetch models)
 - Cost constraint: Costs (edge compute cost-benefit analysis)
 
-The protocol choice matters because it sets the FLOOR. No amount of software optimization can get TCP+HLS below 220ms (physics limit: 1.5 RTT + HLS segment fetch). To achieve sub-100ms, protocol migration is required.
+The protocol choice matters because it sets the FLOOR. No amount of software optimization can get the TCP+HLS protocol path below 220ms (physics limit: 2 RTT + HLS segment fetch); speculative loading and prefetch can only hide that time before the tap, and only for predicted taps. To achieve sub-100ms, protocol migration is required.
 
 Exhaust software optimization first before migrating protocols.
 
@@ -1228,7 +1231,7 @@ After validating that latency kills demand, six scenarios exist where protocol o
 
 The general constraint validation framework is covered in [Latency Kills Demand](/blog/microlearning-platform-part1-foundation/#mathematical-apparatus-decision-framework-for-all-six-failure-modes). The following protocol-specific extensions show when QUIC+MoQ migration wastes capital even when latency is validated as a constraint.
 
-Decision gate - protocol migration requires ALL of these:
+Decision gate: protocol migration requires ALL of these:
 1. Latency validated as active constraint
 2. Runway \\(\geq\\) 36 months (2x the 18-month migration time)
 3. Mobile-first traffic (>70% mobile where connection migration matters)
@@ -1255,7 +1258,7 @@ If ANY condition fails, defer. Six scenarios where the math says "optimize" but 
 - Signal: Compliance deadline within 12 months, {% katex() %}C_{\text{fine}} > R_{\text{protected}}{% end %}
 - Why protocol doesn't matter: Regulatory fine exceeds protocol value
 - Decision: GDPR fine ($13M) >> QUIC benefit ($0.38M @3M DAU). Fix compliance first.
-- Action: Achieve compliance, THEN migrate protocol. Note: This same GDPR precedence applies to GPU encoding infrastructure - cross-region overflow routing for EU creators triggers GDPR Article 44, reclassifying multi-region encoding from two-way door ($0.43M) to one-way door ($13.4M blast radius). See [GPU Quotas Kill Creators](/blog/microlearning-platform-part3-creator-pipeline/#the-correct-architecture-region-pinned-gpu-pools) for the region-pinned GPU pool architecture that avoids this trap.
+- Action: Achieve compliance, THEN migrate protocol. Note: This same GDPR precedence applies to GPU encoding infrastructure: cross-region overflow routing for EU creators triggers GDPR Article 44, reclassifying multi-region encoding from two-way door ($0.43M) to one-way door ($13.4M blast radius). Any encoding architecture for EU creators therefore has to keep their data inside the EU, which this post does not resolve.
 
 4. Network reality makes QUIC infeasible
 - Signal: UDP blocking rate >30% (corporate firewalls, restrictive ISPs)
@@ -1284,8 +1287,8 @@ If ANY condition fails, defer. Six scenarios where the math says "optimize" but 
 | Counterexample | Active Constraint | Math Says | Reality Demands | Why Math Fails |
 | :--- | :--- | :--- | :--- | :--- |
 | Creator churn | {% katex() %}\left|\frac{\partial R}{\partial t}\right|_{\text{supply}} > \left|\frac{\partial R}{\partial t}\right|_{\text{demand}}{% end %}| Optimize latency ($0.38M @3M DAU) | Fix creator tools ($0.86M @3M DAU) | Optimizing non-binding constraint |
-| Runway < Migration time | {% katex() %}T_{\text{runway}} = 14\,\text{mo} < T_{\text{migration}} = 18\,\text{mo}{% end %}| 10.1x ROI @50M DAU | Survive on TCP+HLS | Company dies mid-migration |
-| Regulatory deadline | {% katex() %}C_{\text{fine}} = \$9.1\text{M} > R_{\text{protected}} = \$0.38\text{M @3M DAU}{% end %}| Protocol first | Compliance first | External deadline dominates |
+| Runway < Migration time | {% katex() %}T_{\text{runway}} = 14\,\text{mo} < T_{\text{migration}} = 18\,\text{mo}{% end %}| 10.0x ROI @50M DAU | Survive on TCP+HLS | Company dies mid-migration |
+| Regulatory deadline | {% katex() %}C_{\text{fine}} = \$13\text{M} > R_{\text{protected}} = \$0.38\text{M @3M DAU}{% end %}| Protocol first | Compliance first | External deadline dominates |
 | UDP blocking 85% | {% katex() %}P(\text{UDP blocked}) = 0.85 > 0.30{% end %}| QUIC optimal | LL-HLS pragmatic | Network constraint makes optimal infeasible |
 
 Constraint Satisfaction Problems (CSP) impose hard bounds that dominate economic optimization. Before running the revenue math, check:
@@ -1295,7 +1298,7 @@ Time constraint: \\(T_{\text{runway}} \geq 2 \times T_{\text{migration}}\\)? (On
 External constraint: \\(C_{\text{external}} > R_{\text{protected}}\\)? (Regulatory, competitive)
 Feasibility constraint: \\(g_j(x) \leq 0\,\forall j\\)? (Network, budget, ops capacity)
 
-If ANY constraint is violated, the "optimal" solution kills the company. This is why Principal Engineers must model constraints before running optimization math.
+If ANY constraint is violated, the "optimal" solution kills the company, which is why Principal Engineers must model constraints before running optimization math.
 
 ---
 ### Case Study Context
@@ -1311,13 +1314,13 @@ Prerequisites validated:
 
 The decision (scale-dependent):
 - TCP+HLS: 370ms latency (23% over 300ms budget) to lose $0.38M/year @3M DAU (scales to $6.34M @50M DAU)
-- QUIC+MoQ: 100ms latency (67% under 300ms budget) to protect $1.75M/year @3M DAU Safari-adjusted (scales to $29.17M @50M DAU)
-- **ROI @3M DAU**: Pay $2.90M to protect $1.75M (0.60x return, defer optimization)
-- **ROI @50M DAU**: Pay $2.90M to protect $29.17M (10.1x return, strongly justified)
+- QUIC+MoQ: 100ms latency (67% under 300ms budget) to protect $1.74M/year @3M DAU Safari-adjusted (scales to $29.01M @50M DAU)
+- **ROI @3M DAU**: Pay $2.90M to protect $1.74M (0.60x return, defer optimization)
+- **ROI @50M DAU**: Pay $2.90M to protect $29.01M (10.0x return, strongly justified)
 
-The protocol lock - Blast Radius analysis:
+The protocol lock, Blast Radius analysis:
 
-This decision is permanent for 3 years (18-month migration + 18-month stabilization). Choosing wrong means the platform is locked into unfixable physics limits for that duration. Using the blast radius formula from [Latency Kills Demand](/blog/microlearning-platform-part1-foundation/#one-way-doors-when-you-cant-turn-back):
+This decision is permanent for 3 years (18-month migration + 18-month stabilization). Choosing wrong means the platform is locked into unfixable physics limits for that duration. Using the blast radius formula from [Latency Kills Demand](/blog/microlearning-platform-part1-foundation/#one-way-doors-when-you-can-t-turn-back):
 
 {% katex(block=true) %}
 \begin{aligned}
@@ -1335,36 +1338,36 @@ R_{\text{blast}} &= \text{DAU}_{\text{affected}} \times \text{LTV}_{\text{annual
 | T_recovery | 3 years | 18-month reverse migration + 18-month stabilization |
 | **Blast radius** | **$18.82M** | Maximum exposure from wrong protocol choice |
 
-With P(failure) = 1.0 (catastrophic), blast radius reaches $188.2M - exceeding most Series B valuations. Even at 10% failure probability, $18.82M dwarfs the $859K analytics architecture blast radius in [GPU Quotas Kill Creators](/blog/microlearning-platform-part3-creator-pipeline/#one-way-door-analysis-pipeline-infrastructure-decisions) by **21.9x**. This asymmetry explains why protocol decisions require cross-functional architecture review while analytics architecture can be scoped within a single team.
+With P(failure) = 1.0 (catastrophic), blast radius reaches $188.2M, more than most Series B valuations. Even at 10% failure probability, $18.82M dwarfs the $859K blast radius of choosing a creator analytics architecture (batch versus stream) by **21.9x**. This asymmetry explains why protocol decisions require cross-functional architecture review while analytics architecture can be scoped within a single team.
 
 **Architecture Decision Priority (by blast radius):**
 
-| Decision | Blast Radius | T_recovery | Series Reference | Review Scope |
+| Decision | Blast Radius | T_recovery | Source | Review Scope |
 | :--- | ---: | :--- | :--- | :--- |
 | **Protocol Migration** (QUIC+MoQ) | $18.82M | 3 years | This document | **Cross-functional / Architecture Review Board** |
-| **Database Sharding** | $9.41M | 18 months | [Part 1](/blog/microlearning-platform-part1-foundation/) | Cross-functional / Architecture Review Board |
-| **Analytics Architecture** (Batch vs Stream) | $0.86M | 6 months | [Part 3](/blog/microlearning-platform-part3-creator-pipeline/) | Staff Engineer + Team Lead |
-| **Multi-region Encoding** (same-jurisdiction) | $0.43M | 3 months | [Part 3](/blog/microlearning-platform-part3-creator-pipeline/) | Senior Engineer + Tech Lead |
-| **Multi-region Encoding** (GDPR cross-jurisdiction) | **$13.4M** | 12-18 months | [Part 3](/blog/microlearning-platform-part3-creator-pipeline/) | **Cross-functional / ARB + Legal** |
+| **Database Sharding** | $9.41M | 18 months | [Latency Kills Demand](/blog/microlearning-platform-part1-foundation/) | Cross-functional / Architecture Review Board |
+| **Analytics Architecture** (Batch vs Stream) | $0.86M | 6 months | Creator pipeline estimate | Staff Engineer + Team Lead |
+| **Multi-region Encoding** (same-jurisdiction) | $0.43M | 3 months | Creator pipeline estimate | Senior Engineer + Tech Lead |
+| **Multi-region Encoding** (GDPR cross-jurisdiction) | **$13.4M** | 12-18 months | Creator pipeline estimate | **Cross-functional / ARB + Legal** |
 
 This is a one-way door with the **highest blast radius in the series**. There is no incremental rollback path.
 
-**Check Impact Matrix (from [Latency Kills Demand](/blog/microlearning-platform-part1-foundation/#one-way-doors-platform-death-checks-the-systems-interaction)):**
+**Check Impact Matrix (from [Latency Kills Demand](/blog/microlearning-platform-part1-foundation/#one-way-doors-and-platform-death-checks-the-systems-interaction)):**
 
 QUIC+MoQ migration satisfies **Check 5 (Latency)** while stressing **Check 1 (Economics)**:
 
 | Scale | Revenue Protected | Cost | Net Impact | Check 1 (Economics) Status |
 | :--- | :--- | :--- | :--- | :--- |
 | 1M DAU | $0.58M | $2.90M | -$2.32M | **FAILS** |
-| 2M DAU | $1.17M | $2.90M | -$1.73M | **FAILS** |
-| 3M DAU | $1.75M | $2.90M | -$1.15M | **FAILS** |
+| 2M DAU | $1.16M | $2.90M | -$1.74M | **FAILS** |
+| 3M DAU | $1.74M | $2.90M | -$1.16M | **FAILS** |
 
 **Decision gate:** Do not begin QUIC+MoQ migration below ~5.0M DAU where Check 1 (Economics) would fail (breakeven point). The protocol that fixes latency can bankrupt you at insufficient scale. The Safari-adjusted Market Reach Coefficient (\\(C_{\text{reach}} = 0.58\\)) raises the break-even threshold by \\(1.72\times\\) (\\(1/0.58\\)) compared to full-reach scenarios.
 
-This context is not universal - protocol optimization only applies when:
+This context is specific; protocol optimization only applies when:
 - Latency kills demand validated (quantified via Weibull analysis and within-user regression)
 - Consumer platform (not B2B with higher latency tolerance)
-- Mobile-first (network transitions matter - connection migration matters)
+- Mobile-first (network transitions, and so connection migration, matter)
 - Scale (>5M DAU where annual impact exceeds infrastructure cost at 1x breakeven)
 
 ---
@@ -1391,8 +1394,8 @@ Before diving into the latency budget analysis, we establish the notation used t
 | \\(\Delta F\\) | Abandonment reduction (\\(F(t_{\text{before}}) - F(t_{\text{after}})\\)) | probability difference | 0.006062 = 0.61pp |
 | \\(N\\) | Daily active user count | users/day | 3M = 3,000,000 |
 | \\(T\\) | Annual active user-days (\\(365\\) days/year) | user-days/year | 365 |
-| \\(r\\) | Blended lifetime value per user-month | $/user-month | $1.72 |
-| \\(R\\) | Annual revenue impact from latency improvement | $/year | $0.38M to $1.75M @3M DAU (Safari-adjusted via \\(C_{\text{reach}}\\)); $6.34M to $29.17M @50M DAU |
+| \\(r\\) | Blended lifetime value per user-day | $/user-day | $0.0573 |
+| \\(R\\) | Annual revenue impact from latency improvement | $/year | $0.38M to $1.74M @3M DAU (Safari-adjusted via \\(C_{\text{reach}}\\)); $6.34M to $29.01M @50M DAU |
 | \\(B\\) | Latency budget (target threshold for abandonment control) | milliseconds (ms) | 300ms |
 | \\(\Delta_{\text{budget}}\\) | Budget status: \\((L - B)/B \times 100\\%\\) (over/under threshold) | percentage (%) | +76% (over budget) |
 | \\(\mathbb{E}[X]\\) | Expected value (mean) of random variable \\(X\\) | varies | e.g., 204ms |
@@ -1410,16 +1413,16 @@ Component Index:
 
 ### The 300ms Budget Breakdown
 
-Video playback latency isn't a single operation. When a user taps "play," six distinct components execute in sequence or parallel before the first frame renders. Each component has different failure modes, different percentages of affected users, and different optimization strategies. Understanding this decomposition reveals where engineering effort delivers maximum ROI.
+Video playback latency is made up of several operations. When a user taps "play," six distinct components execute in sequence or parallel before the first frame renders. Each component has different failure modes, different percentages of affected users, and different optimization strategies. Understanding this decomposition reveals where engineering effort delivers maximum ROI.
 
-1. Protocol handshake - Establishing encrypted connection (TCP+TLS vs QUIC 0-RTT)
-2. Time-to-first-byte (TTFB) - Delivering first video data (HLS chunks vs MoQ frames)
-3. Edge cache - Finding video in CDN hierarchy (hit vs origin miss)
-4. DRM license - Fetching decryption keys (pre-fetched vs on-demand)
-5. Multi-region routing - Geographic distance to nearest server (regional vs cross-continent)
-6. ML prefetch - Predicting next video (cache hit vs unpredicted swipe)
+1. Protocol handshake: establishing encrypted connection (TCP+TLS vs QUIC 0-RTT)
+2. Time-to-first-byte (TTFB): delivering first video data (HLS chunks vs MoQ frames)
+3. Edge cache: finding video in CDN hierarchy (hit vs origin miss)
+4. DRM license: fetching decryption keys (pre-fetched vs on-demand)
+5. Multi-region routing: geographic distance to nearest server (regional vs cross-continent)
+6. ML prefetch: predicting next video (cache hit vs unpredicted swipe)
 
-These aren't independent variables. Protocol choice (QUIC vs TCP) affects TTFB delivery (MoQ vs HLS). Edge cache strategy depends on multi-region deployment. DRM prefetching requires ML prediction accuracy. The engineering challenge is optimizing the entire system, not individual components.
+The components depend on each other. Protocol choice (QUIC vs TCP) affects TTFB delivery (MoQ vs HLS). Edge cache strategy depends on multi-region deployment. DRM prefetching requires ML prediction accuracy. The engineering challenge is optimizing the entire system, which component tuning alone cannot do.
 
 Latency Decomposition Model:
 
@@ -1433,11 +1436,11 @@ where \\(C_i(p)\\) is the \\(p\\)-th percentile latency of component \\(i\\) (pr
 
 Mathematical caveat on summation notation:
 
-The summation \\(L(p) = \sum C_i(p)\\) is written for conceptual clarity, but this equality holds only under the assumption that component latencies are independent random variables. In practice, components exhibit strong correlation (unpopular content triggers simultaneous cache miss, DRM cold start, and prefetch miss). Therefore, we rely on empirically measured scenarios (\\(L_{50} = 175\,\text{ms}\\), \\(L_{95} = 529\,\text{ms}\\), \\(L_{99} = 1\,185\,\text{ms}\\) from production telemetry) rather than computing percentile sums from independent components.
+The summation \\(L(p) = \sum C_i(p)\\) is written for conceptual clarity, but this equality holds only under the assumption that component latencies are independent random variables. In practice, components exhibit strong correlation (unpopular content triggers simultaneous cache miss, DRM cold start, and prefetch miss). Therefore, we rely on empirically measured scenarios (\\(L_{50} = 175\,\text{ms}\\), \\(L_{95} = 529\,\text{ms}\\), \\(L_{99} = 1\,185\,\text{ms}\\) from production telemetry) in place of percentile sums computed from independent components.
 
 Modeling Approach: Three Representative Scenarios
 
-Rather than modeling the full distribution of each component, we analyze three key scenarios that represent typical user experiences at different percentiles:
+Modeling the full distribution of each component is impractical, so we analyze three key scenarios that represent typical user experiences at different percentiles:
 
 {% katex(block=true) %}
 \begin{aligned}
@@ -1451,31 +1454,31 @@ Mathematical Note: Why We Use Scenarios, Not Percentile Sums
 
 CONSTRAINT: The latency summation \\(L(p) = \sum C_i(p)\\) assumes component independence. The aggregate independence assumption (valid for platform-wide abandonment modeling) breaks down at the component level where latency failures exhibit strong correlation.
 
-Why independence fails: Edge cache misses strongly correlate with DRM cold starts and ML prefetch misses - all three occur simultaneously for unpopular content. When user swipes to niche video:
-1. Edge cache miss (300ms) - video not in CDN
-2. DRM cold start (95ms) - license not pre-fetched
-3. ML prefetch miss (300ms) - recommendation model didn't predict this video
+Why independence fails: Edge cache misses strongly correlate with DRM cold starts and ML prefetch misses: all three occur together for unpopular content. When user swipes to niche video:
+1. Edge cache miss (300ms): video not in CDN
+2. DRM cold start (95ms): license not pre-fetched
+3. ML prefetch miss (300ms): recommendation model didn't predict this video
 
-These aren't independent random events; they're correlated failures triggered by the same root cause (low video popularity).
+The three misses are correlated failures with one root cause, low video popularity.
 
-Percentile arithmetic trap: If P99(cache) = 300ms and P99(DRM) = 95ms, does P99(cache + DRM) = 395ms? Only if independent. Empirical telemetry shows strong correlation between cache misses and DRM cold starts - when one fails, the other likely fails too. This means P99(cache + DRM) \\(\neq\\) P99(cache) + P99(DRM).
+Percentile arithmetic trap: If P99(cache) = 300ms and P99(DRM) = 95ms, does P99(cache + DRM) = 395ms? It would only if the two were independent, and telemetry shows a strong correlation between cache misses and DRM cold starts: when one fails, the other likely fails too. So P99(cache + DRM) \\(\neq\\) P99(cache) + P99(DRM).
 
 TRADE-OFF: We could model full correlation structure (requires covariance matrix, complex), or use empirically measured scenarios (simple, accurate).
 
-OUTCOME: We use empirically measured scenarios (L_50 = 175ms, L_95 = 529ms, L_99 = 1,185ms) from production telemetry at 3M DAU, avoiding percentile arithmetic entirely. These are real p50/p95/p99 measurements from our CDN access logs aggregated over 30 days, not theoretical sums.
+OUTCOME: We use empirically measured scenarios (L_50 = 175ms, L_95 = 529ms, L_99 = 1,185ms) from production telemetry at 3M DAU, avoiding percentile arithmetic entirely. These are real p50/p95/p99 measurements from our CDN access logs aggregated over 30 days; they are measured, and nobody summed them in theory.
 
 Telemetry Methodology:
 
 - Data source: Cloudflare CDN access logs + application performance monitoring (APM) traces
-- Sample size: 63M video start events over 30-day rolling window (November 2024)
+- Sample size: 63M video start events over 30-day rolling window (November 2024), a 3.5% sample of the ~1.8B session starts in that window (3M DAU x 20 sessions/day x 30 days)
 - DAU during measurement: 3M daily active users (with 2.1M mobile users driving majority of latency variance)
 - Measurement endpoint: Client-side JavaScript performance.mark() at video.play() event minus navigation start
 - Filtering: Excluded bot traffic (3.2%), <10ms latencies (client-side cache, 0.8%), >10s latencies (timeout/abandonment, 2.1%)
 - Percentile calculation: Weighted quantile estimation via t-digest algorithm (compression factor δ=100)
 - Geographic distribution: 42% North America, 35% Europe, 18% Asia-Pacific, 5% other
-- Platform mix: 73% mobile (iOS 38%, Android 35%), 27% desktop
+- Platform mix: 70% mobile (iOS 29%, Android 41%), 30% desktop, matching the model's 42% iOS share of mobile
 
-This telemetry represents the unoptimized baseline before implementing the six optimizations detailed in this post.
+This telemetry describes a partially optimized stack: QUIC+MoQ, DRM prefetch and ML prefetch are live, but the six optimizations detailed in this post are not all tuned, and the three scenarios differ in how many of them fail on a given request.
 
 ---
 
@@ -1503,7 +1506,7 @@ Budget Status: Calculated as \\(\Delta_{\text{budget}} = (L - B) / B \times 100\
 
 What the numbers reveal:
 
-The happy path (p50) completes in 175ms (42% under budget) when all optimizations work: returning users get QUIC 0-RTT resumption (50ms for server response - handshake itself is <1ms local crypto), MoQ delivers first frame at 50ms, edge cache hits (50ms), DRM licenses are pre-fetched (<1ms lookup), users connect to regional clusters (25ms), and ML correctly predicts the next video (<1ms cache lookup).
+The happy path (p50) completes in 175ms (42% under budget) when all optimizations work: returning users get QUIC 0-RTT resumption (50ms for server response; the handshake itself is <1ms local crypto), MoQ delivers first frame at 50ms, edge cache hits (50ms), DRM licenses are pre-fetched (<1ms lookup), users connect to regional clusters (25ms), and ML correctly predicts the next video (<1ms cache lookup).
 
 The realistic p95 scenario hits 529ms (76% over budget) because multiple failures compound: 40% of users are first-time visitors requiring full QUIC handshake (100ms), 15% of videos miss edge cache requiring origin fetch (200ms), 25% of videos weren't pre-fetched for DRM (adding 24ms weighted average), 42% of users are international requiring cross-continent routing (80ms), and 25% of swipes were unpredicted by ML (adding 75ms weighted average).
 
@@ -1513,17 +1516,17 @@ Understanding the components:
 
 Weighted Average for Binary Outcomes: Components with hit/miss behavior (DRM, ML prefetch) use \\(\mathbb{E}[C_i] = P(\text{hit}) \cdot C_{\text{hit}} + P(\text{miss}) \cdot C_{\text{miss}}\\). Example: DRM at p95 with 75% hit rate: \\(\mathbb{E}[\text{DRM}] = 0.75 \times 0\text{ms} + 0.25 \times 95\text{ms} = 24\text{ms}\\).
 
-1. Protocol Handshake - Returning visitors with cached QUIC credentials send encrypted data in the first packet (0-RTT), requiring only one round-trip for server response (50ms). First-time visitors need full handshake negotiation (100ms). Firewall-blocked users timeout on QUIC after 100ms, then fall back to TCP 3-way handshake plus TLS 1.3 negotiation (100ms handshake + HLS delivery overhead).
+1. Protocol Handshake: returning visitors with cached QUIC credentials send encrypted data in the first packet (0-RTT), requiring only one round-trip for server response (50ms). First-time visitors need full handshake negotiation (100ms). Firewall-blocked users timeout on QUIC after 100ms, then fall back to TCP 3-way handshake plus TLS 1.3 negotiation (100ms handshake + HLS delivery overhead).
 
-2. TTFB - MoQ sends individual frames (40KB) immediately after encoding (33ms at 30fps), achieving 50ms TTFB. HLS buffers entire 2-second chunks before transmission, requiring playlist fetch, chunk encode, and transmission for total 220ms. Safari and iOS devices lack MoQ support, forcing 42% of mobile users to HLS.
+2. TTFB: MoQ sends individual frames (40KB) immediately after encoding (33ms at 30fps), achieving 50ms TTFB. HLS buffers entire 2-second chunks before transmission, requiring playlist fetch, chunk encode, and transmission for total 220ms. Safari and iOS devices lack MoQ support, forcing 42% of mobile users to HLS.
 
-3. Edge Cache - CDN edge servers cache popular videos. Cache hits serve from local SSD (50ms). Cache misses fetch from origin (200ms cross-region), with network jitter adding up to 300ms under congestion. Multi-tier caching (Edge, Regional Shield, Origin) reduces p95 origin miss rate from 35% (single-tier) to 15% (three-tier).
+3. Edge Cache: CDN edge servers cache popular videos. Cache hits serve from local SSD (50ms). Cache misses fetch from origin (200ms cross-region), with network jitter adding up to 300ms under congestion. Multi-tier caching (Edge, Regional Shield, Origin) reduces p95 origin miss rate from 35% (single-tier) to 15% (three-tier).
 
-4. DRM License - Video decryption requires cryptographic licenses from Widevine (Google) or FairPlay (Apple). The 95ms breakdown for synchronous fetch: platform API authentication (25ms) + Widevine server RTT (60ms) + hardware decryption setup (10ms). Pre-fetching requests licenses in parallel with ML prefetch predictions, removing this from playback critical path. Weighted average for p95: \\(\mathbb{E}[\text{DRM}|p_{95}] = 0.75 \times 0ms + 0.25 \times 95ms = 24ms\\).
+4. DRM License: video decryption requires cryptographic licenses from Widevine (Google) or FairPlay (Apple). The 95ms breakdown for synchronous fetch: platform API authentication (25ms) + Widevine server RTT (60ms) + hardware decryption setup (10ms). The full 125ms DRM penalty also counts license return (25ms) and frame decryption (5ms). Pre-fetching requests licenses in parallel with ML prefetch predictions, removing this from playback critical path. Weighted average for p95: \\(\mathbb{E}[\text{DRM}|p_{95}] = 0.75 \times 0ms + 0.25 \times 95ms = 24ms\\).
 
-5. Multi-Region Routing - Geographic distance determines round-trip latency. Regional clusters serve local users (25ms). International users cross continents (80ms). VPN misrouting can force cross-continent hops even for local users (120ms). Speed-of-light physics limits minimum latency: New York to London theoretical minimum is 28ms, but BGP routing adds overhead bringing real-world RTT to 80-100ms.
+5. Multi-Region Routing: geographic distance determines round-trip latency. Regional clusters serve local users (25ms). International users cross continents (80ms). VPN misrouting can force cross-continent hops even for local users (120ms). Speed-of-light physics limits minimum latency: New York to London theoretical minimum is 28ms, but BGP routing adds overhead bringing real-world RTT to 80-100ms.
 
-6. ML Prefetch - Machine learning predicts the next video based on user behavior. Correct predictions pre-load video and DRM licenses (0ms). The 300ms penalty for unpredicted swipes compounds edge cache miss (200ms) plus DRM fetch (95ms) plus coordination overhead (5ms). ML prediction accuracy improves with user history: new users achieve 31% accuracy, engaged users reach 84% accuracy. Weighted average for p95: \\(\mathbb{E}[\text{ML}|p_{95}] = 0.75 \times 0ms + 0.25 \times 300ms = 75ms\\).
+6. ML Prefetch: machine learning predicts the next video based on user behavior. Correct predictions pre-load video and DRM licenses (0ms). The 300ms penalty for unpredicted swipes compounds edge cache miss (200ms) plus DRM fetch (95ms) plus coordination overhead (5ms). ML prediction accuracy improves with user history: new users achieve 31% accuracy, engaged users reach 84% accuracy. Weighted average for p95: \\(\mathbb{E}[\text{ML}|p_{95}] = 0.75 \times 0ms + 0.25 \times 300ms = 75ms\\).
 
 Summary: Latency Budget Totals
 
@@ -1533,11 +1536,11 @@ Summary: Latency Budget Totals
 | Realistic (p95) | 529ms | 76% over budget | 5% of users | First-time visitors, 15% cache miss, 25% DRM miss, international routing, 25% ML miss |
 | Worst case (p99) | 1,185ms | 4 times over budget | 1% of users | Firewall-blocked + Safari + origin miss + cold DRM + VPN misroute + ML failure |
 
-Without optimization, p95 latency is 529ms (76% over budget). Six systematic optimizations reduce p95 from 529ms to 304ms (target: 300ms, 4ms violation or 1.3% over).
+On this partially optimized stack, p95 latency is 529ms (76% over budget). With all six optimizations fully in place, p95 reaches 304ms (target: 300ms, 4ms violation or 1.3% over).
 
 #### Pareto Analysis: Where p99 Latency Comes From
 
-At p99, total latency reaches 1,185ms. Not all components contribute equally.
+At p99, total latency reaches 1,185ms, and the components contribute very unequally.
 
 Component Breakdown (ranked by impact):
 
@@ -1551,7 +1554,7 @@ Component Breakdown (ranked by impact):
 | 6th | DRM (cold) | 95ms | 8.0% | 100% | Low |
 | Total | p99 Latency | 1,185ms | 100% | - | - |
 
-Pareto insight: First 4 components contribute 970ms (82% of total). But only Protocol + TTFB (370ms combined) affect 100% of requests - making them highest leverage for optimization.
+Pareto insight: First 4 components contribute 970ms (82% of total). But only Protocol + TTFB (370ms combined) affect 100% of requests, which gives them the highest leverage for optimization.
 
 Budget Compliance (300ms target):
 
@@ -1568,7 +1571,7 @@ Cumulative latency analysis shows where the 300ms budget breaks:
 
 Every single component at p99 pushes cumulative latency further beyond the 300ms budget. Even the first component alone (Edge Cache miss at 300ms) consumes the entire budget, leaving zero margin for protocol handshake, TTFB, or any other operation.
 
-The 970ms problem: First 4 components contribute 970ms (82% of total), but attempting to optimize them individually misses the architectural issue - protocol choice determines whether the handshake baseline starts at 100ms (TCP+TLS 1.3, or 150ms if the fallback hits TLS 1.2 on enterprise proxies) or <1ms local crypto with zero network RTT (QUIC 0-RTT), fundamentally changing what's achievable.
+The first 4 components contribute 970ms (82% of total), but optimizing them individually misses the architectural issue. Protocol choice determines whether the handshake baseline starts at 100ms (TCP+TLS 1.3, or 150ms if the fallback hits TLS 1.2 on enterprise proxies) or <1ms local crypto with zero network RTT (QUIC 0-RTT), fundamentally changing what's achievable.
 
 | Component | p99 Impact | Affects | Priority |
 | :--- | :--- | :--- | :--- |
@@ -1592,13 +1595,13 @@ Protocol choice alone determines 80-270ms of the 300ms budget (27-90% of total):
 | TCP+TLS 1.3+HLS (baseline) | 100ms (TCP 50ms + TLS 1.3 50ms) | 100ms baseline + 170ms production variance (HOL blocking, slow start, DNS) | 370ms (p95) | 23% OVER |
 | QUIC+MoQ (optimized) | 50ms (0-RTT, includes TLS) | 50ms (no playlist, frame-level) | 100ms | 67% UNDER |
 
-**Protocol savings:** 370ms - 100ms = 270ms (73% latency reduction)
+**Protocol savings:** 370ms minus 100ms = 270ms (73% latency reduction)
 
-**The architectural insight:** Protocol choice isn't an optimization - it's a prerequisite. TCP+HLS violates the 300ms budget before adding edge caching, DRM, multi-region routing, or ML prefetch. QUIC+MoQ frees 200ms of budget for these components.
+Protocol choice is a prerequisite for every optimization after it. TCP+HLS violates the 300ms budget before adding edge caching, DRM, multi-region routing, or ML prefetch. QUIC+MoQ frees 200ms of budget for these components.
 
-The 270ms is theoretical maximum, not guaranteed. Actual savings depend on network conditions - rural users with 150ms RTT see less benefit than urban users with 30ms RTT. First-time visitors don't get 0-RTT benefits. Safari users get 0ms benefit (forced to HLS fallback).
+The 270ms is a theoretical maximum and carries no guarantee. Actual savings depend on network conditions: rural users with 150ms RTT see less benefit than urban users with 30ms RTT. First-time visitors don't get 0-RTT benefits. Safari users get 0ms benefit (forced to HLS fallback).
 
-Protocol migration doesn't fix bad CDN placement. QUIC can't teleport packets faster than light. If your nearest edge is 100ms RTT away, that's your floor. Multi-region CDN deployment is prerequisite, not follow-on optimization.
+Protocol migration doesn't fix bad CDN placement. QUIC can't teleport packets faster than light. If your nearest edge is 100ms RTT away, that's your floor. Multi-region CDN deployment is a prerequisite and cannot wait as a follow-on optimization.
 
 ### Revenue Impact: Why 270ms Matters
 
@@ -1620,9 +1623,9 @@ Revenue Calculation: Using Law 1 (Universal Revenue Formula) and Law 2 (Weibull)
 
 Skip protocol migration if:
 - Latency kills demand not validated: Latency-driven abandonment hasn't been measured (no analytics proving users abandon due to speed)
-- Supply-constrained: Creator upload latency p95 > 120s (2-hour encoding queue) - protocol optimization is irrelevant when users have nothing to watch
-- Discovery-constrained: Users can't find relevant content - p95 startup < 300ms delivery of wrong content doesn't improve retention
-- Content-constrained: Users abandon due to quality, not speed - protocol won't fix bad content
+- Supply-constrained: Creator upload latency p95 > 120s (2-hour encoding queue); protocol optimization is irrelevant when users have nothing to watch
+- Discovery-constrained: Users can't find relevant content, and p95 startup < 300ms delivery of wrong content doesn't improve retention
+- Content-constrained: Users abandon because of content quality, independent of speed, and no protocol fixes bad content
 
 Proceed with protocol migration when:
 - Analytics confirm latency drives abandonment (cohort analysis, A/B tests)
@@ -1630,7 +1633,7 @@ Proceed with protocol migration when:
 - Discovery works (users find relevant content, but abandon during startup)
 - Content is compelling (68%+ D1 retention when playback succeeds)
 
-Early-stage signal this is premature: User feedback doesn't mention "p95 startup latency > 1s" - complaints focus on content relevance, creator quality, or feature gaps. Protocol is not the constraint.
+Early-stage signal this is premature: User feedback doesn't mention "p95 startup latency > 1s", and complaints focus on content relevance, creator quality, or feature gaps. In that case the protocol is not the constraint.
 
 ---
 
@@ -1639,17 +1642,17 @@ Early-stage signal this is premature: User feedback doesn't mention "p95 startup
 Skip protocol migration if:
 
 - **<100K DAU**: TCP+HLS infrastructure costs $0.40M/year, QUIC+MoQ costs $2.90M/year
- - At 50K DAU, Safari-adjusted annual impact by protocol switch is approximately \\(50\text{K} \times \\$0.583/\text{DAU} = \\$0.029\text{M/year}\\)
+ - At 50K DAU, Safari-adjusted annual impact by protocol switch is approximately \\(50\text{K} \times \\$0.580/\text{DAU} = \\$0.029\text{M/year}\\)
  - Infrastructure increase: $2.50M/year
- - Net benefit: **negative** ($0.029M impact vs $2.50M cost - protocol migration destroys value at this scale)
+ - Net benefit: **negative** ($0.029M impact vs $2.50M cost; protocol migration destroys value at this scale)
 
-- **Budget <$2M/year total**: Dual-stack requires 40% of infrastructure budget ($2.90M of $7.20M at scale)
- - At <$2M budget, protocol migration consumes 80%+ of infrastructure spend
+- **Budget <$5.8M/year total**: Dual-stack requires 40% of infrastructure budget ($2.90M of $7.20M at scale)
+ - Below $5.8M, protocol migration consumes over 50% of infrastructure spend (145% at a $2M budget)
  - **Better alternative**: Accept TCP+HLS ceiling, invest in other constraints
 
 Proceed with protocol migration when:
 - \>15M DAU (Safari-adjusted annual impact exceeds $8.7M/year, exceeding 3x the $2.90M cost)
-- Infrastructure budget >$2M/year (dual-stack is <50% of budget)
+- Infrastructure budget >$5.8M/year (dual-stack is <50% of budget)
 - ROI >3x (annual impact \\(\geq 3\\) times infrastructure cost increase)
 
 Volume threshold calculation:
@@ -1660,27 +1663,27 @@ At what DAU does QUIC+MoQ justify its cost?
 - **Variable benefit**: Latency reduction protects revenue (scales with DAU)
 - **Break-even**: When annual impact \\(\geq \\$8.70M/year\\) (3x ROI threshold at $2.90M cost)
 
-> **Constraint Tax context**: This $2.90M is the largest component of the series' cumulative $3.36M/year Constraint Tax ($2.90M dual-stack + $0.46M creator pipeline from [Why GPU Quotas Kill Creators Before Content Flows](@/blog/2025-12-06/index.md#cost-per-dau)). At 10% operating margin, the full tax requires significant scale to break even - see the [Constraint Tax Breakeven derivation](@/blog/2025-11-22/index.md#applying-check-1-economics-the-constraint-tax-breakeven) in Part 1.
+> **Constraint Tax context**: This $2.90M is the largest component of the cumulative $3.36M/year Constraint Tax estimated in [Latency Kills Demand](@/blog/2025-11-22/index.md#applying-check-1-economics-the-constraint-tax-breakeven) ($2.90M dual-stack + $0.46M creator pipeline). At 10% operating margin, the full tax requires significant scale to break even, as the breakeven derivation there shows.
 
 Using the Safari-adjusted revenue calculation (full QUIC+MoQ benefit with \\(C_{\text{reach}} = 0.58\\)):
-- Safari-adjusted revenue @3M DAU = $1.75M/year (connection migration $1.35M + base latency $0.22M + DRM prefetch $0.18M)
-- Break-even for 3x ROI: \\(\frac{\\$2.90\text{M} \times 3}{\\$1.75\text{M}/3\text{M}} = 14.9\text{M DAU}\\)
+- Safari-adjusted revenue @3M DAU = $1.74M/year (connection migration $1.35M + base latency $0.22M + DRM prefetch $0.17M)
+- Break-even for 3x ROI: \\(\frac{\\$2.90\text{M} \times 3}{\\$1.74\text{M}/3\text{M}} = 15.0\text{M DAU}\\)
 
-\\[N_{\text{break-even}} = \frac{\\$8.70\text{M}}{\\$1.75\text{M} / 3\text{M DAU}} = 14.9\text{M DAU}\\]
+\\[N_{\text{break-even}} = \frac{\\$8.70\text{M}}{\\$1.74\text{M} / 3\text{M DAU}} = 15.0\text{M DAU}\\]
 
-Recommendation: Don't migrate to QUIC+MoQ until >15M DAU where Safari-adjusted ROI exceeds 3x. At 3M DAU, ROI is only 0.60x ($1.75M ÷ $2.90M) - below break-even. The Market Reach Coefficient (\\(C_{\text{reach}} = 0.58\\)) raises the break-even threshold from ~8.7M to ~15M DAU.
+Recommendation: Don't migrate to QUIC+MoQ until >15M DAU where Safari-adjusted ROI exceeds 3x. At 3M DAU, ROI is only 0.60x ($1.74M ÷ $2.90M), below break-even. The Market Reach Coefficient (\\(C_{\text{reach}} = 0.58\\)) raises the break-even threshold from ~8.7M to ~15M DAU.
 
 ---
 
 **Question 3: Can I afford the engineering timeline?**
 
 Skip protocol migration if:
-- **Runway <18 months**: Protocol migration takes 18 months (can't finish before cash runs out)
+- **Runway <36 months**: Protocol migration takes 18 months and stabilization another 18 (can't finish before cash runs out)
 - **Team <5 engineers**: Dual-stack requires dedicated platform team (can't maintain both TCP+HLS and QUIC+MoQ with small team)
 - **Critical features blocked**: If protocol migration delays revenue-critical features (payments, creator monetization), prioritize revenue
 
 Proceed with protocol migration when:
-- Runway >24 months (18-month migration + 6-month stabilization buffer)
+- Runway of 36+ months (18-month migration + 18-month stabilization)
 - Platform team \\(\geq 5\\) engineers (can maintain dual-stack without blocking other work)
 - No revenue blockers (protocol migration is highest-ROI use of engineering time)
 
@@ -1696,10 +1699,10 @@ At different scales, accept different protocol trade-offs:
 | :--- | :--- | :--- | :--- | :--- |
 | 0-50K DAU (MVP/PMF) | TCP+HLS only, single-region | $0.15M | 450-600ms | Latency kills demand validated |
 | 50K-100K DAU (Early growth) | TCP+HLS, multi-CDN, DRM sync | $0.40M | 370-450ms | Abandonment quantified >$1M/year |
-| 100K-300K DAU (Pre-migration) | TCP+HLS optimized, aggressive caching | $0.80M | 320-370ms | Abandonment >$3M/year, budget >$2M |
-| >5M DAU (Migration threshold) | QUIC+MoQ dual-stack | $2.90M | 100-150ms | ROI \\(\geq\\) 1x (breakeven); 3x at ~15M DAU, runway >24 months |
+| 100K-300K DAU (Pre-migration) | TCP+HLS optimized, aggressive caching | $0.80M | 320-370ms | Abandonment >$3M/year, budget >$5.8M |
+| >5M DAU (Migration threshold) | QUIC+MoQ dual-stack | $2.90M | 100-150ms | ROI \\(\geq\\) 1x (breakeven); 3x at ~15M DAU, runway 36+ months |
 
-TCP+HLS can reach several million DAU with aggressive optimization (multi-CDN, edge caching, DRM pre-fetch on TCP). Protocol migration is for crossing the 300ms ceiling, not for early-stage growth.
+TCP+HLS can reach several million DAU with aggressive optimization (multi-CDN, edge caching, DRM pre-fetch on TCP). Protocol migration is for crossing the 300ms ceiling; early-stage growth needs other things.
 
 Engineering questions:
 - "What's our current latency with TCP+HLS fully optimized?" (Measure ceiling before switching protocols)
@@ -1712,7 +1715,7 @@ If TCP+HLS gets us to next funding milestone, defer protocol migration until pos
 
 ### Early-Stage Signals This Is Premature
 
-Red flags that migration is premature: latency abandonment not validated (no A/B tests), volume below 5M DAU (Safari-adjusted revenue protected under $2.90M/year), budget under $2M/year (dual-stack would consume over 50% of spend), engineering team under 5 engineers, or runway under 24 months.
+Red flags that migration is premature (Signals 1-5): latency abandonment not validated (no A/B tests), volume below 5M DAU (Safari-adjusted revenue protected under $2.90M/year), budget under $5.8M/year (dual-stack would consume over 50% of spend), engineering team under 5 engineers, or runway under 36 months.
 - What to do instead: Defer protocol, focus on extending runway
 
 **Signal 6: Browser reality (>60% Safari traffic)**
@@ -1736,21 +1739,21 @@ Ask these questions in order:
 1. Is protocol my ceiling? (Latency kills demand validated, TCP+HLS optimized to 370ms, need <300ms)
     If NO: Optimize TCP+HLS further (multi-CDN, caching), defer migration
 
-2. Do I have volume to justify cost? (>5M DAU for breakeven, >14.9M DAU for 3x ROI gate)
+2. Do I have volume to justify cost? (>5M DAU for breakeven, >15.0M DAU for 3x ROI gate)
     If NO: Defer until scale justifies optimization
 
-3. Can I afford the complexity? (Budget >$2M/year, team >5 engineers, runway >24 months)
+3. Can I afford the complexity? (Budget >$5.8M/year, team >5 engineers, runway 36+ months)
     If NO: Accept TCP+HLS ceiling, revisit post-fundraise
 
 4. Does ROI justify investment? (Revenue protected \\(\geq 3\\) times infrastructure cost increase)
-    If NO: Protocol migration is nice-to-have, not required for survival
+    If NO: Protocol migration is nice-to-have and survival does not depend on it
 
 5. Have I solved prerequisites? (Latency kills demand validated, supply flowing, no essential features blocked)
     If NO: Fix prerequisites before migrating protocol
 
 **QUIC+MoQ protocol migration is justified only when all five answers are YES.**
 
-For most engineering teams: At least one answer will be NO. This indicates timing - the analysis establishes when to revisit protocol optimization, not a mandate to implement immediately.
+For most engineering teams: At least one answer will be NO. This indicates timing: the analysis says when to revisit protocol optimization and does not mandate building it now.
 
 ---
 
@@ -1762,19 +1765,19 @@ Protocol migration justifies investment when ALL of these conditions hold:
 - Consumer platform (not B2B/enterprise with higher latency tolerance)
 - Mobile-first (network transitions matter, connection migration matters)
 - Volume >5M DAU (annual impact exceeds $2.90M cost at breakeven; 3x ROI at ~15M DAU)
-- Budget >$2M/year infrastructure (dual-stack is <50% of budget)
+- Budget >$5.8M/year infrastructure (dual-stack is <50% of budget)
 - Team >5 platform engineers (can maintain dual-stack)
-- Runway >24 months (can complete migration + stabilization)
+- Runway 36+ months (can complete migration + stabilization)
 - Supply flowing (>1,000 creators, content volume sufficient)
 - Browser support acceptable (<60% Safari traffic, or willing to serve HLS fallback)
 
-At that point, protocol choice locks physics becomes the active constraint - and this analysis applies directly.
+At that point, protocol choice locks physics becomes the active constraint, and this analysis applies directly.
 
 ---
 
 ### The Solution Stack: Six Optimizations to Hit 300ms
 
-To reduce p95 latency from 529ms to 300ms (target), six optimizations must work together:
+To bring p95 latency from the partially optimized 529ms down to the 300ms target, six optimizations must work together. Each row's saving is measured against the same component on an unoptimized TCP+HLS stack, which is why the savings add up to more than 529ms: adding them back to the result puts that unoptimized stack near 581ms at p50 and 1,000ms at p95.
 
 | Optimization | p50 Impact | p95 Impact | Trade-off | Cost |
 | :--- | :--- | :--- | :--- | :--- |
@@ -1788,12 +1791,12 @@ To reduce p95 latency from 529ms to 300ms (target), six optimizations must work 
 
 Result after optimizations: p50 reaches 150ms (within budget), while p95 settles at 304ms (4ms over budget, a 1.3% violation).
 
-The architectural reality: Even with all six optimizations, p95 is 4ms over budget (304ms vs 300ms target). The platform accepts this 1.3% violation because:
+Even with all six optimizations, p95 is 4ms over budget (304ms vs 300ms target). The platform accepts this 1.3% violation because:
 - Eliminating the final 4ms requires 100 times cost increase (multi-CDN failover, aggressive edge caching)
 - 4ms over budget affects revenue by <0.01% (statistically insignificant)
 - Perfectionism is the enemy of shipping
 
-The prioritization insight: Protocol choice (optimizations 1+2) delivers 270ms of the 431ms total savings (63%). This is why protocol choice is the highest-leverage architectural decision.
+Protocol choice (optimizations 1+2) delivers 270ms of the 431ms total savings (63%), which makes it the highest-leverage architectural decision.
 
 ### Protocol Wars: The Focus
 
@@ -1803,7 +1806,7 @@ This analysis focuses on protocol-layer latency (handshake + frame delivery):
 2. HLS vs MoQ: Why frame delivery saves 170ms vs chunk-based streaming
 3. Browser support: Why 42% of users (Safari) need HLS fallback
 4. Firewall detection: Why 5% of users experience 320ms despite QUIC
-5. ROI calculation: Why 10.1x return at 50M DAU justifies protocol migration investment
+5. ROI calculation: Why 10.0x return at 50M DAU justifies protocol migration investment
 
 Other components exist but are separate concerns: Edge caching, DRM, multi-region deployment, and ML prefetch are acknowledged in the budget table but are platform-layer concerns addressed separately (GPU quotas, cold start, costs).
 
@@ -1845,30 +1848,30 @@ The red bar in TCP+HLS represents the "Physics Violation" where the protocol ove
 
 | Component | Budget (p95) | Reality (without optimization) | How We Close the Gap |
 | :--- | :--- | :--- | :--- |
-| Protocol Handshake | 30-50ms | 100ms (TCP 3-way 50ms + TLS 1.3 50ms) | QUIC 0-RTT resumption (Section 2) |
-| Video TTFB | 50ms | 220ms (HLS chunked delivery) | MoQ frame-level delivery (Section 2) |
-| DRM License | 20ms | 80-110ms (license server RTT) | License pre-fetching (Section 4) |
-| Edge Cache | 50ms | 200ms (origin cold start) | Multi-tier geo-aware warming (Section 3) |
-| Multi-Region Routing | 80ms | 150ms (cross-region RTT) | Regional CDN orchestration (Section 5) |
-| ML Prefetch Overhead | 0ms | 100ms (on-demand prediction) | Pre-computed prefetch list (Section 6) |
-| Client Decode + Render | 50ms | 100ms (software fallback) | Hardware decoder fast-path (Section 1) |
-| Total (Median) | 280ms | 950ms | 3.4x faster through systematic optimization |
+| Protocol Handshake | 30-50ms | 100ms (TCP 3-way 50ms + TLS 1.3 50ms) | QUIC 0-RTT resumption |
+| Video TTFB | 50ms | 220ms (HLS chunked delivery) | MoQ frame-level delivery |
+| DRM License | 20ms | 80-110ms (license server RTT) | License pre-fetching |
+| Edge Cache | 50ms | 200ms (origin cold start) | Multi-tier geo-aware warming |
+| Multi-Region Routing | 80ms | 150ms (cross-region RTT) | Regional CDN orchestration |
+| ML Prefetch Overhead | 0ms | 100ms (on-demand prediction) | Pre-computed prefetch list |
+| Client Decode + Render | 50ms | 100ms (software fallback) | Hardware decoder fast-path |
+| Total | 280-300ms | 950-980ms | ~3.3x faster through systematic optimization |
 
 ### The Solution Architecture
 
-The architecture delivers 280ms median video start latency (p95 <300ms) through six interconnected optimizations:
+The architecture delivers a 150ms median video start latency and a 304ms p95 (4ms over the 300ms budget) through six interconnected optimizations:
 
-1. Protocol Selection (MoQ vs HLS) - QUIC 0-RTT eliminates handshake round-trips entirely (~1ms local crypto vs 100ms network RTT for TCP+TLS 1.3). MoQ frame delivery (~30ms TTFB for returning users) beats LL-HLS chunks (220ms) by 7x. But 5% of users hit QUIC-blocking corporate firewalls, forcing 320ms HLS fallback - a 7% budget violation we justify through iOS abandonment cost analysis.
+1. Protocol Selection (MoQ vs HLS): QUIC 0-RTT eliminates handshake round-trips entirely (~1ms local crypto vs 100ms network RTT for TCP+TLS 1.3). MoQ frame delivery (~30ms TTFB for returning users) beats standard HLS chunks (220ms) by 7x. But 5% of users hit QUIC-blocking corporate firewalls, forcing 320ms HLS fallback, a 7% budget violation we justify through iOS abandonment cost analysis.
 
-2. Edge Caching Strategy - 85%+ cache hit rate across a 4-tier hierarchy (Client -> Edge -> Regional Shield -> Origin). Geo-aware cache warming for new uploads (Marcus's 2:10 PM video pre-warms top 3 regional clusters where his followers concentrate). Thundering herd mitigation prevents viral video origin spikes.
+2. Edge Caching Strategy: 85%+ cache hit rate across a 4-tier hierarchy (Client -> Edge -> Regional Shield -> Origin). Geo-aware cache warming for new uploads (Marcus's 2:10 PM video pre-warms top 3 regional clusters where his followers concentrate). Thundering herd mitigation prevents viral video origin spikes.
 
-3. DRM Implementation - Widevine L1/L3 (Android/Chrome) and FairPlay (iOS/Safari) licenses pre-fetched in parallel with ML prefetch predictions, removing 80-110ms from the critical path. Costs $0.007/DAU (4% of total infrastructure budget).
+3. DRM Implementation: Widevine L1/L3 (Android/Chrome) and FairPlay (iOS/Safari) licenses pre-fetched in parallel with ML prefetch predictions, removing 80-110ms from the critical path. Costs $0.007/DAU (4% of total infrastructure budget).
 
-4. Multi-Region CDN Orchestration - Active-active deployment across 5 regions (us-east-1, eu-west-1, ap-southeast-1, sa-east-1, me-south-1). GeoDNS routing with speed-of-light physics constraints: NY-London theoretical minimum 28ms vs BGP routing reality 80-100ms. Replication lag failure mode mitigation through version-based URLs.
+4. Multi-Region CDN Orchestration: active-active deployment across 5 regions (us-east-1, eu-west-1, ap-southeast-1, sa-east-1, me-south-1). GeoDNS routing with speed-of-light physics constraints: NY-London theoretical minimum 28ms vs BGP routing reality 80-100ms. Replication lag failure mode mitigation through version-based URLs.
 
-5. Prefetch Integration - Machine learning prediction model predicts top-3 next videos with 40%+ accuracy. Edge receives JSON manifest, pre-warm cache. Bandwidth budget: 3 videos * 2MB * 3M DAU = 18TB/day. Waste ratio: if only 1 of 3 prefetched videos watched, 66% egress waste - justified by zero-latency swipes.
+5. Prefetch Integration: a machine learning model predicts top-3 next videos with 40%+ accuracy. The edge receives a JSON manifest and pre-warms its cache. Bandwidth budget: 3 videos * 2MB * 3M DAU = 18TB/day. Waste ratio: if only 1 of 3 prefetched videos watched, 66% egress waste, justified by zero-latency swipes.
 
-6. Cost Model - CDN + Edge infrastructure = $0.025/DAU (40% of $0.063/DAU protocol layer budget). Cloudflare Stream at scale pricing, 5-region multi-CDN deployment, DRM licensing aggregated. Sensitivity analysis shows 10% video size increase = +10% CDN cost, still within budget constraints.
+6. Cost Model: CDN + Edge infrastructure = $0.025/DAU (40% of $0.063/DAU protocol layer budget). Cloudflare Stream at scale pricing, 5-region multi-CDN deployment, DRM licensing aggregated. Sensitivity analysis shows 10% video size increase = +10% CDN cost, still within budget constraints.
 
 Cost validation against infrastructure budget:
 
@@ -1878,11 +1881,11 @@ The infrastructure cost target of <$0.20/DAU (established previously) constrains
 - Multi-region deployment overhead: $0.07M/mo = $0.023/DAU
 - Protocol layer subtotal: $0.19M/mo = $0.063/DAU (68% below budget)
 
-The remaining $0.137/DAU budget ($0.41M/mo) accommodates platform-layer costs (GPU encoding, ML inference, prefetch bandwidth). Protocol optimization consumes 32% of infrastructure budget - the other 68% goes to platform capabilities that only work when baseline latency hits <300ms.
+The remaining $0.137/DAU budget ($0.41M/mo) accommodates platform-layer costs (GPU encoding, ML inference, prefetch bandwidth). Protocol optimization consumes 32% of infrastructure budget; the other 68% goes to platform capabilities that only work when baseline latency hits <300ms.
 
 ### The Hard Truth: Budget Violations We Accept
 
-Not all users get 300ms. 5% of users experience 320ms latency (7% budget violation) due to QUIC-blocking corporate/educational firewalls forcing HLS fallback:
+Some users miss the 300ms target: 5% experience 320ms latency (7% budget violation) due to QUIC-blocking corporate/educational firewalls forcing HLS fallback:
 
 **Firewall-Blocked User Path**:
 - QUIC handshake attempt: 100ms (timeout detection window)
@@ -1901,9 +1904,9 @@ Versus maintaining QUIC with 100ms timeout detection:
 - 95% of users get 50ms MoQ TTFB
 - Net revenue benefit: Saving 95% of users from 220ms HLS justifies 5% paying 320ms penalty
 
-We accept the 7% budget violation for 5% of users because forcing all users to HLS would cost $0.81M/year in abandonment-driven revenue loss from Android users alone, plus the loss of connection migration benefits.
+We accept the 7% budget violation for 5% of users because forcing all users to HLS would cost about $43K/year in first-frame abandonment from Android users alone and would forfeit the $1.74M/year Safari-adjusted protocol value (connection migration, base latency, DRM prefetch) that only the QUIC path delivers.
 
-Protocol selection is not about choosing the "best" technology - it's about maximizing revenue under physics constraints. QUIC 0-RTT eliminates handshake network latency (100ms network RTT reduced to <1ms local crypto for returning users) but 5% of users hit firewall blocks. The dual-stack architecture (MoQ + HLS fallback) accepts 320ms for the edge case to protect $0.78M/year in revenue that would be lost by forcing all users to slower HLS. Multi-region deployment is mandatory - speed of light physics (NY-London: 28ms theoretical, 80-100ms BGP reality) means protocol optimization alone cannot deliver sub-300ms globally.
+Protocol selection is about maximizing revenue under physics constraints, whatever technology looks "best" on paper. QUIC 0-RTT eliminates handshake network latency (100ms network RTT reduced to <1ms local crypto for returning users) but 5% of users hit firewall blocks. The dual-stack architecture (MoQ + HLS fallback) accepts 320ms for the edge case to protect the $1.74M/year Safari-adjusted protocol value that forcing all users to slower HLS would give up. Multi-region deployment is mandatory: speed of light physics (NY-London: 28ms theoretical, 80-100ms BGP reality) means protocol optimization alone cannot deliver sub-300ms globally.
 
 ---
 
@@ -1918,10 +1921,10 @@ With median RTT of 50ms to edge servers, the handshake costs are:
 | Protocol | Mechanism | Handshake Cost | Details |
 | :--- | :--- | :--- | :--- |
 | TCP+TLS 1.3 | 3-way handshake + TLS 1.3 | 100ms | 1xRTT for TCP handshake (50ms) + 1xRTT for TLS 1.3 (50ms). TLS 1.2 adds a second RTT (150ms total). |
-| QUIC 1-RTT | Combined transport + encryption | 100ms | First-time visitors, unified handshake (saves 50ms vs TCP+TLS) |
-| QUIC 0-RTT | Resumed connection | 50ms | Returning visitors (60% of sessions) send encrypted data in first packet |
+| QUIC 1-RTT | Combined transport + encryption | 100ms | First-time visitors, unified handshake (same cost as TCP+TLS 1.3) |
+| QUIC 0-RTT | Resumed connection | 50ms | Returning visitors (60% of sessions) send encrypted data in first packet; the handshake itself is <1ms of local crypto, and the 50ms is the round trip to the first server response |
 
-At 3M DAU with 60% returning visitors, QUIC averages 70ms (\\(0.60 \times 50\,\text{ms} + 0.40 \times 100\,\text{ms}\\)) versus TCP+TLS 1.3's constant 100ms - a 30ms average handshake savings per session, before accounting for the larger gains from eliminating HLS playlist overhead and HOL blocking.
+At 3M DAU with 60% returning visitors, QUIC averages 70ms (\\(0.60 \times 50\,\text{ms} + 0.40 \times 100\,\text{ms}\\)) versus TCP+TLS 1.3's constant 100ms, a 30ms average handshake saving per session, before accounting for the larger gains from eliminating HLS playlist overhead and HOL blocking.
 
 #### Visual Proof: Why Protocol Determines the Physics Floor
 
@@ -1948,7 +1951,7 @@ sequenceDiagram
     S->>C: 8. First segment bytes (slow start: 14.6KB window)
     Note over C,S: First frame decodable (~200ms baseline)
 
-    rect rgb(255, 200, 200)
+    rect rgb(243, 240, 255)
         Note over C,S: + HOL blocking, slow start ramp, DNS = 370ms p95
     end
 {% end %}
@@ -1969,16 +1972,16 @@ sequenceDiagram
     S->>C: Video data (MoQ frame)
     Note left of C: 50ms TTFB
 
-    rect rgb(200, 255, 200)
+    rect rgb(243, 240, 255)
         Note over C,S: Total: 50ms minimum<br/>Realistic: 100ms
     end
 
-    rect rgb(255, 255, 200)
+    rect rgb(243, 240, 255)
         Note over C,S: Savings: 270ms (73%)
     end
 {% end %}
 
-QUIC 0-RTT sends encrypted application data in the very first packet - before the handshake even completes. For returning visitors with cached credentials, this eliminates all handshake overhead. The video request and encrypted connection happen simultaneously, requiring only 0.5 round-trips (one server response) instead of the 4+ round-trips TCP+TLS 1.3+HLS needs. This 270ms production p95 advantage (73% reduction) cannot be replicated on TCP, regardless of application-layer optimization.
+QUIC 0-RTT sends encrypted application data in the very first packet, before the handshake even completes. For returning visitors with cached credentials, this eliminates all handshake overhead. The video request and encrypted connection happen simultaneously, requiring only 0.5 round-trips (one server response) instead of the 4+ round-trips TCP+TLS 1.3+HLS needs. This 270ms production p95 advantage (73% reduction) cannot be replicated on TCP, regardless of application-layer optimization.
 
 ### MoQ Frame-Level Delivery vs HLS Chunking
 
@@ -1990,7 +1993,7 @@ HLS (HTTP Live Streaming) segments video into 2-second chunks, requiring playlis
 | MoQ 1-RTT | Subscribe then Frame stream | Subscribe RTT (50ms) + Encode 1 frame (33ms) + Transmit 40KB (5ms) | 88ms |
 | MoQ 0-RTT | Resumed subscription | Handshake (<1ms local crypto, 0 RTT) + Encode 1 frame (33ms) + Transmit (5ms) | ~39ms |
 
-MoQ eliminates playlist negotiation and chunk buffering, delivering the first frame 4.4 times faster than HLS (38ms vs 220ms for returning visitors).
+MoQ eliminates playlist negotiation and chunk buffering, delivering the first frame 5.6 times faster than HLS (39ms vs 220ms for returning visitors).
 
 ### Browser Support and Fallback Strategy
 
@@ -2001,11 +2004,11 @@ Browser capability landscape (as of 2025):
 | Chrome 95+ | Yes (default) | Yes (via [WebTransport](https://www.w3.org/TR/webtransport/)) | No |
 | Firefox 90+ | Yes (default) | Yes (via [WebTransport](https://www.w3.org/TR/webtransport/)) | No |
 | Edge 95+ | Yes (Chromium-based) | Yes | No |
-| Safari 16+ macOS | QUIC: Yes, MoQ: No — HLS fallback | No ([WebTransport](https://www.w3.org/TR/webtransport/) draft only) | Yes (force HLS) |
+| Safari 16+ macOS | QUIC: Yes, MoQ: No; HLS fallback | No ([WebTransport](https://www.w3.org/TR/webtransport/) draft only) | Yes (force HLS) |
 | Mobile Chrome | Yes | Yes | No |
-| Mobile Safari (iOS) | QUIC: No, MoQ: No — HLS only | No | Yes (force HLS) |
+| Mobile Safari (iOS) | QUIC: No, MoQ: No; HLS only | No | Yes (force HLS) |
 
-Market share impact: iOS users (iPhone/iPad) represent 42% of mobile traffic, Android Chrome users 52%, with 6% other platforms. For detailed browser compatibility data, see [Can I Use - WebTransport](https://caniuse.com/webtransport).
+Market share impact: iOS users (iPhone/iPad) represent 42% of mobile traffic, Android Chrome users 52%, with 6% other platforms. For detailed browser compatibility data, see [Can I Use: WebTransport](https://caniuse.com/webtransport).
 
 Corporate firewall blocking:
 
@@ -2013,7 +2016,7 @@ QUIC uses UDP port 443. Traditional enterprise firewalls block UDP (allow only T
 - Estimated affected users: 5% of traffic (corporate/educational networks)
 - Fallback required: QUIC handshake timeout then switch to TCP/HLS
 
-**Safari Adjustment Protocol:** All connection-dependent benefit calculations multiply by \\(C_{\text{reach}} = 0.58\\) (fraction of sessions on QUIC-capable browsers, excluding iOS Safari). Safari 16+ macOS supports QUIC but not MoQ — falls back to HLS. iOS Safari supports neither QUIC nor MoQ — HLS only. This factor is applied after the per-transition abandonment calculation to avoid double-counting.
+**Safari Adjustment Protocol:** All connection-dependent benefit calculations multiply by \\(C_{\text{reach}} = 0.58\\) (fraction of sessions on QUIC-capable browsers, excluding iOS Safari). Safari 16+ on macOS supports QUIC but not MoQ, so it falls back to HLS. iOS Safari supports neither QUIC nor MoQ and uses HLS only. This factor is applied after the per-transition abandonment calculation to avoid double-counting.
 
 ### QUIC Detection and Fallback Flow
 
@@ -2033,8 +2036,8 @@ flowchart TD
     E --> G[Total: 50ms]
     F --> H[Total: 100ms detection + 220ms = 320ms]
 
-    style G fill:#90EE90
-    style H fill:#FFB6C1
+    style G fill:#ddd6fe,stroke:#7c3aed,stroke-width:2px
+    style H fill:#ddd6fe,stroke:#7c3aed,stroke-width:2px
 {% end %}
 
 Detection overhead calculation:
@@ -2051,12 +2054,12 @@ REVENUE IMPACT TABLE (using Law 1: Universal Revenue Formula):
 
 | Option | Users Affected | Latency | F(t) Abandonment | ΔF vs Baseline | User Impact | Decision |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| A: HLS-only | 1.17M Android (52% of mobile) | 220ms vs 50ms | 0.197% vs 0.007% | +0.190pp | -$0.81M/year loss | Reject |
-| B: MoQ+HLS dual-stack | 150K firewall-blocked (5%) | 320ms vs 300ms | 0.462% vs 0.399% | +0.063pp | -$34.5K/year loss | Accept |
+| A: HLS-only | 1.09M Android (52% of mobile) | 220ms vs 50ms | 0.196% vs 0.007% | +0.189pp | -$43K/year loss | Reject |
+| B: MoQ+HLS dual-stack | 150K firewall-blocked (5%) | 320ms vs 300ms | 0.459% vs 0.396% | +0.063pp | -$2.0K/year loss | Accept |
 
-ROI COMPARISON: Option B (dual-stack) saves $0.78M annually ($0.81M avoided loss from HLS-only, minus $34.5K firewall penalty).
+ROI COMPARISON: On first-frame abandonment alone, Option B (dual-stack) saves about $41K annually ($43K avoided loss from HLS-only, minus the $2.0K firewall penalty). That is far too small to pay for dual-stack operations by itself. The case rests on the $1.74M/year Safari-adjusted protocol value (connection migration $1.35M, base latency $0.22M, DRM prefetch $0.17M) that HLS-only gives up.
 
-DECISION: Accept 20ms budget violation for 5% of firewall-blocked users to protect $0.78M/year revenue from Android users. The 1.8x operational complexity (maintaining both MoQ and HLS) is justified by the revenue protection.
+DECISION: Accept 20ms budget violation for 5% of firewall-blocked users to keep the QUIC path, and with it the $1.74M/year Safari-adjusted protocol value. The 1.8x operational complexity (maintaining both MoQ and HLS) is justified by that revenue protection at scale.
 
 ### MoQ Deployment Challenges
 
@@ -2088,11 +2091,11 @@ Platform must maintain both protocols:
 - Detection logic (100ms overhead)
 - Total infrastructure: 1.8x complexity vs HLS-only
 
-The 1.8x operational complexity is worth $1.05M annual revenue protection.
+The 1.8x operational complexity buys $1.74M/year of Safari-adjusted revenue protection at 3M DAU, which covers its $2.90M cost from ~5.0M DAU.
 
-MoQ is not "just better HLS" - it's a fundamentally different system. Different encoding format (frame-based vs chunk-based), different CDN configuration (persistent connections vs request/response), different monitoring (stream health vs request latency). You're operating two video delivery systems, not one improved system.
+MoQ is a fundamentally different system from HLS, far beyond an upgrade. Different encoding format (frame-based vs chunk-based), different CDN configuration (persistent connections vs request/response), different monitoring (stream health vs request latency). You're operating two video delivery systems side by side.
 
-The Cloudflare dependency is real. As of 2026, only Cloudflare has production MoQ support. AWS CloudFront roadmap says 2026+ with no firm date. If Cloudflare raises prices, you have no multi-vendor leverage. Negotiate 3-year fixed pricing before committing to MoQ.
+The Cloudflare dependency is real: as of 2026, only Cloudflare has production MoQ support. AWS CloudFront roadmap says 2026+ with no firm date. If Cloudflare raises prices, you have no multi-vendor leverage. Negotiate 3-year fixed pricing before committing to MoQ.
 
 ---
 
@@ -2100,19 +2103,19 @@ The Cloudflare dependency is real. As of 2026, only Cloudflare has production Mo
 
 The previous section established that QUIC+MoQ saves 270ms over TCP+HLS through 0-RTT handshake and frame-level delivery. But QUIC offers three additional protocol-level advantages that directly impact mobile video latency and revenue protection: connection migration (eliminates rebuffering during network transitions), multiplexing (enables parallel DRM pre-fetching without head-of-line blocking), and 0-RTT resumption (saves 50ms per returning user).
 
-These advantages aren't theoretical optimizations - they're architectural features that eliminate entire failure modes. Connection migration prevents $1.35M annual revenue loss from network-transition abandonment @3M DAU after Safari adjustment (scales to $22.43M @50M DAU). 0-RTT resumption protects $6.2K annually @3M DAU (scales to $0.10M @50M DAU) from initial connection latency. Multiplexing enables the DRM pre-fetching strategy that saves 125ms per playback.
+These advantages are architectural features that eliminate entire failure modes. Connection migration prevents $1.35M annual revenue loss from network-transition abandonment @3M DAU after Safari adjustment (scales to $22.43M @50M DAU). 0-RTT resumption protects $6.2K annually @3M DAU (scales to $0.10M @50M DAU) from initial connection latency. Multiplexing enables the DRM pre-fetching strategy that saves 125ms per playback.
 
 This section demonstrates how these three QUIC features work together to enable the sub-300ms latency budget.
 
 ### Connection Migration: The $1.35M Mobile Advantage @3M DAU (Safari-Adjusted)
 
-Problem: When mobile devices switch networks (WiFi↔4G), TCP connections break. TCP uses 4-tuple identifier (src IP, src port, dst IP, dst port) - changing IP kills the connection. Result: ~1.65-second reconnect delay (TCP handshake + TLS negotiation), 17.6% abandonment per Weibull model.
+Problem: When mobile devices switch networks (WiFi↔4G), TCP connections break. TCP uses 4-tuple identifier (src IP, src port, dst IP, dst port), so changing IP kills the connection. Result: ~1.65-second reconnect delay (TCP handshake + TLS negotiation), 17.6% abandonment per Weibull model.
 
 Mobile usage: 30% of sessions transition WiFi↔4G (commuter pattern: 2-3 transitions per 20-minute session). Network transition abandonment: 17.6% (1.65s rebuffer).
 
 CRITICAL ASSUMPTION: The $1.35M value (Safari-adjusted) assumes network transitions occur mid-session (user continues after switching). If FALSE (user arrives at destination, switches WiFi, closes app anyway), connection migration provides ZERO value.
 
-Validation requirement before investment: Track (1) session duration before/after transitions, (2) correlation between network switch and session end. If assumption wrong, Safari-adjusted ROI drops from $1.75M to $0.40M @3M DAU (ROI = 0.24x = massive loss).
+Validation requirement before investment: Track (1) session duration before/after transitions, (2) correlation between network switch and session end. If assumption wrong, Safari-adjusted ROI drops from $1.74M to $0.40M @3M DAU (ROI = 0.14x = massive loss).
 
 REVENUE IMPACT CALCULATION (with Safari adjustment):
 
@@ -2198,7 +2201,7 @@ sequenceDiagram
 
 QUIC's 0-RTT (Zero Round-Trip Time) resumption sends application data in the first packet, eliminating 50ms. Trade-off: vulnerable to replay attacks (attackers can intercept and replay encrypted packets).
 
-Risk analysis: Video playback is idempotent - replaying requests causes no financial damage. Payment processing is non-idempotent - replaying "$100 charge" 10 times = $1,000 fraud.
+Risk analysis: Video playback is idempotent: replaying requests causes no financial damage. Payment processing is non-idempotent: replaying "$100 charge" 10 times = $1,000 fraud.
 
 Decision: Enable 0-RTT for video playback (+50ms saved, no replay risk for idempotent operations). Disable for non-idempotent operations (XP/streak updates, payments, account deletion).
 
@@ -2215,23 +2218,23 @@ Revenue Impact:
 The Headroom Argument:
 While the direct revenue impact is modest (**~$6.2K/year**) because abandonment is negligible at 100ms, 0-RTT is critical for budget preservation.
 
-Saving 50ms here 'pays for' the 24ms DRM check or the 80ms routing overhead. Without 0-RTT, those mandatory components would push the total p95 over 300ms - into the steep part of the Weibull curve where revenue loss accelerates ($0.30M+ impact). 0-RTT optimization preserves budget headroom so that mandatory components don't push p95 into the steep abandonment region, not to gain $6.2K directly.
+Saving 50ms here 'pays for' the 24ms DRM check or the 80ms routing overhead. Without 0-RTT, those mandatory components would push the total p95 over 300ms, into the steep part of the Weibull curve where revenue loss accelerates ($0.30M+ impact). 0-RTT optimization preserves budget headroom so that mandatory components don't push p95 into the steep abandonment region; the direct $6.2K gain is incidental.
 
 Quantifying the risk: Why replay attacks don't matter for video:
 
-Video playback is idempotent - replaying "play video #7" just starts the same video again. No money transfers, no points awarded, no state modified. Harmless even if replayed 1,000 times.
+Video playback is idempotent: replaying "play video #7" just starts the same video again. Nothing is transferred, awarded or modified, so a request replayed 1,000 times does no harm.
 
 Since video playback is idempotent, 0-RTT carries no replay risk for these operations: ~$6.2K/year protected revenue at 3M DAU, scaling to $0.10M at 50M DAU. Platforms should enable 0-RTT for video operations while keeping it disabled for payments, account changes, or any state-modifying operation.
 
 Architectural implementation: Selective 0-RTT by operation type:
 
-The platform doesn't enable or disable 0-RTT globally - it makes the decision per operation type based on idempotency analysis. This requires the server to inspect the request type and apply different security policies.
+The platform makes the 0-RTT decision per operation type, never globally, based on idempotency analysis. This requires the server to inspect the request type and apply different security policies.
 
 Allowed operations (idempotent, replay-safe):
 - Video playback requests (replaying "play video #7" is harmless)
 - Video prefetch requests (pre-loading videos multiple times wastes bandwidth but causes no damage)
 - DRM license fetch (read-only operation, replaying just returns the same license)
-- Analytics events (duplicate events are filtered server-side via deduplication - see "Event Deduplication" in [GPU Quotas Kill Creators](/blog/microlearning-platform-part3-creator-pipeline/#event-deduplication-and-0-rtt-replay-protection))
+- Analytics events (duplicate events must be filtered server-side by deduplication on event_id)
 
 **Analytics Event Idempotency:**
 
@@ -2241,7 +2244,7 @@ Analytics events require special handling. Unlike video playback (truly idempote
 2. **Server deduplicates on event_id**: Valkey SET with 10-minute TTL prevents double-counting
 3. **Result**: Replayed 0-RTT packets produce identical event_ids, which are deduplicated before reaching the analytics pipeline
 
-This transforms a potentially non-idempotent operation (view counting) into an idempotent one (same input → same event_id → deduplicated). The retention curve calculation in Part 3 depends on this guarantee.
+This transforms a potentially non-idempotent operation (view counting) into an idempotent one (same input → same event_id → deduplicated). Any retention curve computed from view counts depends on this guarantee.
 
 Forbidden operations (non-idempotent, replay-dangerous):
 - Payment transactions (replaying "charge $10" charges the user multiple times)
@@ -2290,7 +2293,7 @@ sequenceDiagram
     Client->>User: Instant playback (0ms DRM latency)
 {% end %}
 
-Server-side protection - defense in depth:
+Server-side protection, defense in depth:
 
 Even for allowed operations, the server implements deduplication as a safety mechanism:
 
@@ -2309,7 +2312,7 @@ The final trade-off summary:
 
 Benefit: 50ms saved on every returning user's first request (60% of sessions) = ~$6.2K/year revenue protection (Safari-adjusted)
 
-Risk: Replay attacks are harmless for video playback (idempotent - no state mutation, no financial exposure)
+Risk: Replay attacks are harmless for video playback (idempotent, with no state mutation and no financial exposure)
 
 Mitigation: Server-side deduplication prevents accidental replays, operation-type routing protects dangerous operations
 
@@ -2319,11 +2322,11 @@ ROI: $0.01M/year revenue protection with no additional implementation cost beyon
 
 ## DRM License Pre-fetching: The 125ms Tax Eliminated
 
-Why this section matters: DRM license negotiation adds 125ms to the latency budget - that's 42% of the 300ms total. Skipping this section means missing one of the three largest latency components (along with network RTT and CDN origin fetch). Platforms not streaming licensed content (educational courses, premium media) can skip to the next section. For platforms with creator-owned content, this optimization is non-negotiable.
+Why this section matters: DRM license negotiation adds 125ms to the latency budget, 42% of the 300ms total. Skipping this section means missing one of the three largest latency components (along with network RTT and CDN origin fetch). Platforms not streaming licensed content (educational courses, premium media) can skip to the next section. For platforms with creator-owned content, this optimization is non-negotiable.
 
 ### Why DRM Adds Latency
 
-DRM (Digital Rights Management) protects creator content by encrypting video files so that users need a device-bound license key to decrypt playback — eliminating the ability to download and redistribute raw MP4 files — and because license keys are issued by an external service (Widevine for Android, FairPlay for iOS), each playback requires a mandatory round-trip to that service before the first frame is decodable. Without optimization, this happens synchronously on the critical path.
+DRM (Digital Rights Management) protects creator content by encrypting video files so that users need a device-bound license key to decrypt playback, which stops users from downloading and redistributing raw MP4 files. Because license keys are issued by an external service (Widevine for Android, FairPlay for iOS), each playback requires a mandatory round-trip to that service before the first frame is decodable. Without optimization, this happens synchronously on the critical path.
 
 Latency breakdown: API authentication (25ms) + Widevine RTT (60ms) + license return (25ms) + hardware decryption (10ms) + frame decryption (5ms) = 125ms total DRM penalty. Combined with 50ms video fetch = 175ms, consuming 58% of the 300ms budget.
 
@@ -2349,8 +2352,8 @@ Trigger: User starts watching Video #7. The ML model predicts the top-20 next vi
 | 1 | #8 | 65% | Sequential (90% of users) | Stage 1 |
 | 2 | #7 | 55% | Back-swipe (Rewatch) | Stage 1 |
 | 3 | #12 | 42% | Related topic | Stage 1 |
-| 4 | #9 | 35% | Skip ahead | Stage 2 |
-| 5 | #15 | 38% | Cross-section | Stage 2 |
+| 4 | #15 | 38% | Cross-section | Stage 2 |
+| 5 | #9 | 35% | Skip ahead | Stage 2 |
 
 Engineering action: Fetch licenses for top-3 predictions immediately in the background using QUIC multiplexing. The 42% confidence for #12 is acceptable because the cost of a wasted prefetch is negligible compared to the 125ms latency penalty of a miss.
 
@@ -2372,7 +2375,7 @@ Trigger: User completes 3+ videos in the current session. Integrate knowledge gr
 Total session licenses:
 - Casual user (1–2 videos): 3 licenses (Stage 1 only)
 - Engaged user (10+ videos): ~20 licenses (all 3 stages)
-- Cost efficiency: API calls scale with actual engagement, not blind pre-fetching
+- Cost efficiency: API calls scale with actual engagement instead of blind pre-fetching
 
 ### Cost Analysis
 
@@ -2380,18 +2383,18 @@ DRM provider pricing varies: per-license-request ($0.13M/mo @3M DAU for 20 licen
 
 {% katex(block=true) %}
 \begin{aligned}
-F(425\text{ms}) &= 1 - e^{-(0.425/3.39)^{2.28}} = 0.880\% \\
-F(300\text{ms}) &= 1 - e^{-(0.30/3.39)^{2.28}} = 0.399\% \\
-\Delta F &= 0.481\% \\
-R_{\text{DRM}} &= 3\text{M} \times 0.00481 \times \$0.0573 \times 365 = \$0.31\text{M/year @3M DAU}
+F(425\text{ms}) &= 1 - e^{-(0.425/3.39)^{2.28}} = 0.875\% \\
+F(300\text{ms}) &= 1 - e^{-(0.30/3.39)^{2.28}} = 0.396\% \\
+\Delta F &= 0.479\% \\
+R_{\text{DRM}} &= 3\text{M} \times 0.00479 \times \$0.0573 \times 365 = \$0.30\text{M/year @3M DAU}
 \end{aligned}
 {% end %}
 
-*ROI @50M DAU:* $5.17M ÷ $1.50M = 3.45x return (viable above the 3x threshold).
+*Value @50M DAU:* $5.00M raw, $2.90M Safari-adjusted (prefetch needs MoQ, so only 58% of users benefit). The incremental cost is the extra licenses requested speculatively, which is at most the $25.1K/mo blended license bill at 3M DAU, so the return at scale depends on how many prefetched licenses go unused.
 
 DRM provider selection is a 3-year commitment. Switching from Widevine to FairPlay requires re-encrypting your entire video library. License migration breaks all cached client licenses (users must re-authenticate). Plan for multi-DRM from day one, even if you only implement one initially.
 
-Pre-fetch accuracy degrades with catalog size. At 10K videos, ML predicts top-3 with 65%+ accuracy. At 100K videos, accuracy drops to 45-50%. At 1M videos, pre-fetching becomes statistically ineffective without user intent signals. Scale your pre-fetch budget with catalog size, not user count.
+Pre-fetch accuracy degrades with catalog size. At 10K videos, ML predicts top-3 with 65%+ accuracy. At 100K videos, accuracy drops to 45-50%. At 1M videos, pre-fetching becomes statistically ineffective without user intent signals. Scale your pre-fetch budget with catalog size; user count is the wrong driver.
 
 ---
 
@@ -2411,11 +2414,11 @@ Without QUIC+MoQ delivering the sub-300ms baseline, platform-layer optimizations
 
 ### Addressing Failure Mode #2 (or Determining It Is Premature)
 
-If protocol migration is complete, the platform has established a 100ms baseline latency floor and gained connection migration ($1.35M/year Safari-adjusted) and DRM pre-fetching ($0.18M/year Safari-adjusted).
+If protocol migration is complete, the platform has established a 100ms baseline latency floor and gained connection migration ($1.35M/year Safari-adjusted) and DRM pre-fetching ($0.17M/year Safari-adjusted).
 
 If migration is determined premature (e.g., DAU < 5M), revisit the decision when volume crosses the ~15M DAU threshold where the Safari-adjusted ROI exceeds 3x.
 
-### What Protocol Migration Solves - and What Breaks Next
+### What Protocol Migration Solves, and What Breaks Next
 
 Failure Mode #2 (established): Protocol choice determines the physics ceiling permanently.
 
@@ -2424,11 +2427,11 @@ The protocol spectrum (full range of viable options):
 | Protocol Stack | Latency Floor (p95) | Cost vs TCP+HLS | Complexity | When to Use |
 | :--- | :--- | ---: | :--- | :--- |
 | TCP+HLS | 370ms | Baseline | 1.0x | Pre-breakeven (DAU < 5M) |
-| TCP+LL-HLS | 280ms | +30% | 1.2x | Interim step |
+| TCP+LL-HLS | 280ms | +100% | 1.2x | Interim step |
 | QUIC+HLS | 220ms | +50% | 1.5x | Partial QUIC benefits |
-| QUIC+MoQ | 100ms | +70% | 1.8x | Post-breakeven (DAU > 5M) |
+| QUIC+MoQ | 100ms | +625% | 1.8x | Post-breakeven (DAU > 5M) |
 
-This is not binary. Incremental migration paths exist based on budget, scale, and latency requirements.
+The choice comes in steps: incremental migration paths exist based on budget, scale, and latency requirements.
 
 ---
 
@@ -2437,37 +2440,37 @@ This is not binary. Incremental migration paths exist based on budget, scale, an
 Protocol optimization pays for itself when annual impact exceeds infrastructure cost.
 
 Threshold Calculation:
-Using Law 1 and Law 2 with Safari-adjusted per-DAU impact ($0.583/DAU/year), solving for \\(N_{\text{threshold}} = C_{\text{protocol}} / \text{per-DAU impact}\\) yields:
+Using Law 1 and Law 2 with Safari-adjusted per-DAU impact ($0.580/DAU/year), solving for \\(N_{\text{threshold}} = C_{\text{protocol}} / \text{per-DAU impact}\\) yields:
 
 | Platform DAU | Safari-Adjusted Impact | Protocol Cost | Ratio | Engineering Priority |
 | :--- | ---: | ---: | ---: | :--- |
 | 100K | $0.058M/year | $2.90M/year | -98% | Use TCP+HLS |
 | 1.0M | $0.58M/year | $2.90M/year | -80% | Use LL-HLS (interim) |
-| 3.0M | $1.75M/year | $2.90M/year | -40% | Break-even approaching |
+| 3.0M | $1.74M/year | $2.90M/year | -40% | Break-even approaching |
 | 5.0M | $2.90M/year | $2.90M/year | 0% | Break-even |
-| 14.9M | $8.70M/year | $2.90M/year | +200% | 3x ROI threshold - migrate to QUIC+MoQ |
+| 15.0M | $8.70M/year | $2.90M/year | +200% | 3x ROI threshold - migrate to QUIC+MoQ |
 
 ---
 
 ### Sensitivity to Platform Context
 
-**LTV Impact** (threshold scales inversely with revenue per user):
+**LTV Impact** (break-even threshold scales inversely with revenue per user; the series LTV of $1.72/user-month gives the 5.0M DAU break-even above):
 
 | Platform LTV (\\(r\\)) | Threshold (\\(N_{\text{threshold}}\\)) | Platform Type |
 | :--- | :--- | :--- |
-| $0.50/user-month | 1.08M DAU | Ad-only, low CPM |
-| $1.00/user-month | 532K DAU | Basic freemium + ads |
-| $1.72/user-month | 309K DAU | Duolingo model |
-| $2.00/user-month | 269K DAU | Premium ($5–10/mo) |
-| $5.00/user-month | 108K DAU | Enterprise B2B2C |
+| $0.50/user-month | 17.2M DAU | Ad-only, low CPM |
+| $1.00/user-month | 8.6M DAU | Basic freemium + ads |
+| $1.72/user-month | 5.0M DAU | Duolingo model |
+| $2.00/user-month | 4.3M DAU | Premium ($5–10/mo) |
+| $5.00/user-month | 1.7M DAU | Enterprise B2B2C |
 
 **Traffic Mix Impact** (mobile vs desktop changes latency tolerance):
 
 | Platform Traffic Mix | Latency Budget (p95) | Recommended Stack | Threshold Adjustment |
 | :--- | :--- | :--- | ---: |
 | >80% mobile | <300ms (TikTok standard) | QUIC+MoQ | 1.0x (Baseline) |
-| 50–80% mobile | <500ms (YouTube-like) | LL-HLS / QUIC | 1.8x (970K DAU) |
-| 20–50% mobile | <800ms (Hybrid users) | TCP+HLS / LL-HLS | 3.2x (1.7M DAU) |
+| 50–80% mobile | <500ms (YouTube-like) | LL-HLS / QUIC | 1.8x (9.0M DAU) |
+| 20–50% mobile | <800ms (Hybrid users) | TCP+HLS / LL-HLS | 3.2x (16M DAU) |
 | <20% mobile | <1500ms (Desktop-first) | TCP+HLS | Low ROI |
 
 Interpretation: Desktop users tolerate higher latency. If the platform is <50% mobile, the abandonment reduction \\(\Delta F_{\text{protocol}}\\) shrinks, tripling the required threshold.
@@ -2475,19 +2478,19 @@ Interpretation: Desktop users tolerate higher latency. If the platform is <50% m
 Model assumptions:
 - Mobile-first video platform (>80% mobile).
 - Weibull curve calibrated on social video benchmarks.
-- Scale range: 100K–5M DAU.
+- Scale range: 100K–50M DAU (the series' planning horizon).
 - Team: 10–15 engineers executing serially.
 
 ## The Constraint Shifts
 
-Kira swipes through her morning workout. Videos load in 80ms. She doesn't notice - that's the point. The latency problem is solved.
+Kira swipes through her morning workout. Videos load in 75ms, and she doesn't notice, which is the point: the latency problem is solved.
 
-Meanwhile, Marcus stares at his upload screen. The progress bar hasn't moved in forty seconds. He checks his phone. Opens YouTube in another tab.
+Meanwhile, Marcus stares at his upload screen. The progress bar hasn't moved in forty seconds. He checks his phone, then opens YouTube in another tab.
 
-Protocol optimization delivers everything it promised: sub-300ms delivery, connection migration that survives network transitions, DRM pre-fetching that eliminates license latency. At 3M DAU, the infrastructure protects $1.75M/year in viewer revenue (Safari-adjusted). The physics floor is built.
+Protocol optimization delivers everything it promised: sub-300ms delivery, connection migration that survives network transitions, DRM pre-fetching that eliminates license latency. At 3M DAU, the infrastructure protects $1.74M/year in viewer revenue (Safari-adjusted), and the physics floor is in place.
 
-But fast delivery of nothing is still nothing.
+Fast delivery of an empty catalog, though, is worth nothing.
 
-Cloud GPU quotas default to 8 instances per region. At 50K daily uploads, you need 50. The quota request takes 4-8 weeks - longer than building the encoding pipeline itself. If you wait until demand is flowing to request GPU capacity, creators experience the delays that push them to platforms where uploads just work.
+Cloud GPU quotas default to 8 instances per region. At 50K daily uploads, you need 50. The quota request takes 4-8 weeks, longer than building the encoding pipeline itself. If you wait until demand is flowing to request GPU capacity, creators experience the delays that push them to platforms where uploads just work.
 
-The constraint has shifted. Latency was killing demand. Now encoding queues are killing supply.
+The constraint has shifted: latency was killing demand, and now encoding queues are killing supply.

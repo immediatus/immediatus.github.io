@@ -30,7 +30,7 @@ theme = "github-light"
 
 [extra]
 math = true
-date_format = "%d %B %Y"
+date_format = "%d %b %Y"
 google_analytics = "G-X0M5X84BLR"
 
 [extra.nav]
