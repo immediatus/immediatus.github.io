@@ -3,7 +3,7 @@ authors = ["Yuriy Polyulya"]
 title = "The Delay a Window Demands"
 description = "Scale a consumer on its backlog with the default five-minute stabilization window, and it can swing between a handful of pods and its ceiling while demand stays flat. Following the queue through KEDA into the Kubernetes autoscaler gives the condition for rest: a standing delay of about one provisioning dead time. At the Kafka default of ten messages per pod, a consumer handling ten messages a second carries one second of it."
 date = 2026-10-11
-updated = 2026-12-13
+updated = 2026-12-19
 slug = "capacity-in-arrears-part2-the-delay-a-window-demands"
 
 [taxonomies]
@@ -478,7 +478,7 @@ The computed curve can be approached from both ends. For moderate windows the hu
 
 {{ layer(n=1, type="Bound", id="near-e-roots") }}Long windows are governed by what happens just above a standing delay of e dead times. Write the gain as {% katex() %}a = (1+\delta)/(e\tau){% end %}. At {% katex() %}\delta = 0{% end %} the characteristic equation of Proposition 3 has a double real root at {% katex() %}s = -1/\tau{% end %}. For small {% katex() %}\delta{% end %}, expanding {% katex() %}e^{-s\tau}{% end %} to second order around it splits the double root into {% katex() %}s \approx (-1 \pm i\sqrt{2\delta})/\tau{% end %}. At {% katex() %}\delta = 0.02{% end %} the exact root is {% katex() %}-0.987 \pm 0.199i{% end %} against the approximation {% katex() %}-1 \pm 0.200i{% end %}.
 
-{{ layer(n=2, type="Fit", id="near-e-reading") }}That root explains the shape of the curve at long windows. A response with decay rate one and frequency {% katex() %}\sqrt{2\delta}{% end %} first overshoots after about half a period, so its overshoot is of order {% katex() %}e^{-\pi/\sqrt{2\delta}}{% end %}: exponentially small near e dead times. The window holds that overshoot and multiplies it into an undershoot by a factor that grows only polynomially with the window. Instability therefore needs {% katex() %}\delta{% end %} to shrink only like {% katex() %}1/\ln^2 w{% end %}, which gives {% katex() %}\Phi(w) = e\,(1 - O(1/\ln^2 w)){% end %}. The creep toward e is so slow that it looks logarithmic over any range anyone will configure. This step is an argument about orders of growth and stops short of a proof.
+{{ layer(n=2, type="Fit", id="near-e-reading") }}That root explains the shape of the curve at long windows. A response with decay rate one and frequency {% katex() %}\sqrt{2\delta}{% end %} first overshoots after about half a period, so its overshoot is of order {% katex() %}e^{-\pi/\sqrt{2\delta}}{% end %}: exponentially small near e dead times. The window holds that overshoot and multiplies it into an undershoot by a factor that grows only polynomially with the window. Instability therefore needs {% katex() %}\delta{% end %} to shrink only like {% katex() %}1/\ln^2 w{% end %}, which gives {% katex() %}\Phi(w) = e\,(1 - O(1/\ln^2 w)){% end %}. The creep toward e is so slow that it looks logarithmic over any range anyone will configure. This step is an argument about orders of growth, not a proof.
 
 {{ layer(n=3, type="Estimate", id="asymptotic-fit") }}The argument fixes the form, and two constants fitted to the computed curve fix the rest. The expression {% katex() %}e/(1 + c/\ln^2(w/w_0)){% end %}, with {% katex() %}c = 30.6{% end %} and {% katex() %}w_0 = 0.07{% end %}, matches the computed curve within 0.46% for every window from 10 to 400 dead times. The computed values there include 1.719 at 100 and 1.938 at 400. Toward shorter windows it errs low, by 1.4% at five dead times and 2.7% at the default 3.33. At the default the two approximations bracket the truth from opposite sides: 0.891 from the asymptotic form and 0.946 from the closed form, against a computed 0.916.
 
@@ -649,7 +649,7 @@ Each criterion names an observation on a real cluster that would refute this pos
 
 **Claim.** The scaling law and the window-proof delay of e dead times are exact for the idealized loop.
 - *Assumption:* no sampling, rounding, tolerance, floor or ceiling, and an upward step from rest.
-- *Failure mode:* the deployed loop adds a sampling delay of about 10 seconds to each branch; the agreement in the boundary figures is evidence for the correction, short of a proof.
+- *Failure mode:* the deployed loop adds a sampling delay of about 10 seconds to each branch; the agreement in the boundary figures is evidence for the correction and does not prove it.
 
 **Claim.** Removing the window does not rescue a threshold far below the dead time.
 - *Assumption:* the controller's sync and the metric refresh add a delay to the down branch.

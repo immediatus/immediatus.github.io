@@ -3,7 +3,7 @@ authors = ["Yuriy Polyulya"]
 title = "The Constraint Sequence Framework"
 description = "A synthesis of Theory of Constraints, causal inference, reliability engineering, and second-order cybernetics into a unified methodology for engineering systems under resource constraints. The framework provides formal constraint identification, causal validation protocols, investment thresholds, dependency ordering, and explicit stopping criteria. It adds what existing methodologies leave out, the meta-constraint: the optimization workflow itself competes for the same resources as the system being optimized."
 date = 2025-12-27
-updated = 2026-12-13
+updated = 2026-12-19
 slug = "microlearning-platform-part6-meta-framework"
 
 [taxonomies]
@@ -938,7 +938,7 @@ Other constraints have completion states:
 - Trust constraint resolved: Reliability exceeds threshold
 - Economics constraint resolved: Unit costs sustainable
 
-The meta-constraint has no completion state. As long as optimization occurs, the optimization workflow consumes resources. The act of checking whether to continue optimizing is itself optimization overhead.
+The meta-constraint never resolves in this way, because the check on whether to continue is itself part of the workflow it bounds.
 
 This is the strange loop Hofstadter described: a hierarchy where moving through levels eventually returns to the starting point.
 
@@ -1331,7 +1331,7 @@ Encoding delay revenue impact at the creator cliff, using Part 3's step-function
 | 60-120s | 15% | 225 | $129K/year |
 | >120s | 65% | 975 | $559K/year |
 
-The hypothesized Weibull form is sharper than these tiers. At 120s encoding delay: \\(F_c(120\text{s}) = 1 - \exp[-(120/90)^{4.5}] = 97.4\\%\\), against the step function's 65%, and across the 60-120s tier it rises from 14.9% to 97.4%, so the table's dollar figures are the conservative reading. The creator pipeline qualifies as an Existence Constraint: without creators, there is no content; without content, there are no viewers; without viewers, there is no platform.
+The hypothesized Weibull form is sharper than these tiers. At 120s encoding delay: \\(F_c(120\text{s}) = 1 - \exp[-(120/90)^{4.5}] = 97.4\\%\\), against the step function's 65%, and across the 60-120s tier it rises from 14.9% to 97.4%, so the table's dollar figures are the conservative reading. The creator pipeline qualifies as an Existence Constraint, since everything downstream needs creators first.
 
 ---
 
@@ -1486,7 +1486,7 @@ The six-constraint sequence for the microlearning platform: Physics (latency) to
 | Trust to Economics | Economics optimization assumes functioning system; cost-cutting a broken system is premature optimization |
 | Economics to Meta | Meta-optimization applies only after system is economically viable |
 
-Resolving a successor constraint before its predecessor yields diminished ROI: the improvement exists but cannot flow through the still-binding predecessor.
+Work on a successor before its predecessor is resolved earns the diminished ROI described above.
 
 ---
 

@@ -3,7 +3,7 @@ authors = ["Yuriy Polyulya"]
 title = "Optimization and the Ceiling No Retry Can Raise"
 description = "Ask one agent whether to keep funding a failing project and it usually says no. Put a small crowd of them in a room, agreeing with each other in a circle, and the answer flips to yes almost every time. Knowing when to stop has a theory of its own, and a crowd can talk itself out of the one instinct any of its members had alone. The series' running case closes here too, with the bill for all this trust-but-verify machinery."
 date = 2026-09-05
-updated = 2026-12-13
+updated = 2026-12-19
 slug = "portable-mind-part4-the-portability-gap"
 draft = false
 
@@ -963,7 +963,7 @@ A guarantee that stops covering what it never proved, and a self-check that cann
 
 That is the multi-agent instance of the exact structure this series has spent four posts proving at the single-agent scale. A verification signal only counts as a check when it draws on something the thing it is checking could not also have corrupted. Ashby's bound, the data-processing inequality, and the asymmetric-updating divergence are each a proof that, for their respective properties, no internally-generated signal clears that bar by default. Loeb's theorem is the one place either series has a proof that no signal ever could, regardless of how the system is built.
 
-Independence Illusion's caution about its correlation-quality function, offered explicitly as that post's construction, is the same caution carried here: the multi-agent case is real and measured, still short of a closed-form theorem the way the single-agent Awareness case is.
+Independence Illusion's caution about its correlation-quality function, offered explicitly as that post's construction, is the same caution carried here: the multi-agent case is real and measured, and it has no closed-form theorem of the kind the single-agent Awareness case has.
 
 One further question follows both series, and neither one alone had answered it: why not simply check whether enough checking has already been done? [The Meta-Constraint This Series Never Priced](@/blog/2026-08-19/index.md) already has the answer, from a third series on this blog, and it generalizes here without alteration. Deciding how much verification is enough is itself a decision, with its own cost, that would need its own check: a regress. Formal metareasoning research resolves that regress with no exact solution, only a practical, cheap, admittedly approximate cap {{ cite(ref="11", title="Russell, S. & Wefald, E. (1991). Principles of Metareasoning, Artificial Intelligence 49(1-3), 361-395") }}.
 
@@ -1075,7 +1075,7 @@ The series has accumulated one artifact across the four posts that introduce its
 
 The Exact-versus-Approximate field carries the three-layer discipline into every entry. Read across the five in sequence, it tells the story of the series in miniature.
 
-Every formal proposition is exact and substrate-free at Layer 1. Every mapping of a theorem onto its measured failures is a Layer 2 fit. Every claim that a human failure and an agent failure are one phenomenon is a Layer 3 estimate, offered as one, with Putnam's reversal of multiple realizability attached. The Awareness entry adds the further distinction that even the theorem's reach into deployed language models is an analogy, short of an application.
+Every formal proposition is exact and substrate-free at Layer 1. Every mapping of a theorem onto its measured failures is a Layer 2 fit. Every claim that a human failure and an agent failure are one phenomenon is a Layer 3 estimate, offered as one, with Putnam's reversal of multiple realizability attached. The Awareness entry adds the further distinction that even the theorem's reach into deployed language models is an analogy.
 
 Five negative verdicts, and not one of them is an insult to systems that resolve hard tasks. Each is a precise statement that one specific property fails in the direction its own theorem predicts and its own study measures.
 

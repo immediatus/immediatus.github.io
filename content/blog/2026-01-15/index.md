@@ -3,7 +3,7 @@ authors = ["Yuriy Polyulya"]
 title = "Why Edge Is Not Cloud Minus Bandwidth"
 description = "At the edge, a radio transmission costs 100x more energy than a local computation, and the network may be unreachable for hours. The formal foundation starts with Markov chains for contested connectivity. From there it can say when local autonomy mathematically beats cloud control, and what keeps autonomous control loops stable when they can't phone home."
 date = 2026-01-15
-updated = 2026-12-13
+updated = 2026-12-19
 slug = "autonomic-edge-part1-contested-connectivity"
 
 [taxonomies]
@@ -256,7 +256,7 @@ The "send everything to the cloud" model carries a hidden energy penalty: on mos
 
 **Design consequence**: The {% term(url="#term-inversion", def="Availability threshold above which partition-first architecture outperforms cloud-first; derived from the edge-utility equals cloud-utility crossover condition") %}inversion threshold{% end %} \\(\tau^\*\\) from {% term(url="#prop-2", def="Inversion Threshold: partition-first architecture yields higher expected utility than cloud-native patterns when disconnection probability exceeds the threshold") %}Proposition 2{% end %} has an energy analog. Even when \\(P(C(t)=0) < \tau^\*\\) and distributed autonomy does not strictly dominate cloud control on latency or capability grounds, it may still dominate on energy grounds if {% katex() %}n_c < 1/\rho_{\text{energy}}{% end %}. At the edge, physics mandates local compute as much as connectivity does.
 
-*Watch out for*: \\(T_d\\) and \\(T_s\\) must be measured on the actual hardware at operating temperature; if \\(\rho_{\text{energy}}\\) is estimated from datasheets, thermal throttling at high CPU load can double \\(T_d\\), halving the dominance threshold and reclassifying algorithms from local-dominant to radio-optimal.
+\\(T_d\\) and \\(T_s\\) must be measured on the actual hardware at operating temperature; if \\(\rho_{\text{energy}}\\) is estimated from datasheets, thermal throttling at high CPU load can double \\(T_d\\), halving the dominance threshold and reclassifying algorithms from local-dominant to radio-optimal.
 
 **Illustrative hardware parameters** (order-of-magnitude estimates consistent with representative datasheets for each platform class; not measured values; calibrate \\(T_d\\) and \\(T_s\\) for the target hardware):
 
@@ -346,7 +346,7 @@ State resets are **absent**: the error history \\(x\\) is continuous across mode
 | L3 (nominal) | 5 s | 0.50 | 0.43 | \\(4.2\sigma\\) |
 | L2 (reduced sensing) | 8 s | 0.38 | 0.32 | \\(3.5\sigma\\) |
 | L1 (thermal throttle) | 10 s | 0.33 | 0.28 | \\(2.8\sigma\\) |
-| L0 (monitoring only) | 60 s | 0 |: |: |
+| L0 (monitoring only) | 60 s | 0 | n/a | n/a |
 
 A fault at \\(3.2\sigma\\) lies safely inside {% katex() %}\mathcal{R}_{L3}{% end %} (diameter \\(4.2\sigma\\)) and is correctable. The **identical fault** under L1 thermal throttle exceeds {% katex() %}\mathcal{R}_{L1}{% end %} (diameter \\(2.8\sigma\\)), and the healing loop diverges without a prior gain reduction. A guardrail that checks the target region before each transition would catch this and derate the gain first.
 
@@ -604,7 +604,7 @@ For {% katex() %}k_\mathcal{N} = 0.62{% end %} *(illustrative value)* ({% term(u
 
 2. **Conflict cascade**: Two clusters independently allocate the same exclusive resource. Upon reconnection, one allocation must be revoked, which can cascade to dependent decisions. When {% katex() %}|\text{conflicts}| \cdot C_{\text{revoke}} > \beta_{\text{assumed}}{% end %}, partition-first yields *lower* utility than blocking. The \\(\beta\\) estimate must account for semantic conflict cost as well as data merge cost.
 
-*Watch out for*: \\(\tau^\*\\) is derived under the assumption that \\(\rho(p)\\) is monotonically increasing, if the MAC protocol has a saturation regime where heavy jamming briefly reduces contention (e.g., TDMA collapses cleanly rather than thrashing), the utility crossing may be non-unique and the single-threshold model will underestimate the true crossover, leaving the system in cloud-native architecture past the actual inversion point.
+\\(\tau^\*\\) is derived under the assumption that \\(\rho(p)\\) is monotonically increasing, if the MAC protocol has a saturation regime where heavy jamming briefly reduces contention (e.g., TDMA collapses cleanly rather than thrashing), the utility crossing may be non-unique and the single-threshold model will underestimate the true crossover, leaving the system in cloud-native architecture past the actual inversion point.
 
 ### Game-Theoretic Extension: Adversarial Inversion Threshold
 
@@ -795,7 +795,7 @@ As \\(r_c \to 0\\): the bound approaches \\(U_0\\): almost any reconciliation co
 
 > **Empirical status**: The decay rates \\(\lambda_c\\) (0.07 *(illustrative value)* for {% term(url="#scenario-convoy", def="12-vehicle autonomous ground convoy in contested mountainous terrain; active electronic warfare requires autonomous operation at every command level") %}CONVOY{% end %} position, 0.14 *(illustrative value)* for {% term(url="#scenario-raven", def="47-drone surveillance swarm; loses backhaul mid-mission and must maintain coordinated operations without command authority") %}RAVEN{% end %} collision) and the \\(\beta/U_0 = 0.05\\) *(illustrative value)* reconciliation ratio are calibrated from scenario-specific field estimates; actual values are system-dependent and should be measured from reconnection logs before concluding that a threshold exists or does not exist for a given data class.
 
-*Watch out for*: \\(\lambda_c\\) must be calibrated from observed value loss in the field rather than from design specifications; if a data class is assigned a lower \\(\lambda_c\\) than its true decay rate warrants, the threshold-existence condition \\(\beta \geq U_0(1-r_c)\\) may be satisfied on paper while the actual AoI behavior places the system in the unconditional edge-first regime, and the mistaken threshold will delay the switch past the true inversion point.
+\\(\lambda_c\\) must be calibrated from observed value loss in the field rather than from design specifications; if a data class is assigned a lower \\(\lambda_c\\) than its true decay rate warrants, the threshold-existence condition \\(\beta \geq U_0(1-r_c)\\) may be satisfied on paper while the actual AoI behavior places the system in the unconditional edge-first regime, and the mistaken threshold will delay the switch past the true inversion point.
 
 #### Value-Density Routing
 
@@ -821,7 +821,7 @@ where {% katex() %}\mathrm{size}(m){% end %} is the transmission size in bytes. 
 
 **Multi-class implementation**: Partition messages into priority classes {% katex() %}\mathcal{C}_{\mathrm{hard}} \succ \mathcal{C}_{\mathrm{tactical}} \succ \mathcal{C}_{\mathrm{soft}}{% end %} using static \\(\lambda_c\\) thresholds. Within each class, sort by \\(\nu(m, \Delta_m)\\). Head-of-line blocking rules: {% katex() %}\mathcal{C}_{\mathrm{hard}}{% end %} messages with \\(\Delta_m > D_c/2\\) pre-empt any lower class unconditionally, because the deadline is approaching and no soft-class transmission can recover the lost value.
 
-*Watch out for*: the proposition assumes independent value decay for each message; when messages form bundles where a correction or context packet has no value without its anchor (a position fix without its associated reference frame, for instance), greedy single-message ordering can transmit the high-\\(\lambda_c\\) correction while the low-\\(\lambda_c\\) anchor is deferred, delivering a useless message at the cost of a useful one.
+The proposition assumes independent value decay for each message; when messages form bundles where a correction or context packet has no value without its anchor (a position fix without its associated reference frame, for instance), greedy single-message ordering can transmit the high-\\(\lambda_c\\) correction while the low-\\(\lambda_c\\) anchor is deferred, delivering a useless message at the cost of a useful one.
 
 #### Criticality-Aware TTL
 
@@ -922,9 +922,9 @@ Nodes A (sensor, +500ms fast clock), B (actuator, accurate clock), C (command, a
 | Time | Event | Physical stamp | HLC stamp | DVV dot | Notes |
 | ---: | :--- | ---: | :--- | :--- | :--- |
 | real 0ms | A detects target, emitting \\(E_1\\) | 500ms (A fast) | (500ms, 0) | (A, 1) | A's clock is 500ms ahead |
-| real 50ms | B receives \\(E_1\\); B's HLC advances |: | (500ms, 0) |: | B inherits A's HLC on receipt |
+| real 50ms | B receives \\(E_1\\); B's HLC advances | n/a | (500ms, 0) | n/a | B inherits A's HLC on receipt |
 | real 200ms | B neutralizes, emitting \\(E_2\\) | 200ms (B accurate) | (500ms, 1) | {(A,1),(B,1)} | HLC = max(200ms, 500ms prev) + counter; DVV records causal dep on E_1 |
-| real 600ms | C reconnects; receives \\(E_2\\) first, then \\(E_1\\) |: |: |: | Network may deliver in any order |
+| real 600ms | C reconnects; receives \\(E_2\\) first, then \\(E_1\\) | n/a | n/a | n/a | Network may deliver in any order |
 
 **Without HLC+DVV (physical-time only)**:
 - C sorts by physical stamp: {% katex() %}E_2(200\,\text{ms}) < E_1(500\,\text{ms}){% end %}, a **causal inversion**: Target Neutralized processed before Target Detected.
@@ -940,7 +940,7 @@ Nodes A (sensor, +500ms fast clock), B (actuator, accurate clock), C (command, a
 
 The 500ms clock error on Node A is entirely absorbed by the HLC's {% katex() %}\max{% end %} rule: B's HLC advances to match A's, making \\(E_2\\)'s HLC timestamp strictly greater than \\(E_1\\)'s. Physical-time inversion is impossible under this construction for any {% katex() %}\varepsilon \leq D_{\mathrm{fire}}^{\mathrm{TTL}}/2 = 2.3\,\text{s}{% end %}, so for fire control events the drift bound is over two seconds instead of 500ms.
 
-*Watch out for*: the guarantee requires the DVV dependency to be explicitly recorded at the time the causal event is generated; if a node emits \\(E_2\\) before receiving acknowledgment that \\(E_1\\) was applied (for instance, under a concurrent-write optimization that skips DVV population when the predecessor is "assumed delivered"), the pending buffer has no entry to wait on, and causal inversion is not prevented.
+The guarantee requires the DVV dependency to be explicitly recorded at the time the causal event is generated; if a node emits \\(E_2\\) before receiving acknowledgment that \\(E_1\\) was applied (for instance, under a concurrent-write optimization that skips DVV population when the predecessor is "assumed delivered"), the pending buffer has no entry to wait on, and causal inversion is not prevented.
 
 ### Architectural Response: Hierarchical Edge Tiers
 
@@ -1371,7 +1371,7 @@ For {% term(url="#scenario-convoy", def="12-vehicle autonomous ground convoy in 
 | :--- | :---: | :---: | :---: |
 | \\(\mathbb{E}[T_\mathcal{N}]\\) | 6.67 hr | 6.67 hr | 0% |
 | SD\\([T_\mathcal{N}]\\) | 6.67 hr | 11.26 hr | \\(-69\\%\\) |
-| CV | 1.00 | 1.69 |: |
+| CV | 1.00 | 1.69 | n/a |
 | P95 | 20.0 hr | 27.1 hr | \\(-35\\%\\) |
 
 > The means match by calibration, but the tails diverge. An architecture sized for a 20-hour self-sufficiency window (CTMC P95) will fail to cover 5% of actual partitions that last up to 27 hours. The 7-hour gap is the difference between a system that survives extended jamming and one that runs out of local state before connectivity returns.
@@ -1631,7 +1631,7 @@ The Schmitt-trigger hysteresis here operates on regime-level \\(C(t)\\) at minut
 
 > **Empirical status**: The hysteresis half-widths \\(\delta_h = 0.08\\) *(illustrative value)* and \\(\delta_h = 0.05\\) *(illustrative value)* and the burst fraction \\(\pi_B = 0.12\\) *(illustrative value)* are calibrated from {% term(url="#scenario-convoy", def="12-vehicle autonomous ground convoy in contested mountainous terrain; active electronic warfare requires autonomous operation at every command level") %}CONVOY{% end %} field measurements; deployments with different burst statistics or regime boundary positions require recalibration; set \\(\delta_h \\geq\\) measured \\(\pi_B\\) at each boundary.
 
-*Watch out for*: \\(\delta_h\\) is calibrated under the assumption that burst statistics are stationary; if an adversary shifts from random jamming to correlated burst patterns, the measured \\(\pi_B\\) from peacetime telemetry underestimates the effective burst fraction during attack, and transitions that the dead band should absorb will cross the downward threshold, producing mode-switching during the exact scenario the hysteresis was designed to prevent.
+\\(\delta_h\\) is calibrated under the assumption that burst statistics are stationary; if an adversary shifts from random jamming to correlated burst patterns, the measured \\(\pi_B\\) from peacetime telemetry underestimates the effective burst fraction during attack, and transitions that the dead band should absorb will cross the downward threshold, producing mode-switching during the exact scenario the hysteresis was designed to prevent.
 
 ---
 
@@ -1654,7 +1654,7 @@ The Schmitt-trigger hysteresis here operates on regime-level \\(C(t)\\) at minut
 
 *Under the Weibull semi-Markov model ({% term(url="#def-12", def="Connectivity Markov Chain: semi-Markov model with Weibull sojourn times for each connectivity regime (Connected/Degraded/Intermittent/None)") %}Definition 12{% end %}), {% katex() %}\pi^{\mathrm{SM}}{% end %} is computed via the stationary formula; for {% term(url="#scenario-convoy", def="12-vehicle autonomous ground convoy in contested mountainous terrain; active electronic warfare requires autonomous operation at every command level") %}CONVOY{% end %} with {% katex() %}k_\mathcal{N} = 0.62{% end %} *(illustrative value)* calibrated to preserve {% katex() %}\mathbb{E}[T_\mathcal{N}]{% end %}, the regime fractions are unchanged. However, the P95 self-sufficiency requirement extends from 20 hr *(illustrative value)* to 27.1 hr *(theoretical bound under illustrative Weibull parameters)* ({% term(url="#def-13", def="Weibull Partition Duration Model: replaces the memoryless Markov model with Weibull-distributed sojourn times to capture the heavy tail of long blackouts") %}Definition 13{% end %}), and resource buffer sizing must reflect this even though the boundary conditions themselves remain satisfied.*
 
-*Watch out for*: \\(\pi\\) is estimated as the long-run stationary distribution, which requires the connectivity process to be ergodic over the observation window; if the environment has a diurnal or seasonal cycle (e.g., terrain masking that varies with convoy route), a short observation period will yield a biased \\(\pi\\) that overstates one regime and understates another, placing the architecture in the wrong tier.
+\\(\pi\\) is estimated as the long-run stationary distribution, which requires the connectivity process to be ergodic over the observation window; if the environment has a diurnal or seasonal cycle (e.g., terrain masking that varies with convoy route), a short observation period will yield a biased \\(\pi\\) that overstates one regime and understates another, placing the architecture in the wrong tier.
 
 ### Architectural Response: Fog Computing Layers
 
@@ -2920,7 +2920,7 @@ degraded, L0 could not re-initialize because its required allocator was in a cra
 
 **Multi-failure note**: When power degradation (L0), connectivity partition ({% katex() %}\Xi = \mathcal{N}{% end %}), and clock drift coincide simultaneously, {% term(url="#prop-8", def="Hardened Hierarchy Fail-Down: failure of a capability level cannot cause failure of any lower level") %}Proposition 8{% end %} applies in sequence: a hardware veto fires first, freezing all actuator commands; the MAPE-K loop then operates in read-only diagnostic mode until power recovers above L1 threshold.
 
-*Watch out for*: the proposition requires that dependency isolation is verified statically at link time; if any L0 component uses dynamic dispatch (function pointers resolved at runtime, vtables, or plugin interfaces) the static symbol-dependency graph cannot confirm the absence of upward references, and the fail-down guarantee is unverifiable regardless of whether the code actually contains an upward dependency.
+The proposition requires that dependency isolation is verified statically at link time; if any L0 component uses dynamic dispatch (function pointers resolved at runtime, vtables, or plugin interfaces) the static symbol-dependency graph cannot confirm the absence of upward references, and the fail-down guarantee is unverifiable regardless of whether the code actually contains an upward dependency.
 
 ### Expected Capability Under Contested Connectivity
 

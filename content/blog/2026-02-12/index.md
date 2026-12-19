@@ -3,7 +3,7 @@ authors = ["Yuriy Polyulya"]
 title = "Anti-Fragile Decision-Making at the Edge"
 description = """Resilience returns you to baseline; anti-fragility means coming out better than you went in. Once that distinction is formal, it shows why anti-fragile policies win under fleet-wide policy competition. Bandit and Bayesian updates are the machinery that makes improvement possible, with a caveat: the math only works if you defined success before the failure happened."""
 date = 2026-02-12
-updated = 2026-12-13
+updated = 2026-12-19
 slug = "autonomic-edge-part5-antifragile-decisions"
 draft = false
 
@@ -193,7 +193,7 @@ Alert if occupancy falls below 0.95 *(illustrative value)*, which means the syst
 
 **{% term(url="@/blog/2026-01-15/index.md#scenario-raven", def="47-drone surveillance swarm; loses backhaul mid-mission and must maintain coordinated operations without command authority") %}RAVEN{% end %} example**: Set {% katex() %}V(x) = \sum_i (h_i - h_{\text{target}})^2{% end %} (aggregate altitude error across the swarm). With {% katex() %}\alpha = 0.5\ \text{s}^{-1}{% end %} *(illustrative value)* and \\(N = 10\\) *(illustrative value)* {% term(url="@/blog/2026-01-22/index.md#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}gossip{% end %} samples for the \\(\dot{V}\\) estimate, each learning cycle costs 10 scalar comparisons per drone *(theoretical bound under illustrative parameters)*. Basin occupancy below 0.95 *(illustrative value)* triggers a learning-rate rollback.
 
-*Watch out for*: the SOE and Lyapunov constraints must be configured before the first stress event, not calibrated from observed stress outcomes; a system that derives \\([\theta_{\min}, \theta_{\max}]\\) and \\(\alpha\\) from early partition data can enter a regime where the bounds themselves track toward instability, because the early data reflects the unprotected learning trajectory rather than a pre-specified safety envelope. The boundary conditions must come from domain analysis of the physical system, never from the learning history.
+The SOE and Lyapunov constraints must be configured before the first stress event, not calibrated from observed stress outcomes; a system that derives \\([\theta_{\min}, \theta_{\max}]\\) and \\(\alpha\\) from early partition data can enter a regime where the bounds themselves track toward instability, because the early data reflects the unprotected learning trajectory rather than a pre-specified safety envelope. The boundary conditions must come from domain analysis of the physical system, never from the learning history.
 
 <span id="def-psi"></span>
 
@@ -633,11 +633,11 @@ Stress events (failures, resource spikes, partition transitions) carry more info
 
 *Proof*: Direct application of Shannon information theory. Self-information is defined as \\(I(x) = -\log P(x)\\), which is the fundamental measure of surprise associated with observing event \\(x\\).
 
-*Watch out for: the information measure assumes {% katex() %}P(\text{failure}){% end %} is drawn from a stationary distribution; in adversarial settings, the adversary controls the jamming schedule and can drive {% katex() %}P(\text{failure}){% end %} from {% katex() %}10^{-3}{% end %} to {% katex() %}10^{-1}{% end %}, cutting Shannon surprise to one third while increasing actual impact and causing the learning system to deprioritize its most dangerous threats; substitute the action-correlation CUSUM ({% term(url="#def-84", def="Adversarial Non-Stationarity Detector: CUSUM-based change detector that fires when environment transition rates shift, triggering bandit policy re-evaluation") %}Definition 84{% end %}) for real-time prioritization in contested environments, where the adversarial signature is correlation between defender actions and \\(Q\\)-changes rather than event rarity.*
+*The information measure assumes {% katex() %}P(\text{failure}){% end %} is drawn from a stationary distribution; in adversarial settings, the adversary controls the jamming schedule and can drive {% katex() %}P(\text{failure}){% end %} from {% katex() %}10^{-3}{% end %} to {% katex() %}10^{-1}{% end %}, cutting Shannon surprise to one third while increasing actual impact and causing the learning system to deprioritize its most dangerous threats; substitute the action-correlation CUSUM ({% term(url="#def-84", def="Adversarial Non-Stationarity Detector: CUSUM-based change detector that fires when environment transition rates shift, triggering bandit policy re-evaluation") %}Definition 84{% end %}) for real-time prioritization in contested environments, where the adversarial signature is correlation between defender actions and \\(Q\\)-changes rather than event rarity.*
 
 **Corollary 6**. *{% term(url="#def-79", def="System property where performance improves after stress exposure, beyond mere recovery; each failure event yields better-calibrated parameters, so the system at day 30 outperforms the system at day 1") %}Anti-fragile{% end %} systems should systematically capture and analyze rare events, as these provide the highest-value learning opportunities per occurrence.*
 
-*Watch out for*: the information measure \\(I = -\log_2 P(\text{failure})\\) treats stress events as drawn from a fixed marginal distribution, so measured information content is valid only in stationary environments; in adversarial settings where the adversary controls event frequency, the adversary can suppress \\(I\\) to near zero by making harmful events common, which makes the most dangerous stress appear informationally cheap and therefore de-prioritized for learning, which is precisely the inverse of its actual learning value.
+The information measure \\(I = -\log_2 P(\text{failure})\\) treats stress events as drawn from a fixed marginal distribution, so measured information content is valid only in stationary environments; in adversarial settings where the adversary controls event frequency, the adversary can suppress \\(I\\) to near zero by making harmful events common, which makes the most dangerous stress appear informationally cheap and therefore de-prioritized for learning, which is precisely the inverse of its actual learning value.
 
 **Design principle**: Instrument stress events comprehensively. When things break, log system state immediately before failure, the sequence of events that led there, components involved in the cascade, recovery actions attempted and their results, and the final state after recovery or degradation.
 
@@ -982,7 +982,7 @@ If UCB is already deployed and the environment turns adversarial mid-mission, th
 
 > **Empirical status**: The {% katex() %}O(\sqrt{TK \ln T}){% end %} bound is a worst-case theoretical guarantee from Auer et al. (2002); real UCB performance on edge mission profiles typically falls well below this ceiling when arm reward gaps are large, and the 19% figure for {% term(url="@/blog/2026-01-15/index.md#scenario-raven", def="47-drone surveillance swarm; loses backhaul mid-mission and must maintain coordinated operations without command authority") %}RAVEN{% end %} at \\(T=1000\\) is illustrative for \\(K=5\\) equal-gap arms; actual regret depends on the gap distribution measured in field trials.
 
-*Watch out for*: the \\(O(\sqrt{TK \ln T})\\) bound is derived under the assumption that each arm's reward distribution is fixed and independent of the algorithm's history; an adversary who observes arm selection frequencies can target the arm UCB is converging toward, shifting its reward distribution downward and forcing UCB to re-converge, producing regret that grows linearly in \\(T\\) rather than sub-linearly, with no bound of the form \\(O(\sqrt{T})\\) provable in adversarial regimes regardless of how large \\(T\\) grows.
+The \\(O(\sqrt{TK \ln T})\\) bound is derived under the assumption that each arm's reward distribution is fixed and independent of the algorithm's history; an adversary who observes arm selection frequencies can target the arm UCB is converging toward, shifting its reward distribution downward and forcing UCB to re-converge, producing regret that grows linearly in \\(T\\) rather than sub-linearly, with no bound of the form \\(O(\sqrt{T})\\) provable in adversarial regimes regardless of how large \\(T\\) grows.
 
 <span id="term-exp3"></span>
 
@@ -1087,7 +1087,7 @@ Any pure \\(\pi_D\\) is a degenerate mixed policy, so {% katex() %}\min_{\tau} V
 
 **Operational consequence**: \\(\sigma^\*\\) assigns positive probability to all \\(K\\) healing actions. The adversary cannot predict the exact response action and cannot exploit any specific recovery window. This is the formal justification for {% term(url="#term-exp3", def="Exponential Weights algorithm for adversarial bandits; maintains permanent randomized exploration with minimax regret even against an adversary who adapts to past selections") %}EXP3{% end %}'s permanent randomization in contested environments.
 
-*Watch out for*: the minimax theorem establishes existence of \\(\sigma^\*\\) but not its computability from a finite observation record; in practice, the adversary observes a finite sample of actions and infers the mixed-strategy probabilities from that sample, so a mission with small \\(T\\) gives the adversary insufficient data to identify \\(\sigma^\*\\), but also gives EXP3-IX insufficient data to have converged to it, so both the guarantee and the vulnerability are weaker than the asymptotic theorem implies for short missions.
+The minimax theorem establishes existence of \\(\sigma^\*\\) but not its computability from a finite observation record; in practice, the adversary observes a finite sample of actions and infers the mixed-strategy probabilities from that sample, so a mission with small \\(T\\) gives the adversary insufficient data to identify \\(\sigma^\*\\), but also gives EXP3-IX insufficient data to have converged to it, so both the guarantee and the vulnerability are weaker than the asymptotic theorem implies for short missions.
 
 ---
 
@@ -1166,7 +1166,7 @@ since {% katex() %}K \leq T \Rightarrow \ln K \leq \ln T{% end %}. This bound ho
 
 > **Empirical status**: The bound \\(R_T^{\mathrm{IX}} \leq 180\\) for {% term(url="@/blog/2026-01-15/index.md#scenario-raven", def="47-drone surveillance swarm; loses backhaul mid-mission and must maintain coordinated operations without command authority") %}RAVEN{% end %} (\\(K=5\\), \\(T=1000\\)) is a worst-case theoretical ceiling; observed regret in {% term(url="@/blog/2026-01-15/index.md#scenario-raven", def="47-drone surveillance swarm; loses backhaul mid-mission and must maintain coordinated operations without command authority") %}RAVEN{% end %} simulation trials runs 40–70% below this bound because arm reward gaps are not worst-case equal, and the figure scales with arm count and horizon length for other deployment profiles.
 
-*Watch out for*: the \\(O(\sqrt{TK \ln K})\\) bound scales as \\(\sqrt{K}\\) in arm count, so a deployment that increases \\(K\\) from 5 to 20 arms nearly triples the regret constant (about \\(2.7\times\\)) without changing the mission horizon; an arm-count increase that appears to add decision flexibility in fact makes the bound vacuous at short mission durations, and the correct design discipline is to pre-commit arm granularity from the regret budget before selecting the number of arms rather than adding arms and then checking whether the bound is satisfied.
+The \\(O(\sqrt{TK \ln K})\\) bound scales as \\(\sqrt{K}\\) in arm count, so a deployment that increases \\(K\\) from 5 to 20 arms nearly triples the regret constant (about \\(2.7\times\\)) without changing the mission horizon; an arm-count increase that appears to add decision flexibility in fact makes the bound vacuous at short mission durations, and the correct design discipline is to pre-commit arm granularity from the regret budget before selecting the number of arms rather than adding arms and then checking whether the bound is satisfied.
 
 > **Adversarial Regret Model: Operational Envelope.** The {% katex() %}O(\sqrt{T}){% end %} regret bound of {% term(url="#prop-60", def="EXP3-IX Regret Bound: EXP3-IX achieves minimax expected regret against any adaptive adversary, matching the deterministic lower bound") %}Proposition 60{% end %} holds under the following conditions. **Network jitter** {% katex() %}< 2\sigma_{\text{jitter}}{% end %} where {% katex() %}\sigma_{\text{jitter}}{% end %} is the transport delay std from {% term(url="@/blog/2026-01-29/index.md#def-37", def="Stochastic Transport Delay Model: one-way transport delay distributed as LogNormal under connected and degraded regimes, with heavy-tailed Pareto distribution under denied conditions") %}Definition 37{% end %} in *[Self-Healing Without Connectivity](@/blog/2026-01-29/index.md)*: at jitter above 200 ms (95th percentile), the delayed-feedback buffer ({% term(url="#def-85", def="Delayed-Feedback EXP3-IX: bandit variant with a pending-reward buffer handling delayed observations up to a number of rounds equal to the expected partition duration") %}Definition 85{% end %}) overflows and regret guarantees degrade to {% katex() %}O(T^{2/3}){% end %} rather than {% katex() %}O(\sqrt{T}){% end %}. **Packet loss** {% katex() %}< 15\%{% end %}: above this threshold, the reward signal becomes too sparse for UCB-style exploration to converge within the decision horizon. **Non-stationarity rate** {% katex() %}\lambda_{\text{change}} < 0.1 \text{ Hz}{% end %}: faster environment changes require the Emergency Reset Protocol (see below). **Arm count** {% katex() %}K \leq 8{% end %}: beyond 8 arms, the exploration overhead dominates exploitation gains at the time scales available on ARM edge hardware.
 
@@ -1350,7 +1350,7 @@ The combined method reaches the convergence threshold at round 1279 versus the b
 
 > **Empirical status**: The 43% round-count reduction and the specific \\(\bar{K} = 3.5\\) figure are derived from {% term(url="@/blog/2026-01-15/index.md#scenario-raven", def="47-drone surveillance swarm; loses backhaul mid-mission and must maintain coordinated operations without command authority") %}RAVEN{% end %} simulation with 200 offline partition trials per capability level; the reduction scales with how well the offline prior matches field conditions and should be re-measured when the deployment environment differs significantly from the simulation regime.
 
-*Watch out for*: the \\(\sqrt{T - N_q}\\) savings from the warm-start prior require that the prior's arm weight concentrations are calibrated to field conditions as well as simulation conditions; a prior trained with different fault injection rates, terrain models, or RF environment models can concentrate weight on arms that are suboptimal in the field, and because the warm-start suppresses early exploration, the algorithm is slower to correct a wrong prior than it would be from a cold start, reaching the convergence threshold later rather than earlier when the prior is badly miscalibrated.
+The \\(\sqrt{T - N_q}\\) savings from the warm-start prior require that the prior's arm weight concentrations are calibrated to field conditions as well as simulation conditions; a prior trained with different fault injection rates, terrain models, or RF environment models can concentrate weight on arms that are suboptimal in the field, and because the warm-start suppresses early exploration, the algorithm is slower to correct a wrong prior than it would be from a cold start, reaching the convergence threshold later rather than earlier when the prior is badly miscalibrated.
 
 ---
 
@@ -1413,7 +1413,7 @@ where {% katex() %}\alpha_Q, \alpha_{\mathrm{corr}}{% end %} are the individual 
 
 > **Empirical status**: The threshold values \\(h_Q = 5\\), {% katex() %}\delta_Q = 0.2 \cdot q_{\mathrm{base}}{% end %}, and the 30–120 s {% term(url="@/blog/2026-01-15/index.md#scenario-convoy", def="12-vehicle autonomous ground convoy in contested mountainous terrain; active electronic warfare requires autonomous operation at every command level") %}CONVOY{% end %} regime-dwell figure are calibrated from simulation trials; the detection delay guarantee scales inversely with the margin \\(\delta - \delta_Q\\), so deployments with smaller regime-shift magnitudes than {% term(url="@/blog/2026-01-15/index.md#scenario-convoy", def="12-vehicle autonomous ground convoy in contested mountainous terrain; active electronic warfare requires autonomous operation at every command level") %}CONVOY{% end %}'s mountain terrain will see proportionally longer detection windows and must re-tune \\(h_Q\\) from at least 50 observed shift events.
 
-*Watch out for*: the detection delay bound \\((h_Q + O(1))/(\delta - \delta_Q)\\) diverges as \\(\delta \to \delta_Q^+\\): when the adversary produces shifts just barely above the sensitivity threshold, the bound becomes arbitrarily large, meaning the system eventually detects the shift but detection delay can exceed the dwell time of the new regime; in this marginal-shift case, reducing \\(h_Q\\) to lower detection delay trades directly against a higher false-alarm rate in steady state, and the right calibration requires measuring the actual regime-shift magnitude distribution from at least 50 observed events before setting the threshold.
+The detection delay bound \\((h_Q + O(1))/(\delta - \delta_Q)\\) diverges as \\(\delta \to \delta_Q^+\\): when the adversary produces shifts just barely above the sensitivity threshold, the bound becomes arbitrarily large, meaning the system eventually detects the shift but detection delay can exceed the dwell time of the new regime; in this marginal-shift case, reducing \\(h_Q\\) to lower detection delay trades directly against a higher false-alarm rate in steady state, and the right calibration requires measuring the actual regime-shift magnitude distribution from at least 50 observed events before setting the threshold.
 
 <span id="term-thompson"></span>
 
@@ -1507,7 +1507,7 @@ For \\(k_N = 0.3\\) at the same \\(\lambda_N\\) (very heavy tail), {% katex() %}
 
 > **Empirical status**: The \\(k_N = 0.62\\) shape parameter and the instantaneous/delayed bound values of 82 and 115 are calibrated from {% term(url="@/blog/2026-01-15/index.md#scenario-convoy", def="12-vehicle autonomous ground convoy in contested mountainous terrain; active electronic warfare requires autonomous operation at every command level") %}CONVOY{% end %} simulation; the {% katex() %}\sqrt{2}{% end %} overhead factor is a worst-case theoretical constant that holds for any \\(k_N > 0\\), but the actual inflation observed in field trials depends on how closely \\(B\\) matches the realized mean partition duration; re-calibrate \\(B\\) if field partition durations differ from the simulation estimate by more than 20%.
 
-*Watch out for*: the \\(\sqrt{2}\\) overhead factor requires \\(B = \lceil E[T_N] \rceil\\); when the batch window is set from a stale or biased estimate of the expected partition duration, the overhead factor can exceed \\(\sqrt{2}\\) by a factor proportional to \\(E[T_N]_{\text{true}}/B\\); a deployment where terrain or adversarial conditions cause partitions significantly longer than the simulation-estimated \\(E[T_N]\\) will find its batch window consistently too short, causing phantom zero-reward updates to accumulate faster than the buffer absorbs them and producing regret that grows worse than the \\(\sqrt{2}\\) bound guarantees.
+The \\(\sqrt{2}\\) overhead factor requires \\(B = \lceil E[T_N] \rceil\\); when the batch window is set from a stale or biased estimate of the expected partition duration, the overhead factor can exceed \\(\sqrt{2}\\) by a factor proportional to \\(E[T_N]_{\text{true}}/B\\); a deployment where terrain or adversarial conditions cause partitions significantly longer than the simulation-estimated \\(E[T_N]\\) will find its batch window consistently too short, causing phantom zero-reward updates to accumulate faster than the buffer absorbs them and producing regret that grows worse than the \\(\sqrt{2}\\) bound guarantees.
 
 <span id="def-86"></span>
 
@@ -1832,7 +1832,7 @@ In RAVEN, this means the safe action filter blocks any EXP3-IX exploration that 
 
 > As long as the safe action filter is active, the system cannot take an action whose gain-delay product crosses the phase-margin limit. This is the behavioral equivalent of a hard budget constraint: the bandit can optimize freely within the budget, but the filter is a hard wall it cannot cross regardless of what the reward signal suggests.
 
-*Watch out for*: the \\(K(a) \cdot \tau(a) < \pi/2\\) invariant is guaranteed only when \\(\tau(a)\\) reflects the current link latency; the filter's safe set is a function of real-time delay, so a node that caches \\(\tau(a)\\) from the last connectivity report and does not refresh it before each tick can admit actions that appeared safe at the design-time latency but exceed the phase margin at the higher latency present during a degraded link event, violating the invariant precisely when the system is under stress and the filter is needed most.
+The \\(K(a) \cdot \tau(a) < \pi/2\\) invariant is guaranteed only when \\(\tau(a)\\) reflects the current link latency; the filter's safe set is a function of real-time delay, so a node that caches \\(\tau(a)\\) from the last connectivity report and does not refresh it before each tick can admit actions that appeared safe at the design-time latency but exceed the phase margin at the higher latency present during a degraded link event, violating the invariant precisely when the system is under stress and the filter is needed most.
 
 <span id="prop-65"></span>
 
@@ -1854,7 +1854,7 @@ Under Gaussian adversarial perturbations {% katex() %}\eta_{\text{adv}} \sim \ma
 
 > **Empirical status**: The clip multiplier \\(k_{\text{clip}} = 3\\) and the \\(2.8\\,\sigma_r\\) adversarial spike magnitude are calibrated from {% term(url="@/blog/2026-01-15/index.md#scenario-raven", def="47-drone surveillance swarm; loses backhaul mid-mission and must maintain coordinated operations without command authority") %}RAVEN{% end %} simulation trials; the appropriate \\(k_{\text{clip}}\\) value depends on the ratio of the expected adversarial perturbation magnitude to the legitimate reward variance \\(\sigma_r\\); deployments with noisier legitimate rewards (larger \\(\sigma_r\\)) may need \\(k_{\text{clip}} < 3\\) to clip aggressive injections, and \\(\sigma_r\\) should be estimated from at least 200 pre-deployment observations to be reliable.
 
-*Watch out for*: the bias bound decays as a Gaussian tail probability under the \\(\eta_{\text{adv}} \sim \mathcal{N}(0, \sigma_{\text{adv}}^2)\\) assumption, when the adversary delivers impulse-shaped perturbations (a single-round spike rather than sustained Gaussian noise), the clipping boundary is either fully effective (the spike exceeds \\(k_{\text{clip}}\sigma_r\\) and is entirely clipped) or entirely ineffective (the spike falls below the threshold and is entirely admitted), making the per-round bias either zero or \\(k_{\text{clip}}\sigma_r + \delta_{\text{leg}}\\) rather than the smooth decay the Gaussian form implies, and an adversary who calibrates spike magnitude to just below \\(k_{\text{clip}}\sigma_r\\) can inject maximum per-round bias without triggering any clipping at all.
+The bias bound decays as a Gaussian tail probability under the \\(\eta_{\text{adv}} \sim \mathcal{N}(0, \sigma_{\text{adv}}^2)\\) assumption, when the adversary delivers impulse-shaped perturbations (a single-round spike rather than sustained Gaussian noise), the clipping boundary is either fully effective (the spike exceeds \\(k_{\text{clip}}\sigma_r\\) and is entirely clipped) or entirely ineffective (the spike falls below the threshold and is entirely admitted), making the per-round bias either zero or \\(k_{\text{clip}}\sigma_r + \delta_{\text{leg}}\\) rather than the smooth decay the Gaussian form implies, and an adversary who calibrates spike magnitude to just below \\(k_{\text{clip}}\sigma_r\\) can inject maximum per-round bias without triggering any clipping at all.
 
 > **Cognitive Map**: The defensive learning section inverts the anti-fragile intuition: an adversary can weaponize a system's learning against it. The three defense layers (reward clipping ({% term(url="#def-88", def="Clipped Reward Function: reward function with hard upper and lower bounds preventing extreme values from destabilizing bandit weight updates") %}Definition 88{% end %}), safe action filter ({% term(url="#def-89", def="Safe Action Filter: pre-execution check blocking any bandit-selected action that violates the hardware safety interlock or resource survival constraints") %}Definition 89{% end %}), and Safe-\\(\varepsilon\\)-Greedy with CUSUM trap detection ({% term(url="#def-90", def="Safe-Greedy Algorithm: bandit variant constraining exploration to actions passing the Safe Action Filter, guaranteeing the survival invariant") %}Definition 90{% end %})) each address a different attack vector. Reward clipping rejects large-magnitude adversarial signals. The safe filter prevents the learner from ever selecting a physically destabilizing action. The CUSUM trap detector responds to *favorable* trends with exploration rather than exploitation, denying the adversary the ability to funnel the system toward a predictable pattern. The survival invariant ({% term(url="#prop-64", def="Survival Invariant: Safe-Greedy keeps resource state above the critical threshold at all times by constraining exploration to actions that satisfy the resource survival bound") %}Proposition 64{% end %}) and adversarial rejection bound ({% term(url="#prop-65", def="Adversarial Rejection Bound: Safe Action Filter rejects adversarially-injected actions with high probability when the hardware interlock covers the relevant failure modes") %}Proposition 65{% end %}) give the formal guarantees.
 
@@ -1998,7 +1998,7 @@ p(\theta | D) = \frac{p(D | \theta) \cdot p(\theta)}{p(D)} \propto \text{likelih
 | Mean (known var) | Normal | Normal(\\(\mu_0\\), \\(\sigma_0^2\\)) | Normal(\\(\mu_n\\), \\(\sigma_n^2\\)) |
 | Transition rates | Exponential | Gamma | Gamma (with sufficient statistics) |
 
-**Applicability Conditions**: The Required column uses "Yes" for hard prerequisites and "~" for conditions that improve performance but are not strictly necessary.
+**Applicability Conditions** (Required column read as above):
 
 | Condition | Required | Notes |
 | :--- | :---: | :--- |
@@ -2048,7 +2048,7 @@ P(\text{partition in } \tau | x) = \sigma(w^T x + b)
 | Fleet correlation | % of fleet degraded, cluster connectivity | Current |
 | Historical | Same location partition history | Long-term |
 
-**Applicability Conditions**: The Required column uses "Yes" for hard prerequisites and "~" for conditions that improve performance but are not strictly necessary.
+**Applicability Conditions** (Required column read as above):
 
 | Condition | Required | Notes |
 | :--- | :---: | :--- |
@@ -2111,7 +2111,7 @@ The table below shows how the four resource weights shift across system states; 
 | Recovery | 0.40 | 0.15 | 0.05 | 0.40 |
 | Critical | 0.80 | 0.15 | 0.00 | 0.05 |
 
-**Applicability Conditions**: The Required column uses "Yes" for hard prerequisites and "~" for conditions that improve performance but are not strictly necessary.
+**Applicability Conditions** (Required column read as above):
 
 | Condition | Required | Notes |
 | :--- | :---: | :--- |
@@ -2198,7 +2198,7 @@ graph TD
 | L1 | Power < 20% OR Critical failure | Safety, minimal logging | All non-safety | Power > 30% + 120s stable |
 | L0 | Power < 5% OR Unrecoverable | Safe shutdown prep | All | Manual intervention |
 
-**Applicability Conditions**: The Required column uses "Yes" for hard prerequisites and "~" for conditions that improve performance but are not strictly necessary.
+**Applicability Conditions** (Required column read as above):
 
 | Condition | Required | Notes |
 | :--- | :---: | :--- |
@@ -2274,7 +2274,7 @@ graph LR
 | Resource allocation | 15% | 15% | Balanced cost |
 | Security detection | 20% | 0.1% | Miss is unacceptable |
 
-**Applicability Conditions**: The Required column uses "Yes" for hard prerequisites and "~" for conditions that improve performance but are not strictly necessary.
+**Applicability Conditions** (Required column read as above):
 
 | Condition | Required | Notes |
 | :--- | :---: | :--- |
@@ -2336,7 +2336,7 @@ Gate \\(G_i\\) passes iff all predicates \\(p\\) in phase \\(i\\) meet their thr
 
 *Threshold note*: The 70% healing success rate represents the empirically observed lower bound for acceptable healing reliability. Adjust this threshold based on your system's mission-criticality requirements - safety-critical systems should target 90%+, while lower-stakes systems may accept 60-70%.
 
-**Applicability Conditions**: The Required column uses "Yes" for hard prerequisites and "~" for conditions that improve performance but are not strictly necessary.
+**Applicability Conditions** (Required column read as above):
 
 | Condition | Required | Notes |
 | :--- | :---: | :--- |
@@ -2409,7 +2409,7 @@ graph TD
 | Clock | Time skew (\\(\pm 30\\)s) | Medium | Weekly | Single node |
 | Dependency | Downstream timeout | Medium | Daily | Service |
 
-**Applicability Conditions**: The Required column uses "Yes" for hard prerequisites and "~" for conditions that improve performance but are not strictly necessary.
+**Applicability Conditions** (Required column read as above):
 
 | Condition | Required | Notes |
 | :--- | :---: | :--- |
@@ -2478,7 +2478,7 @@ I_{\text{name}}: \forall s \in S: P(s) \Rightarrow Q(s)
 
 "For all states \\(s\\) where precondition \\(P\\) holds, postcondition \\(Q\\) must hold."
 
-**Applicability Conditions**: The Required column uses "Yes" for hard prerequisites and "~" for conditions that improve performance but are not strictly necessary.
+**Applicability Conditions** (Required column read as above):
 
 | Condition | Required | Notes |
 | :--- | :---: | :--- |

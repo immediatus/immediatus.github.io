@@ -3,7 +3,7 @@ authors = ["Yuriy Polyulya"]
 title = "The Phase MAPE-K Usually Skips"
 description = "In the middle of an incident, a proof that no scheduler can save you is poor company. What helps is physical: a redline that watches real memory headroom and how fast it is falling, an honest account of when autoscaling arrives in time, and a safety buffer sized like newsstand stock. Then comes the phase of the MAPE-K loop most systems skip, the one that learns from each incident before the next arrives."
 date = 2026-08-05
-updated = 2026-12-13
+updated = 2026-12-19
 slug = "no-safe-number-part2-provisioning-window"
 draft = false
 
@@ -32,7 +32,7 @@ Three instincts show up in that channel, every time, in some order:
 
 *The three instincts an on-call engineer reaches for during the incident, and which one, if any, this post actually validates.*
 
-The pool is still Post 1's pool: thirty-two slots, a heavy-task rate of roughly one in two thousand, light calls done in about half a second, reasoning traces holding a slot for about five minutes. It sediments to around 23% heavy occupancy at steady state as an ordinary consequence of Little's Law, short of an incident so far. What turns "so far" into the channel filling up is the question this post answers, option by option, with each answer checked.
+The pool is still Post 1's pool: thirty-two slots, a heavy-task rate of roughly one in two thousand, light calls done in about half a second, reasoning traces holding a slot for about five minutes. It sediments to around 23% heavy occupancy at steady state as an ordinary consequence of Little's Law, and nothing has gone wrong yet. What turns that into the channel filling up is the question this post answers, option by option, with each answer checked.
 
 <span id="prop-1"></span>
 
@@ -138,7 +138,7 @@ Everything so far treats the node as alone. In a distributed system it has compa
 
 </details>
 
-*Watch out for*: the locality lock (Definition 1, property 3) means a new instance never rescues the task that triggered scaling: the data doesn't move, so the in-flight heavy task stays exactly where it is, still occupying its slot, still being handled by the Physical Redline and demotion described above. What the new instance actually does is absorb *subsequent* ingress arriving while the original node is under heavy-task pressure, a capacity release for the rest of the system, with no rescue for the one task that caused it. Confusing these two is the most likely way to over-promise what horizontal scaling buys here.
+The locality lock (Definition 1, property 3) means a new instance never rescues the task that triggered scaling: the data doesn't move, so the in-flight heavy task stays exactly where it is, still occupying its slot, still being handled by the Physical Redline and demotion described above. What the new instance actually does is absorb *subsequent* ingress arriving while the original node is under heavy-task pressure, a capacity release for the rest of the system, with no rescue for the one task that caused it. Confusing these two is the most likely way to over-promise what horizontal scaling buys here.
 
 > This is why the trigger matters as much as the mechanism. An autoscaler watching aggregate load is solving the wrong problem twice over: it reacts too slowly for the 99.95% (Definition 1b's small-{% katex() %}t{% end %} regime, where nothing distinguishing yet exists) and it has no signal at all for the rest until the damage (sedimentation) is already underway. Wiring the scale-out trigger directly to the same elapsed-time posterior that drives local demotion means the system starts provisioning the moment it has genuine evidence, well before aggregate load makes the emergency undeniable. This is exactly where Definition 1b's pre-classification confidence earns its keep even below the crossover time: {% katex() %}\pi_0{% end %}, however weak, can fire the scaling decision earlier than waiting for elapsed time alone would. That's worth the false-positive provisioning cost precisely because {% katex() %}T_{\text{scale}}{% end %} is costly, and every second of lead time it buys is a second less of the window in which "new capacity won't arrive in time" is still true.
 

@@ -3,7 +3,7 @@ authors = ["Yuriy Polyulya"]
 title = "Self-Measurement Without Central Observability"
 description = "When the monitoring service is unreachable, anomaly detection has to run on the node being monitored. That takes on-device detection, gossip health propagation with bounded staleness, Byzantine-tolerant aggregation, and a proxy-observer pattern for legacy hardware. There is also a frank note on what happens when you miscalibrate your priors."
 date = 2026-01-22
-updated = 2026-12-13
+updated = 2026-12-19
 slug = "autonomic-edge-part2-self-measurement"
 
 [taxonomies]
@@ -193,7 +193,7 @@ In other words, the detector must classify each incoming reading as normal or an
 | FP cost | Human review time | Unnecessary healing action |
 | FN cost | Delayed response | Undetected failure, potential loss |
 
-The asymmetry of costs is critical. A false positive triggers an unnecessary healing action, which is wasteful but recoverable. A false negative leaves a failure undetected, which can be catastrophic in contested environments where undetected failures cascade.
+The two columns differ in kind: the cost of a false positive is bounded by one healing action, while the cost of a false negative grows for as long as the failure stays hidden.
 
 The diagram below shows the local anomaly detection pipeline: raw sensor data flows through the Kalman estimator, the residual is compared to the adaptive threshold, and an anomaly triggers an alert while a normal reading updates the baseline.
 
@@ -399,7 +399,7 @@ where \\(\delta_q\\) is the **monitoring guard band** for mode \\(q\\), {% katex
 
 **Logic:** {% term(url="#prop-9", def="Optimal Anomaly Threshold: minimizes total misclassification cost by balancing false-positive and false-negative penalties via the Neyman-Pearson likelihood ratio condition") %}Proposition 9{% end %} derives \\(\theta^\*\\) via the Neyman-Pearson likelihood ratio condition: flag when \\(f_1(\theta)/f_0(\theta) = C_{\text{FP}}/C_{\text{FN}}\\), shifting the boundary toward sensitivity as the missed-detection cost grows relative to false-alarm cost.
 
-*Watch out for*: the likelihood-ratio formula assumes both \\(H_0\\) and \\(H_1\\) are Gaussian; heavy-tailed sensor noise (vibration transients, electromagnetic interference) shifts the optimal boundary beyond what the Gaussian derivation predicts, so the actual false-negative rate exceeds what the cost ratio implies.
+The likelihood-ratio formula assumes both \\(H_0\\) and \\(H_1\\) are Gaussian; heavy-tailed sensor noise (vibration transients, electromagnetic interference) shifts the optimal boundary beyond what the Gaussian derivation predicts, so the actual false-negative rate exceeds what the cost ratio implies.
 
 **Constraint Set**: Any algorithm implementing the optimal decision rule must satisfy these three resource limits; they rule out batch-processing and unbounded-memory approaches that would otherwise be valid statistical choices.
 
@@ -593,7 +593,7 @@ The false-alarm guarantee is void if \\(R\\) is off by more than 50% *(threshold
 
 > **Empirical status**: The steady-state formulas for \\(P_\infty\\) and \\(K_\infty\\) are exact given \\(Q\\) and \\(R\\). The {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base; sustains autonomous threat detection under sustained jamming and denied external communications") %}OUTPOST{% end %} drift figure of {% katex() %}1\,^\circ\text{C}\,\text{day}^{-1}{% end %} and \\(R = 0.01\\,\text{K}^2\\) are representative sensor-datasheet values; actual calibration requires pre-deployment measurement. The "50% \\(R\\) misestimation voids the false-alarm guarantee" bound is analytically derived, not empirically measured.
 
-*Watch out for*: \\(K_\infty\\) and the \\((1-K_\infty)^t\\) convergence rate both assume stationary measurement variance \\(R\\); if temperature or aging drives \\(R\\) beyond 50% of its calibrated value, the steady-state gain is miscalibrated and the false-alarm rate guarantee from the Design Consequence paragraph does not hold until \\(R\\) is re-estimated.
+\\(K_\infty\\) and the \\((1-K_\infty)^t\\) convergence rate both assume stationary measurement variance \\(R\\); if temperature or aging drives \\(R\\) beyond 50% of its calibrated value, the steady-state gain is miscalibrated and the false-alarm rate guarantee from the Design Consequence paragraph does not hold until \\(R\\) is re-estimated.
 
 <span id="def-21"></span>
 **Definition 21** (Bayesian Surprise Metric). *The Bayesian Surprise statistic {% katex() %}S_t^K{% end %} is the adaptive-baseline generalization of CUSUM, accumulating Kalman log-likelihood ratios:*
@@ -649,7 +649,7 @@ When the Kalman filter tracks a drifting baseline, each day's {% katex() %}\Lamb
 
 > **Empirical status**: The thresholds {% katex() %}\delta_{\text{flat}} = 0.1{% end %} and {% katex() %}\delta_{\text{noise}} = 10{% end %} and window \\(w = 30\\) are analytically justified by chi-squared tail probabilities (\\(<10^{-10}\\) false-override rate). The claim that flatline and noise deaths dominate {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base; sustains autonomous threat detection under sustained jamming and denied external communications") %}OUTPOST{% end %} failure modes is a scenario illustration, not a measured failure-mode frequency from field data.
 
-*Watch out for*: the chi-squared tail probabilities in the proof assume \\(z_t^K \overset{\text{i.i.d.}}{\sim} \mathcal{N}(0,1)\\), which holds only after the Kalman gain has converged (Proposition 10); during warm-up, the chi-squared statistic is inflated, so the override fires with higher probability than the \\(<10^{-10}\\) bound implies.
+The chi-squared tail probabilities in the proof assume \\(z_t^K \overset{\text{i.i.d.}}{\sim} \mathcal{N}(0,1)\\), which holds only after the Kalman gain has converged (Proposition 10); during warm-up, the chi-squared statistic is inflated, so the override fires with higher probability than the \\(<10^{-10}\\) bound implies.
 
 The minimum viable sensor set required for continued operation, and the transition to reduced capability as the P_CRITICAL count grows, are questions this post leaves open.
 
@@ -1153,7 +1153,7 @@ The lossless fully-connected model of {% term(url="#prop-12", def="Gossip Conver
 
 > **Empirical status**: The \\(O(\ln n / f_g)\\) bound is a mathematically proven result for fully-connected lossless networks. The {% term(url="@/blog/2026-01-15/index.md#scenario-raven", def="47-drone surveillance swarm; loses backhaul mid-mission and must maintain coordinated operations without command authority") %}RAVEN{% end %} figure of adding ~3.5 s for 47 additional drones at \\(f_g = 0.2\\,\text{Hz}\\) is a direct application of the formula and was never measured. Actual gossip convergence in field deployments depends on radio topology and interference; treat this as a lower bound.
 
-*Watch out for*: the \\(O(\ln n / f_g)\\) bound assumes a fully-connected topology with no packet loss; in contested meshes with diameter \\(D > 1\\) and loss probability \\(p_{\text{loss}} > 0\\), the correct bound is \\(O(D \ln n / (f_g(1-p_{\text{loss}})))\\) (Proposition 13), which can be larger by orders of magnitude; using the fully-connected bound for a sparse contested topology produces dangerously optimistic convergence estimates.
+The \\(O(\ln n / f_g)\\) bound assumes a fully-connected topology with no packet loss; in contested meshes with diameter \\(D > 1\\) and loss probability \\(p_{\text{loss}} > 0\\), the correct bound is \\(O(D \ln n / (f_g(1-p_{\text{loss}})))\\) (Proposition 13), which can be larger by orders of magnitude; using the fully-connected bound for a sparse contested topology produces dangerously optimistic convergence estimates.
 
 <span id="prop-13"></span>
 **Proposition 13** ({% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}Gossip{% end %} Convergence on Lossy Sparse Mesh). *Let \\(G = (V, E)\\) be a connected graph with \\(n\\) nodes, average degree \\(\bar{d}\\), and degree-normalized edge conductance:*
@@ -1209,7 +1209,7 @@ P\!\left(T_{\text{convergence}} > (1 + \delta)\,\mathbb{E}[T]\right) \leq \exp\!
 
 > **{% term(url="#prop-12", def="Gossip Convergence: all nodes reach consistent health state in logarithmically many rounds under the Gossip Health Protocol") %}Proposition 12{% end %} vs. {% term(url="#prop-13", def="Gossip Convergence on Lossy Sparse Mesh: convergence time bound for gossip when packet loss stays below fifty percent; degrades gracefully with increasing loss") %}Proposition 13{% end %}.** In a lab environment (full mesh, negligible packet loss), health converges in \\(O(\ln n / f_g)\\) seconds per {% term(url="#prop-12", def="Gossip Convergence: all nodes reach consistent health state in logarithmically many rounds under the Gossip Health Protocol") %}Proposition 12{% end %}. In field conditions (contested mesh, jamming, sparse links), convergence is {% katex() %}O(D \cdot \ln n / (f_g \cdot (1 - p_\text{loss}))){% end %} per {% term(url="#prop-13", def="Gossip Convergence on Lossy Sparse Mesh: convergence time bound for gossip when packet loss stays below fifty percent; degrades gracefully with increasing loss") %}Proposition 13{% end %}, where \\(D\\) is mesh diameter. {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base; sustains autonomous threat detection under sustained jamming and denied external communications") %}OUTPOST{% end %} example: \\(D = 8\\) hops *(illustrative value)*, \\(p_\text{loss} = 0.35\\) *(illustrative value)*, \\(f_g = 0.5\\) Hz transforms {% term(url="#prop-12", def="Gossip Convergence: all nodes reach consistent health state in logarithmically many rounds under the Gossip Health Protocol") %}Proposition 12{% end %}'s predicted 19.3 s into {% term(url="#prop-13", def="Gossip Convergence on Lossy Sparse Mesh: convergence time bound for gossip when packet loss stays below fifty percent; degrades gracefully with increasing loss") %}Proposition 13{% end %}'s theoretical bound of 238 s *(theoretical bound under the illustrative parameters above)* (4 minutes).
 
-*Watch out for*: the bound assumes independent Bernoulli packet loss at each edge; correlated loss events, burst jamming or synchronized interference that silences multiple edges simultaneously, violate the independence assumption underlying the conductance argument, causing actual convergence time to exceed the diameter formula.
+The bound assumes independent Bernoulli packet loss at each edge; correlated loss events, burst jamming or synchronized interference that silences multiple edges simultaneously, violate the independence assumption underlying the conductance argument, causing actual convergence time to exceed the diameter formula.
 
 **Corollary 3** (Loss-Rate {% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}Gossip{% end %} Budget). *To maintain convergence within target time \\(T^\*\\) under loss probability {% katex() %}p_{\text{loss}}{% end %} on a diameter-\\(D\\) mesh, the minimum {% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}gossip{% end %} rate is:*
 
@@ -1217,7 +1217,7 @@ P\!\left(T_{\text{convergence}} > (1 + \delta)\,\mathbb{E}[T]\right) \leq \exp\!
 f_g^* \geq \frac{2 D \ln n}{T^* \cdot (1 - p_{\text{loss}})}
 {% end %}
 
-*Watch out for*: the \\(1/(1-p_{\text{loss}})\\) scaling factor assumes loss probability is the same on every edge; in adversarial environments where a jammer targets the bottleneck edges connecting different sub-clusters, a few edges dominate convergence time and the network-average \\(p_{\text{loss}}\\) systematically underestimates the required gossip rate; measure per-edge loss on the critical path instead of fleet-average loss when sizing the gossip budget.
+The \\(1/(1-p_{\text{loss}})\\) scaling factor assumes loss probability is the same on every edge; in adversarial environments where a jammer targets the bottleneck edges connecting different sub-clusters, a few edges dominate convergence time and the network-average \\(p_{\text{loss}}\\) systematically underestimates the required gossip rate; measure per-edge loss on the critical path instead of fleet-average loss when sizing the gossip budget.
 
 **{% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}Gossip{% end %} Rate Selection: Formal Optimization**
 
@@ -1586,7 +1586,7 @@ Decision systems with narrow operating envelopes ({% katex() %}\Delta h < 0.1\,{
 
 > **Empirical status**: The {% katex() %}\tau_{\text{max}}{% end %} formula is exact given the Brownian diffusion model and the parameters \\(\sigma\\), \\(\Delta h\\), \\(\alpha\\). The {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base; sustains autonomous threat detection under sustained jamming and denied external communications") %}OUTPOST{% end %} temperature-variance model {% katex() %}\sigma(T) \approx 0.05 + 0.003|T - T_{\text{ref}}|{% end %} is a representative sensor-datasheet curve; actual values vary by manufacturer and operating history. The "under 10 seconds" characterization for fast-moving deployments is an illustration that no measurement has bounded.
 
-*Watch out for*: the Brownian diffusion model captures gradual drift but not abrupt failures; a sensor that jumps discontinuously to a failed state exceeds \\(\Delta h\\) in a single tick regardless of \\(\tau_{\max}\\), so the staleness bound does not constrain step-function fault modes.
+The Brownian diffusion model captures gradual drift but not abrupt failures; a sensor that jumps discontinuously to a failed state exceeds \\(\Delta h\\) in a single tick regardless of \\(\tau_{\max}\\), so the staleness bound does not constrain step-function fault modes.
 
 ### Byzantine-Tolerant Health Aggregation
 
@@ -1668,7 +1668,7 @@ T_{\text{budget}}(t+1) = T_{\text{budget}}(t) \cdot (1 - \epsilon) + T_{\text{ea
 
 > **Empirical status**: The \\(f < n/3\\) bound is a proven impossibility result (Lamport-Shostak-Pease). The trust-weighted generalization is analytically derived. The parameters {% katex() %}\gamma_{\text{decay}} \approx 0.1{% end %} *(illustrative value)*, {% katex() %}\gamma_{\text{recover}} \approx 0.01{% end %} *(illustrative value)*, {% katex() %}\theta_{\text{recovery}} \approx 0.95{% end %}, and the 20-round warm-up figure are engineering design choices that no experiment has validated.
 
-*Watch out for*: the bound is instantaneous; it holds only while Byzantine trust weight remains below \\(1/3\\) at every moment; if trust weights are not updated continuously, a slow accumulation attack can cross the one-third threshold before the decay mechanism responds.
+The bound is instantaneous; it holds only while Byzantine trust weight remains below \\(1/3\\) at every moment; if trust weights are not updated continuously, a slow accumulation attack can cross the one-third threshold before the decay mechanism responds.
 
 ### Optional: Game-Theoretic Extension: Byzantine Reporting as a Signaling Game
 
@@ -2371,7 +2371,7 @@ A greedy heuristic (sort measurements by information-gain-per-watt ratio \\(I(m)
 
 > **Empirical status**: The optimization formulation is exact given the solar profile {% katex() %}P_{\text{solar}}(t){% end %} and cost model \\(C_m\\). The {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base; sustains autonomous threat detection under sustained jamming and denied external communications") %}OUTPOST{% end %} greedy prioritization (passive seismic through radar) is an illustrative ordering; no measured information-gain-per-watt experiment produced it. Solar profiles vary by geography, season, and panel orientation.
 
-*Watch out for*: the schedule is optimal given the forecast solar profile \\(P_{\text{solar}}(t)\\); forecast error shifts the schedule against the available energy budget, and the positive-energy-margin constraint can be violated mid-mission if actual irradiance falls below the predicted profile.
+The schedule is optimal given the forecast solar profile \\(P_{\text{solar}}(t)\\); forecast error shifts the schedule against the available energy budget, and the positive-energy-margin constraint can be violated mid-mission if actual irradiance falls below the predicted profile.
 
 ### Observer Parsimony: The Overhead Budget Constraint
 
@@ -2429,7 +2429,7 @@ The budgets are monotone: {% katex() %}\pi_0 \leq \pi_1 \leq \ldots \leq \pi_4{%
 
 > **Empirical status**: The parsimony condition is analytically exact. The {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base; sustains autonomous threat detection under sustained jamming and denied external communications") %}OUTPOST{% end %} figure of ~2% CPU for the Self-Measurement stack at {% katex() %}\mathcal{L}_3{% end %} and the 80% downgrade threshold are design parameters, not measured CPU profiles; actual overhead depends on MCU clock speed, compiler optimization, and workload mix.
 
-*Watch out for*: the parsimony condition is evaluated at a point in time; if CPU utilization \\(u(t)\\) is measured by a procedure that itself consumes overhead \\(\pi_q\\), the condition becomes circular: measuring whether you can observe consumes the headroom it is trying to protect.
+The parsimony condition is evaluated at a point in time; if CPU utilization \\(u(t)\\) is measured by a procedure that itself consumes overhead \\(\pi_q\\), the condition becomes circular: measuring whether you can observe consumes the headroom it is trying to protect.
 
 **Switched-Mode Stability Extension: Limit-Cycle Prevention**
 
@@ -2529,7 +2529,7 @@ The dwell-time requirement is always met by waiting **one tick** at the lower le
 
 > **Empirical status**: The Lyapunov stability result for individual modes is mathematically exact given the linear model. The {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base; sustains autonomous threat detection under sustained jamming and denied external communications") %}OUTPOST{% end %} dwell-time table (\\(\alpha = 0.80\\) *(illustrative value)*, {% katex() %}\delta_{\text{hyst}} = 0.02{% end %} *(illustrative value)*) uses illustrative design parameters; the actual convergence rate \\(\alpha\\) is a property of the MCU workload profile. The "one tick is sufficient" result holds only when the tick floor exactly equals the computed {% katex() %}\Delta t_{\text{dwell}}{% end %}.
 
-*Watch out for*: the dwell-time bound is derived under the assumption that mode transitions respect the minimum inter-switch interval; if the healing loop triggers successive transitions faster than \\(\Delta t_{\text{dwell}}\\) allows, the CLF value at each new mode entry has not decreased by the required amount, and the Lyapunov stability argument fails.
+The dwell-time bound is derived under the assumption that mode transitions respect the minimum inter-switch interval; if the healing loop triggers successive transitions faster than \\(\Delta t_{\text{dwell}}\\) allows, the CLF value at each new mode entry has not decreased by the required amount, and the Lyapunov stability argument fails.
 
 #### Fixed-Point Algorithm Tier ({% katex() %}\mathcal{L}_0{% end %}–{% katex() %}\mathcal{L}_1{% end %})
 
@@ -3025,7 +3025,7 @@ where \\(\Phi\\) is the standard normal CDF and {% katex() %}f^* = \lfloor r_\te
 
 > With a 3-sigma threshold and a suspicion counter that must climb to 5, the probability that a normally-behaving peer gets wrongly kicked out is so small that it would not be expected to happen once in the lifetime of any conceivable fleet deployment. The key is that flags must outnumber clean observations by five within one run: each clean observation lowers the counter by one, so isolated noise flags decay away and cannot accumulate into a false ejection. The rate trigger needs 9 flags within 20 observations, which honest noise at a 0.13% flag rate essentially never produces.
 
-*Watch out for*: this bound holds under the assumption of Gaussian divergence residuals with approximately independent peers; in the Denied regime where \\(T_{\text{acc}}\\) exceeds the Weibull P95 partition threshold, temporal autocorrelation violates both the Gaussianity and independence assumptions, causing actual false-ejection rates to exceed the stated bound.
+This bound holds under the assumption of Gaussian divergence residuals with approximately independent peers; in the Denied regime where \\(T_{\text{acc}}\\) exceeds the Weibull P95 partition threshold, temporal autocorrelation violates both the Gaussianity and independence assumptions, causing actual false-ejection rates to exceed the stated bound.
 
 *Proof sketch.* Under Gaussian residuals, each flag on an honest peer occurs independently with probability \\(1 - \Phi(k)\\). If the counter first reaches \\(m\\) at step \\(t\\), let \\(s\\) be its last visit to zero before \\(t\\). On \\((s, t]\\) the counter never touches zero, so that stretch holds \\(m + c\\) flags and \\(c\\) clean observations for some \\(c \geq 0\\), ends in a flag, and can be arranged in at most \\(\binom{m+2c-1}{c}\\) ways. Summing over \\(c\\) bounds the probability of reaching \\(m\\) at step \\(t\\) by \\(c_m (1 - \Phi(k))^m\\); the \\(c = 0\\) term is the run of \\(m\\) consecutive flags. The rate trigger fires at step \\(t\\) only if at least \\(f^\*\\) of the last \\(w\\) observations are flags, with probability at most \\(\binom{w}{f^\*}(1 - \Phi(k))^{f^\*}\\). A union bound over the \\(T\\) steps gives the stated result. \\(\square\\)
 
@@ -3076,7 +3076,7 @@ At hour 72, sustained jamming drives {% term(url="@/blog/2026-01-15/index.md#sce
 
 > **Empirical status**: The drift bound {% katex() %}|\hat{w}_j(\tau) - w_j(0)| \leq (w_0/L_{\text{P0}})\cdot\tau{% end %} is analytically derived under the stationary-divergence assumption. The {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base; sustains autonomous threat detection under sustained jamming and denied external communications") %}OUTPOST{% end %} illustration values (\\(\mu \approx 0.04\\), {% katex() %}\mu + 3\sigma \approx 0.09{% end %}) are scenario parameters, not measured fleet divergence statistics. The assumption of stationary divergence during partition may not hold if the physical environment changes significantly during an 18-hour blackout.
 
-*Watch out for*: the bound assumes the operational environment remains stationary during isolation; if the environment shifts sharply during a partition, a new failure mode appears or ambient conditions change, the model drift can exceed \\(\varepsilon_{\text{drift}} \cdot \tau\\) independently of isolation duration, since the Brownian bound does not cover non-stationary divergence statistics.
+The bound assumes the operational environment remains stationary during isolation; if the environment shifts sharply during a partition, a new failure mode appears or ambient conditions change, the model drift can exceed \\(\varepsilon_{\text{drift}} \cdot \tau\\) independently of isolation duration, since the Brownian bound does not cover non-stationary divergence statistics.
 
 ---
 

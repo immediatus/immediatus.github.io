@@ -3,7 +3,7 @@ authors = ["Yuriy Polyulya"]
 title = "The Shared Ancestor Problem"
 description = "Two series on this blog solved the same puzzle. Neither knew the other existed. Both landed on one quiet rule: a check is only as honest as the mistake it cannot inherit. The rule comes in two flavors, one that bends under pressure and one that never does, plus a third case nobody ordered: a process with nothing wrong with it that still needs a babysitter, because of where its inputs came from."
 date = 2026-09-06
-updated = 2026-12-13
+updated = 2026-12-19
 slug = "portable-mind-part5-the-shared-ancestor-problem"
 draft = false
 
@@ -30,7 +30,7 @@ Neither post cites the other. Both were computing the same requirement, and neit
 <li><strong><a href="/blog/portable-mind-part1-requisite-variety/">Noticing and the Cost of Not Knowing Enough</a>'s Proposition 1.</strong> {% katex() %}V(\text{outcome}) \geq V(\text{disturbance}) - V(\text{regulator}){% end %}, Ashby's Law, tested against MarketBench's fivefold token-cost underestimate.</li>
 <li><strong><a href="/blog/portable-mind-part2-sufficient-abstraction/">Sufficient Abstraction and the Cost of Asking the Wrong Question Twice</a>'s Propositions 2 and 3.</strong> Sufficiency for {% katex() %}T_{\text{old}}{% end %} carries no guarantee of sufficiency for {% katex() %}T_{\text{new}}{% end %}. Asymmetric likelihood weighting diverges from the true posterior by a gap unbounded in the evidence seen.</li>
 <li><strong><a href="/blog/portable-mind-part3-the-unverifiable-self/">Awareness and the Proof a Reasoner Cannot Write About Itself</a>'s Proposition 4.</strong> Critch's generalized version of Loeb's theorem, scoped to a provability-based reasoner, well short of minds in general, the one form of the result this blog treats as actually applying here.</li>
-<li><strong><a href="/blog/portable-mind-part4-the-portability-gap/">Optimization and the Ceiling No Retry Can Raise</a>'s Proposition 5.</strong> Cost-aware optimal stopping: the policy that minimizes total expected cost is a reservation-value threshold rule that stops on purpose, short of the costless ideal search cost structurally forbids reaching.</li>
+<li><strong><a href="/blog/portable-mind-part4-the-portability-gap/">Optimization and the Ceiling No Retry Can Raise</a>'s Proposition 5.</strong> Cost-aware optimal stopping: the policy that minimizes total expected cost is a reservation-value threshold rule that stops on purpose before the costless ideal, which search cost makes unreachable.</li>
 <li><strong>What this post asks next.</strong> Every one of the four external loops above audits something the property it audits could not verify in itself. This post asks what has to be true of an auditor for that audit to mean anything, and finds the answer is two requirements that differ in kind, and the difference is not one of degree.</li>
 </ul>
 </div>
@@ -425,7 +425,7 @@ A threshold does not attenuate a bias aimed at the specific side of {% katex() %
 
 **Applying Inherited Consequence to the multi-agent escalation result is a hypothesis, not a measured fact** [Layer 3: Estimate]. Each agent instance's verdict is read by the others in a symmetrical peer structure. That deliberative coupling would be a shared ancestor of every member's vote, if the coupling is in fact what drives the escalation, and it would explain the group's effective independent count collapsing toward one, the same pattern Independence Illusion formalizes for committees generally.
 
-That qualifier is load-bearing. Post 4's account of this same study states outright that no formal result pins down which mechanism actually drives the escalation, an information cascade among correlated peers being one candidate among others. This post does not have stronger grounds than that post did. What is solid is narrower than "a live C1 instance": the multi-agent finding is consistent with C1, and would be explained by it if the mechanism turns out to be correlated voting, a real, checkable hypothesis about the same data, still short of a measured mechanism.
+That qualifier is load-bearing. Post 4's account of this same study states outright that no formal result pins down which mechanism actually drives the escalation, an information cascade among correlated peers being one candidate among others. This post does not have stronger grounds than that post did. What is solid is narrower than "a live C1 instance": the multi-agent finding is consistent with C1, and would be explained by it if the mechanism turns out to be correlated voting, a real, checkable hypothesis about the same data and not yet a measured mechanism.
 
 The [Constraint Sequence Framework](@/blog/2025-12-27/index.md), this blog's general systems-engineering maxim, said as much already: a constraint that surfaces at one level cannot be resolved by re-optimizing at that level, because the dependency graph puts the binding constraint upstream of where it became visible. What changes here is the grounding, while the claim stays the same, precise verification theory in place of a general maxim. Optimization's portability gap is that constraint. The local mechanism is operating on borrowed guarantees from a property that was never secured, while the mechanism itself works.
 

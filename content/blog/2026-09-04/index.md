@@ -3,7 +3,7 @@ authors = ["Yuriy Polyulya"]
 title = "Awareness and the Proof a Reasoner Cannot Write About Itself"
 description = "A system can be completely wrong and completely sure of it at the same moment, because the part that feels sure and the part that would actually know better were never talking to each other. This post asks a reasoner to grade its own homework, and proves, carefully and a little reluctantly, that a certain honest kind of reasoner logically cannot."
 date = 2026-09-04
-updated = 2026-12-13
+updated = 2026-12-19
 slug = "portable-mind-part3-the-unverifiable-self"
 draft = false
 
@@ -206,7 +206,7 @@ Godel's and Loeb's theorems say something precise about formal systems with a pr
 
 This post therefore claims Proposition 4 for exactly one thing, and refuses it for everything else. The claim is about a reasoner whose self-trust is literally modeled as provability-based self-trust in the sense of Definition 4: a system that accepts {% katex() %}\phi{% end %} because it has derived {% katex() %}\Box\phi{% end %} through an explicit provability predicate. For such a system the obstacle is a theorem, exact and substrate-free, holding by the same logic whether the system runs on silicon or anything else.
 
-For every system that is not one, the theorem is silent. Any resemblance between the formal limit and that system's behavior is an analogy that has to earn its keep on separate evidence, short of a corollary of the theorem.
+For every system that is not one, the theorem is silent. Any resemblance between the formal limit and that system's behavior is an analogy that has to earn its keep on separate evidence. The theorem does not imply it.
 
 In particular, nothing in this post asserts that a human brain is a formal axiomatic system, that human self-knowledge is limited by Godel's theorem, or that Loeb's obstacle governs human confidence. Those claims would be the exact abuse Franzen documented. The human material in this post is introduced below at a strictly weaker layer, for precisely this reason.
 

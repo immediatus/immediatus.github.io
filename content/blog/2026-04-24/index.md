@@ -3,7 +3,7 @@ authors = ["Yuriy Polyulya"]
 title = "One Equation Governs CPU Caches, Human Teams, and AI Agent Systems"
 description = "Eight agents complete a benchmark worse than four, and burn more tokens doing it. The equation that predicts this was written in 1993 for parallel databases, and the same math governs CPU caches, engineering teams, and AI swarms. After working through all three layers, you can use it as an instrument: from your measured alpha, kappa, and role error weights, compute the topology before you spawn the first agent."
 date = 2026-04-24
-updated = 2026-12-13
+updated = 2026-12-19
 slug = "coordination-constant-usl-human-ai-teams"
 draft = false
 
@@ -87,7 +87,7 @@ When {% katex() %}\kappa > 0{% end %}, {% katex() %}X(N){% end %} has a maximum 
 
 > The coherency coefficient is the tax you pay every time two nodes need to agree. In hardware, it is the cache invalidation message that crosses the memory bus. In a human team, it is the Slack thread where two engineers discover they built the same abstraction differently. In an agent system, it is the token budget consumed when Agent B reads Agent A's output to verify it does not contradict its own reasoning. This cost is per pair, so doubling the team roughly quadruples it.
 
-*Watch out for*: {% katex() %}\kappa{% end %} varies. It depends on topology, communication protocol, and, as developed next, the epistemic distance between nodes. The USL as originally formulated treats {% katex() %}\kappa{% end %} as a fixed hardware parameter. Extending it to human and AI systems requires making {% katex() %}\kappa{% end %} a function of the knowledge and interpretive stance of each pair.
+{% katex() %}\kappa{% end %} varies. It depends on topology, communication protocol, and, as developed next, the epistemic distance between nodes. The USL as originally formulated treats {% katex() %}\kappa{% end %} as a fixed hardware parameter. Extending it to human and AI systems requires making {% katex() %}\kappa{% end %} a function of the knowledge and interpretive stance of each pair.
 
 ---
 
@@ -401,7 +401,7 @@ In a flat mesh, a hallucinating node's output is visible to all {% katex() %}N -
 
 <span id="update-2"></span>
 
-*Watch out for:* this containment model assumes the fault is a minority, chosen adversarially, the classical Byzantine precondition. A committee of same-family LLMs can fail the other way: an honest, correlated *majority* converges confidently on the same wrong answer, and an outlier-resistant selection rule, built to distrust the minority, discards the correct answer along with the noise it was meant to catch. The k-branching containment bound above still holds for genuinely adversarial or independent random faults. For this case it fails, and this post leaves the case unbounded.
+This containment model assumes the fault is a minority, chosen adversarially, the classical Byzantine precondition. A committee of same-family LLMs can fail the other way: an honest, correlated *majority* converges confidently on the same wrong answer, and an outlier-resistant selection rule, built to distrust the minority, discards the correct answer along with the noise it was meant to catch. The k-branching containment bound above still holds for genuinely adversarial or independent random faults. For this case it fails, and this post leaves the case unbounded.
 
 
 ### The Empirical Evidence: Retrograde in Production
@@ -445,7 +445,7 @@ Consequently, **condition (2) cannot be assumed; it must be structurally manufac
 
 <span id="update-1"></span>
 
-*Watch out for:* naming the requirement does not satisfy it. This section states independence as a requirement in principle and stops there. Three questions stay open: how much correlation costs against the naive Condorcet estimate, how to measure effective independence from the agents' outputs instead of assuming it, and how the merge step should treat a converged pool differently from a genuinely diverse one.
+Naming the requirement does not satisfy it. This section states independence as a requirement in principle and stops there. Three questions stay open: how much correlation costs against the naive Condorcet estimate, how to measure effective independence from the agents' outputs instead of assuming it, and how the merge step should treat a converged pool differently from a genuinely diverse one.
 
 </details>
 
@@ -819,11 +819,11 @@ In the Byzantine / high-{% katex() %}c_i{% end %} regime, BFT consensus mechanis
 
 > Flat consensus is epistemically violent: it destroys the diversity that justified having multiple agents, while paying the maximum coordination cost and exposing every node to every failure. CRDT-merge hierarchy preserves diversity (every agent's contribution survives in the merged structure), contains failures (each hallucination is quarantined within a subtree), and reduces coordination cost (each merge authority synchronizes with its children alone). It dominates on all three objectives, so no compromise among them is needed.
 
-*Watch out for*: This dominance result holds for {% katex() %}N > N_{\max}^{\text{flat}}{% end %} **and** under the benign-fault precondition. Two boundary conditions break it. First, for very small teams ({% katex() %}N \leq 3{% end %}), the overhead of hierarchy, a merge authority node that coordinates and produces no primary output, may exceed the coordination savings; at {% katex() %}N = 2{% end %}, flat is always optimal. Second, when any node in the subtree operates in the Byzantine / critically-high-{% katex() %}c_i{% end %} regime (see safety constraint above), CRDT merge must be replaced with BFT consensus at that subtree boundary. The rest of the hierarchy can retain CRDT semantics; only the high-risk subtrees require the consensus penalty.*
+This dominance result holds for {% katex() %}N > N_{\max}^{\text{flat}}{% end %} **and** under the benign-fault precondition. Two boundary conditions break it. First, for very small teams ({% katex() %}N \leq 3{% end %}), the overhead of hierarchy, a merge authority node that coordinates and produces no primary output, may exceed the coordination savings; at {% katex() %}N = 2{% end %}, flat is always optimal. Second, when any node in the subtree operates in the Byzantine / critically-high-{% katex() %}c_i{% end %} regime (see safety constraint above), CRDT merge must be replaced with BFT consensus at that subtree boundary. The rest of the hierarchy can retain CRDT semantics; only the high-risk subtrees require the consensus penalty.*
 
 <span id="update-3"></span>
 
-*Watch out for, a third case:* the benign-fault precondition above covers honest-but-random error and adversarial Byzantine error. It leaves out sub-claims that are each individually honest and correct, combined by a merge rule that produces an incoherent whole. A compound claim decomposed into premises, each majority-correct on its own, can compose into a conclusion no single evaluator reasoning about the whole claim would have endorsed. CRDT merge offers no protection here: preserving every contribution says nothing about whether the rule used to derive a verdict *from* those contributions is itself coherent, and List and Pettit's impossibility result says no such rule can be, in general.
+There is a third case. The benign-fault precondition above covers honest-but-random error and adversarial Byzantine error. It leaves out sub-claims that are each individually honest and correct, combined by a merge rule that produces an incoherent whole. A compound claim decomposed into premises, each majority-correct on its own, can compose into a conclusion no single evaluator reasoning about the whole claim would have endorsed. CRDT merge offers no protection here: preserving every contribution says nothing about whether the rule used to derive a verdict *from* those contributions is itself coherent, and List and Pettit's impossibility result says no such rule can be, in general.
 
 ---
 
@@ -849,7 +849,7 @@ If your current team size exceeds {% katex() %}N_{\max}{% end %}, you are in thr
 
 <span id="update-4"></span>
 
-*Watch out for:* this ceiling answers how many nodes should coordinate. Whether the task is solvable at all within a single node's reasoning budget, however many nodes you throw at it, is a separate question. A task whose required reasoning exceeds what a bounded forward pass can pay may not yield to more agents or more retries at all, only to decomposing the task itself, and this post does not derive that floor. Check solvability first. A perfectly computed {% katex() %}N_{\max}{% end %} is moot if the task was never solvable at the per-pass budget to begin with.
+This ceiling answers how many nodes should coordinate. Whether the task is solvable at all within a single node's reasoning budget, however many nodes you throw at it, is a separate question. A task whose required reasoning exceeds what a bounded forward pass can pay may not yield to more agents or more retries at all, only to decomposing the task itself, and this post does not derive that floor. Check solvability first. A perfectly computed {% katex() %}N_{\max}{% end %} is moot if the task was never solvable at the per-pass budget to begin with.
 
 ### Step 3: Choose the Topology
 
@@ -1206,7 +1206,7 @@ N_{\max}^{\text{interface}} = \sqrt{\frac{(1 - \alpha_{\text{liaison}}) \cdot CG
 
 The interface ceiling {% katex() %}N_{\max}^{\text{interface}}{% end %} counts the number of concurrent swarm tasks the liaison can effectively coordinate, typically 3 to 5. In most team-swarm deployments this ceiling binds before the intra-swarm and intra-human ones. The liaison is a single node, and single nodes have the lowest {% katex() %}N_{\max}{% end %} of any layer.
 
-*Watch out for:* adding liaisons to relieve a saturated one creates two coordination problems (human-team and swarm-to-liaisons) where there was one. The solution is to raise {% katex() %}CG(H_{\text{liaison}}, SC){% end %} through better context compilation and swarm coordinator calibration, or to split the swarm into separate sub-swarms each with their own liaison (Hierarchical tree applied at the team level).
+Adding liaisons to relieve a saturated one creates two coordination problems (human-team and swarm-to-liaisons) where there was one. The solution is to raise {% katex() %}CG(H_{\text{liaison}}, SC){% end %} through better context compilation and swarm coordinator calibration, or to split the swarm into separate sub-swarms each with their own liaison (Hierarchical tree applied at the team level).
 
 **Objective scores:** Throughput is high (parallel swarm + human team operate concurrently within their ceilings). Containment is high (intra-swarm review gates + liaison as interface quarantine + human principal as final merge authority). Diversity is high: the swarm contributes temperature diversity; the human team contributes experiential diversity; both survive to the principal's merge. This topology is Pareto non-dominated for real engineering teams.
 

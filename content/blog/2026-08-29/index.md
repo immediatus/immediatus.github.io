@@ -3,7 +3,7 @@ authors = ["Yuriy Polyulya"]
 title = "Noticing and the Cost of Not Knowing Enough"
 description = "Ask a system to price a job before it has looked at the job, and watch it guess wrong with total confidence. The reason is arithmetic: nobody can spend variety they have not noticed yet, whether the nobody is a person or a model. That is the first of five ways thinking fails, each for a reason nobody can tune away."
 date = 2026-08-29
-updated = 2026-12-13
+updated = 2026-12-19
 slug = "portable-mind-part1-requisite-variety"
 draft = false
 
@@ -111,7 +111,7 @@ If the model's internal representation of a task does not contain the retry edge
 
 A forecast built from a subset of the real state space will underestimate whenever the unnoticed part carries cost. For real repositories, it almost always does.
 
-This is the intuition the theorem makes exact, still short of the theorem itself. The exact version comes from cybernetics, and it is old.
+This is the intuition that the theorem makes exact. The exact version comes from cybernetics, and it is old.
 
 ## Requisite Variety: The Bound on What a Regulator Can Do
 
@@ -262,7 +262,7 @@ They are not commensurate, by a factor of more than five. That tells you the con
 
 **Reading the spread mismatch itself as a signature of narrow regulator variety is a fit, not a further consequence of the proposition** [Layer 2: Fit]. Proposition 1 bounds one regulator's residual variety; it does not by itself derive how much confidence should scatter across different regulators relative to how much their performance does. That extra step needs one ordinary assumption made explicit: confidence is generated from a shared task-difficulty signal plus each model's idiosyncratic prior. Given that, cross-model confidence should scatter mostly by however much the priors differ, while pass rate, tracking the task itself, scatters by however much the shared signal differs.
 
-A confidence spread five times wider than the pass-rate spread is what a narrow, idiosyncratic, forecast-time prior predicts, on that assumption. It is corroborating evidence for the same mechanism the token-cost miss already demonstrated, short of an independent proof of it.
+A confidence spread five times wider than the pass-rate spread is what a narrow, idiosyncratic, forecast-time prior predicts, on that assumption. It is corroborating evidence for the same mechanism the token-cost miss already demonstrated and no independent proof of it.
 
 {% mermaid() %}
 flowchart LR

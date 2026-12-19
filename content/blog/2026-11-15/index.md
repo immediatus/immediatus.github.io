@@ -3,7 +3,7 @@ authors = ["Yuriy Polyulya"]
 title = "A Watch Delayed Becomes a List"
 description = "The API server protects itself by making requests wait. A client whose watch comes back too late protects itself by reading everything again. Each safeguard is documented and correct, and together they turn the cheapest request into the most expensive kind, then keep doing it: what research calls a metastable failure. This post finds where the storm starts and why it feeds itself, and why the safeguards keep a spotless record the whole way through."
 date = 2026-11-15
-updated = 2026-12-13
+updated = 2026-12-19
 slug = "correct-in-isolation-part3-a-watch-delayed-becomes-a-list"
 draft = false
 
@@ -1069,7 +1069,7 @@ The claims of this post leave their conditions in four recurring ways, and each 
 
 **Claim.** With the wait limit the second wave starts near {% katex() %}B > T_{\min} + T_h + T_q{% end %}.
 - *Assumption:* the server stays saturated for as long as the forced lists last, and a re-watch is admitted once the work ahead of it is under the wait limit.
-- *Failure mode:* the condition is a reading of the mechanism, short of a proposition. The backoff left over from earlier rejections adds a delay the condition ignores, which is why the first 410s appear anywhere between 31 and 33.
+- *Failure mode:* the condition is a reading of the mechanism and not a proposition. The backoff left over from earlier rejections adds a delay the condition ignores, which is why the first 410s appear anywhere between 31 and 33.
 
 **Claim.** A mean-field fold puts the storm's onset at a list cost of 108.1, and the backoff's memory gives it no hysteresis.
 - *Assumption:* every attempt in a saturated storm rejected independently with one probability, mean jitter, and the Reflector's documented backoff with its two-minute reset.
