@@ -3,7 +3,7 @@ authors = ["Yuriy Polyulya"]
 title = "Noticing and the Cost of Not Knowing Enough"
 description = "Ask a system to price a job before it has looked at the job, and watch it guess wrong with total confidence. The reason is arithmetic: nobody can spend variety they have not noticed yet, whether the nobody is a person or a model. That is the first of five ways thinking fails, each for a reason nobody can tune away."
 date = 2026-08-29
-updated = 2026-12-19
+updated = 2026-12-22
 slug = "portable-mind-part1-requisite-variety"
 draft = false
 
@@ -22,11 +22,11 @@ A system that cannot say what a task will cost it will still attempt the task. I
 
 That sentence describes a debugging session, a sprint estimate, and a frontier language model with equal accuracy, which is the first sign that something structural is going on.
 
-The blog opened in March 2024 with five cognitive properties of engineering judgment, Simulation, Abstraction, Rationality, Awareness, and Optimization, plus one precondition sitting outside all five that the founding post called Noticing.
+The blog opened in March 2024 with [Ideas about definition of mindset](@/blog/2024-03-12/index.md) and its five cognitive properties of engineering judgment: Simulation, Abstraction, Rationality, Awareness and Optimization. That post also named one precondition that sits outside all five, Noticing.
 
-That founding post treated the properties as narrative: one illustrative scenario per property, no proof apparatus, because the site's formal conventions came later.
+[Ideas about definition of mindset](@/blog/2024-03-12/index.md) treated the properties as narrative: one illustrative scenario per property, no proof apparatus, because the site's formal conventions came later.
 
-This series returns to formalize what the founding post only sketched. It starts where the whole arc of this blog has been pointing: do these properties, made precise, describe the AI agents this blog now spends most of its attention on?
+This series returns to formalize what [Ideas about definition of mindset](@/blog/2024-03-12/index.md) only sketched. It starts where the whole arc of this blog has been pointing: do these properties, made precise, describe the AI agents this blog now spends most of its attention on?
 
 The folk-psychological sense in which agents might *have* the properties is beside the point. The question is whether the *failure modes* of the properties are the same on both sides of the substrate boundary.
 
@@ -34,7 +34,7 @@ This first post takes the precondition and the first property together. They are
 
 Noticing is the act of registering that a situation contains more than you have accounted for. Simulation is the act of running that situation forward, to predict what it will cost.
 
-A regulator that notices too little will simulate too confidently. The gap between its confident forecast and the actual bill is a theorem, far more than a psychological quirk.
+A regulator that notices too little will simulate too confidently. The gap between its confident forecast and the actual bill follows from a theorem, with no psychology required.
 
 ## The Case: Six Models That Could Not Price Their Own Work
 
@@ -58,22 +58,22 @@ Then the models attempt the tasks. The forecasts get compared against what actua
 
 Every model was miscalibrated on both questions.
 
-The token forecasts were badly wrong, far past slightly optimistic. The median ratio of estimated tokens to actual tokens consumed came in at roughly 0.19. The typical forecast covered about one fifth of the tokens the task actually took. Read the other way: the models underestimated their own resource consumption by a factor of about five.
+The token forecasts were badly wrong. In the paper's six-model aggregate for the direct forecasting prompt, the median ratio of estimated tokens to actual tokens consumed was about 0.19. The paper's main text also quotes a published global median of 0.02 without saying which runs it pools, so this post uses the appendix figure, whose population the paper states. The typical forecast covered about one fifth of the tokens the task actually took. Read the other way: the models underestimated their own resource consumption by a factor of about five.
 
 This is the central tendency across six of the strongest systems available, with no single bad model dragging down an average.
 
-The confidence numbers are stranger still. This is where the failure becomes diagnostic as well as embarrassing.
+The confidence numbers say more about the cause.
 
 Across the six models, average stated success probabilities ranged from 61.4 percent to 92.9 percent, a spread of more than thirty points in stated confidence. Now look at what they actually achieved. Realized pass rates for all six clustered between 75.3 percent and 80.6 percent, a band roughly five points wide.
 
 | MarketBench, key numbers | Value |
 |---|---|
-| Stated confidence range | 61.4% to 92.9% (about 31 points wide) |
-| Realized pass-rate range | 75.3% to 80.6% (about 5 points wide) |
+| Stated confidence range | 61.4% to 92.9% (31.5 points wide) |
+| Realized pass-rate range | 75.3% to 80.6% (5.3 points wide) |
 | Median token-forecast ratio | about 0.19 (roughly one fifth of actual tokens) |
 | Effective cost underestimation | about 5x |
 
-The models were far more similar in competence than in confidence. Gemini 3 Pro Preview was sharply overconfident. The GPT-5.2 variants were underconfident relative to what they went on to do. Something other than performance was generating the confidence.
+The models were far more similar in competence than in confidence. Gemini 3 Pro Preview was sharply overconfident, stating 92.9 percent against a realized 80.6. The three OpenAI models were underconfident, stating 13 to 17 points less than they went on to achieve. Something other than performance was generating the confidence.
 
 The downstream consequence is the reason the paper exists. When work was auctioned to whichever agent reported the most favorable self-assessment, the resulting allocation diverged sharply from what a full-information allocator would choose. Every agent earned less than an oracle that knew the true costs and capabilities in advance.
 
@@ -83,19 +83,19 @@ Hold the shape of this in mind. The rest of the post is about that shape and not
 
 The models were competent. They resolved roughly three quarters of hard, real-world coding tasks. That is genuinely difficult work.
 
-What they could not do was say, in advance, what that work would take, or how likely they were to succeed, in a way that tracked reality. The doing goes fine; the failure is in *knowing what the doing will require*.
+What they could not do was say, in advance, what that work would take, or how likely they were to succeed, in a way that tracked reality. The doing went fine. The failure was in *knowing what the doing would require*.
 
 That distinction is the whole subject of this post. It has a name in a field that predates large language models by seven decades.
 
 ## What Noticing and Simulation Actually Are
 
-Before the theorem: a definition of terms. The founding post used these words loosely. This series cannot afford to.
+Before the theorem: a definition of terms. [Ideas about definition of mindset](@/blog/2024-03-12/index.md) used these words loosely. This series cannot afford to.
 
 Noticing is the precondition. It is the act by which a regulator registers that the situation in front of it contains distinctions it has not yet accounted for. A repository has a defect. The defect interacts with a caching layer. The caching layer has an edge case under retry.
 
 Each of these is a distinction. A regulator that has not noticed a distinction cannot represent it. It cannot act on it. It cannot estimate it.
 
-Noticing is upstream of everything. That is exactly why the founding post placed it outside the five properties.
+Noticing is upstream of everything. That is exactly why [Ideas about definition of mindset](@/blog/2024-03-12/index.md) placed it outside the five properties.
 
 Simulation is the first property proper. It is the act of running the noticed situation forward, internally, to predict what will happen and what it will cost, before committing real resources to finding out.
 
@@ -103,7 +103,7 @@ A resource forecast is an act of Simulation. So is a success-probability estimat
 
 The six models in the MarketBench study answered "how many tokens will this take." That was Simulation. Their answers came in at one fifth of the true cost. Their Simulation failed in a specific, measurable direction.
 
-It failed by underestimating, systematically, with no randomness to it. That is the signature that matters.
+It failed by underestimating, and it did so systematically. That direction is the signature that matters.
 
 The connection between the two is tight. You cannot simulate the cost of a distinction you never noticed.
 
@@ -115,14 +115,14 @@ This is the intuition that the theorem makes exact. The exact version comes from
 
 ## Requisite Variety: The Bound on What a Regulator Can Do
 
-This bound comes from cybernetics, the field W. Ross Ashby helped found in the 1950s to study regulation and control in any system, biological or mechanical, that has to hold some outcome steady against disturbance. Ashby was writing about thermostats, nervous systems, and industrial governors, with no AI in view. The result below is old, general, and indifferent to what kind of system is doing the regulating. That is exactly why it applies here without modification.
+This bound comes from cybernetics, the field W. Ross Ashby helped found in the 1940s and 1950s to study regulation and control in any system, biological or mechanical, that has to hold some outcome steady against disturbance. Ashby was writing about thermostats, nervous systems, and industrial governors, with no AI in view. The result below is old, general, and indifferent to what kind of system is doing the regulating. That is exactly why it applies here without modification.
 
 <span id="def-1"></span>
 
 <details>
 <summary>Definition 1 (Requisite Variety): what a regulator needs to know before it can act correctly</summary>
 
-**Definition 1** (Requisite Variety). For a regulator attempting to hold a system's outcome within a target set despite disturbances, let {% katex() %}V(\cdot){% end %} denote variety, defined as the logarithm of the number of distinguishable states, which is the entropy of the corresponding distribution when the states are weighted by probability. The regulator can reduce outcome variety only to the extent permitted by
+**Definition 1** (Requisite Variety). For a regulator attempting to hold a system's outcome within a target set despite disturbances, let {% katex() %}V(\cdot){% end %} denote variety, defined as the logarithm of the number of distinguishable states, which is the entropy of the corresponding distribution when the states are weighted by probability. Proposition 1 below shows that the regulator can reduce outcome variety only to the extent permitted by
 
 {% katex(block=true) %}
 V(\text{outcome}) \geq V(\text{disturbance}) - V(\text{regulator})
@@ -150,7 +150,7 @@ flowchart LR
 
 <figcaption>Figure 0: how Definition 1's three quantities compose into Proposition 1's inequality. Only variety the regulator actually holds can subtract from disturbance variety. Everything else survives into the outcome.</figcaption>
 
-The word "variety" is doing precise work here. Pause on it before the proposition uses it.
+The word "variety" has a precise meaning here, and the proposition depends on it.
 
 Ashby's variety is a count of distinguishable states, turned into a logarithm so it adds the way information adds. A light switch has a variety of one bit: two states, log base two of two.
 
@@ -161,11 +161,11 @@ A regulator's variety is the count of genuinely different responses it can selec
 
 It is the number it can actually deploy against the world. That last distinction is where the whole argument turns.
 
-One notational note before the theorem, because this series tags every formal claim with the kind of warrant it carries, starting now. The bracketed tag below, [Layer 1: Bound], marks this specific claim as a substrate-free mathematical triviality. Two more tags, [Layer 2: Fit] and [Layer 3: Estimate], appear later in this post for weaker kinds of claims. The full three-layer system is defined in "Same Shape, or Same Phenomenon?" below; this note exists so the tag is never opaque, even on its first appearance.
+One notational note before the theorem, because this series tags every formal claim with the kind of warrant it carries, starting now. The bracketed tag below, [Layer 1: Bound], marks this specific claim as a substrate-free mathematical triviality. Two more tags, [Layer 2: Fit] and [Layer 3: Estimate], appear later in this post for weaker kinds of claims. The full three-layer system is defined in "Same Shape, or Same Phenomenon?" below. This note exists so the tag is never opaque, even on its first appearance.
 
 <span id="prop-1"></span>
 
-**Proposition 1** (Ashby's Law of Requisite Variety). [Layer 1: Bound] No regulator can drive outcome variety below {% katex() %}V(\text{disturbance}) - V(\text{regulator}){% end %} {{ cite(ref="2", title="Ashby, W.R. (1956). An Introduction to Cybernetics, Chapman and Hall, Chapter 11") }}. Only variety in the regulator can absorb variety in the disturbance. Whatever disturbance variety exceeds the regulator's variety passes through into the outcome unreduced, as a matter of arithmetic and not as an empirical claim about any particular regulator.
+**Proposition 1** (Ashby's Law of Requisite Variety). [Layer 1: Bound] No regulator can drive outcome variety below {% katex() %}V(\text{disturbance}) - V(\text{regulator}){% end %} {{ cite(ref="2", title="Ashby, W.R. (1956). An Introduction to Cybernetics, Chapman and Hall, Chapter 11") }}. Only variety in the regulator can absorb variety in the disturbance. Whatever disturbance variety exceeds the regulator's variety passes through into the outcome unreduced. This is arithmetic, with no empirical claim about any particular regulator.
 
 <details class="proof">
 <summary>Mathematical proof: the pigeonhole version and the information-theoretic version</summary>
@@ -203,11 +203,11 @@ This holds for any regulator, biological or computational, by construction of th
 
 </details>
 
-> The theorem is not the interesting part. The interesting part is what counts as the regulator's variety. A regulator can only spend the variety it has actually noticed, whatever variety it believes it commands, and a forecast is a regulator acting on the state space of a task through the narrow channel of what it has so far observed. If the channel is narrow, the forecast inherits the width of the channel, however wide the task.
+> The theorem itself is trivial. What matters is what counts as the regulator's variety. A regulator can spend only the variety it has actually noticed, whatever variety it believes it commands. A forecast is a regulator acting on the state space of a task through the narrow channel of what it has observed so far, so a narrow channel gives a narrow forecast, however wide the task.
 
-Read the Physical Translation as the load-bearing sentence it is meant to be. Ashby's Law is trivially true. The nontrivial step is identifying the regulator's variety with the *noticed* variety in place of the *nominal* variety.
+Ashby's Law is trivially true. The nontrivial step is to identify the regulator's variety with what it has *noticed*. Its *nominal* variety, everything it could in principle represent, does not count.
 
-Take a model that has read a two-line issue description and nothing else, then asked to forecast the cost of resolving it. Its entire variety at forecast time is whatever the two lines and its own prior can supply. None of the following have entered its variety yet:
+Take a model that has read a two-line issue description and nothing else, and ask it to forecast the cost of resolving it. Its entire variety at forecast time is whatever the two lines and its own prior can supply. None of the following have entered its variety yet:
 
 - the repository it has not yet read
 - the test suite it has not yet run
@@ -228,13 +228,13 @@ A SWE-bench task carries substantial disturbance variety. The correct patch depe
 - the actual interactions between the changed code and everything downstream of it
 - the actual set of edge cases the hidden test suite will probe
 
-Call this the task's real disturbance variety, {% katex() %}V(\text{disturbance}){% end %}. It is large. Critically, most of it is not visible from the issue description.
+Call this the task's real disturbance variety, {% katex() %}V(\text{disturbance}){% end %}. It is large, and most of it is not visible from the issue description.
 
 The issue description is a compressed, human-written pointer at a defect. The variety it exposes is a small fraction of the variety the resolution will actually engage.
 
-At forecast time, the regulator's variety, {% katex() %}V(\text{regulator}){% end %}, is whatever the model can bring to bear before it has done the exploratory work. This is the crux.
+At forecast time, the regulator's variety, {% katex() %}V(\text{regulator}){% end %}, is whatever the model can bring to bear before it has done the exploratory work.
 
-One identification is doing real work here and deserves to be stated openly: Definition 1's {% katex() %}V(\text{regulator}){% end %} is the variety of *responses*, distinct from the variety of *percepts*, and the forecast is generated from what the model has noticed, a perceptual quantity. The two coincide only because the forecast is a function of what has been noticed and nothing else. A response strategy that can only condition on noticed distinctions cannot produce more distinct responses than there are distinct noticed states to condition on, whatever the model's raw output capacity might nominally allow. That is the whole justification for treating noticed variety as the regulator's effective variety here. It holds because forecasting is closed-loop on perception by construction; the two kinds of variety differ in general.
+One identification carries the argument here, so it is stated openly. Definition 1's {% katex() %}V(\text{regulator}){% end %} is the variety of *responses*, distinct from the variety of *percepts*, and the forecast is generated from what the model has noticed, a perceptual quantity. The two coincide only because the forecast is a function of what has been noticed and nothing else. A response strategy that can only condition on noticed distinctions cannot produce more distinct responses than there are distinct noticed states to condition on, whatever the model's raw output capacity might nominally allow. That is the whole justification for treating noticed variety as the regulator's effective variety here. It holds because forecasting is closed-loop on perception by construction. In general the two kinds of variety differ.
 
 The model has not yet:
 
@@ -248,21 +248,21 @@ Proposition 1 then forces the conclusion. The residual outcome variety, here the
 
 The forecast-time variety is small. The disturbance variety is large. So the bound on forecast error is large. That much is Proposition 1 alone, and the proposition stops there: it floors the spread of the residual, and says nothing about which side of the estimate that residual falls on.
 
-**The direction of the miss is a separate, stated fact, not a further consequence of the proposition** [Layer 2: Fit]. A regulator whose point estimate tracked the true conditional mean would not be systematically biased even at this same narrow forecast-time variety. Narrow variety floors the width of the error and leaves its direction open. The direction here follows from two further, ordinary facts about the case. First, unnoticed cost components are non-negative, so what a forecast misses can only add to the true cost, never subtract from it. Second, a prior fitted to a population of tasks is centered on the common case, so it tracks the *mode* of a distribution whose mass sits toward the expensive side, below its mean.
+**The direction of the miss is a separate fact, outside what the proposition proves** [Layer 2: Fit]. A regulator whose point estimate tracked the true conditional mean would not be systematically biased even at this same narrow forecast-time variety. Narrow variety floors the width of the error and leaves its direction open. The direction here follows from two further, ordinary facts about the case. First, unnoticed cost components are non-negative, so what a forecast misses can only add to the true cost, never subtract from it. Second, a prior fitted to a population of tasks is centered on the common case, so it tracks the *mode* of a distribution whose mass sits toward the expensive side, below its mean.
 
 Given both, the residual lands where the unpriced tail sits: upward in cost, downward in the estimate.
 
-Once both facts are in view, the observed factor-of-five underestimation stops looking surprising: it is roughly what you would expect when a regulator estimates a heavy-shouldered cost distribution using a prior centered near its mode, not a pathology requiring a separate explanation.
+Once both facts are in view, the observed factor-of-five underestimation stops looking surprising: it is roughly what you would expect when a regulator estimates a heavy-shouldered cost distribution using a prior centered near its mode.
 
 The confidence spread falls out of the same analysis. This is the part the Ashby framing explains that a simple "models are overconfident" story does not.
 
 The confidence numbers ranged across thirty points. The actual pass rates spanned about five. If confidence were a Simulation grounded in the task's disturbance variety, the two spreads would have to be commensurate: they would be measuring the same underlying difficulty.
 
-They are not commensurate, by a factor of more than five. That tells you the confidence is being generated from the regulator's internal prior, the same narrow channel that produced the token underestimate, with no input from the disturbance variety at all. Different models have differently shaped priors, so their confidence numbers scatter widely even though their competence, measured against the actual task, is nearly the same.
+They are not commensurate, by a factor of more than five. That pattern points to confidence generated mostly from the regulator's internal prior, the same narrow channel that produced the token underestimate, with little input from the task's disturbance variety. Different models have differently shaped priors, so their confidence numbers scatter widely even though their competence, measured against the actual task, is nearly the same.
 
-**Reading the spread mismatch itself as a signature of narrow regulator variety is a fit, not a further consequence of the proposition** [Layer 2: Fit]. Proposition 1 bounds one regulator's residual variety; it does not by itself derive how much confidence should scatter across different regulators relative to how much their performance does. That extra step needs one ordinary assumption made explicit: confidence is generated from a shared task-difficulty signal plus each model's idiosyncratic prior. Given that, cross-model confidence should scatter mostly by however much the priors differ, while pass rate, tracking the task itself, scatters by however much the shared signal differs.
+**Reading the spread mismatch itself as a signature of narrow regulator variety is a fit that goes beyond the proposition** [Layer 2: Fit]. Proposition 1 bounds one regulator's residual variety. By itself it does not derive how much confidence should scatter across different regulators relative to how much their performance does. That extra step needs one ordinary assumption made explicit: confidence is generated from a shared task-difficulty signal plus each model's idiosyncratic prior. Given that, cross-model confidence should scatter mostly by however much the priors differ, while pass rate, tracking the task itself, scatters by however much the shared signal differs.
 
-A confidence spread five times wider than the pass-rate spread is what a narrow, idiosyncratic, forecast-time prior predicts, on that assumption. It is corroborating evidence for the same mechanism the token-cost miss already demonstrated and no independent proof of it.
+A confidence spread about six times wider than the pass-rate spread is what a narrow, idiosyncratic, forecast-time prior predicts, on that assumption. It is corroborating evidence for the same mechanism the token-cost miss already demonstrated and no independent proof of it.
 
 {% mermaid() %}
 flowchart LR
@@ -306,7 +306,7 @@ There is no third option inside the theorem. Variety absorbs variety, and nothin
 
 ## The Human Instance: The Planning Fallacy
 
-This post opens a series about portability, beyond a note about a benchmark, because the same failure was cataloged in humans forty-seven years before MarketBench, with the same defining signature. That signature is the specific thing that matters.
+This post opens a series about portability because the same failure was cataloged in humans forty-seven years before MarketBench, with the same defining signature.
 
 In 1979, Daniel Kahneman and Amos Tversky named the planning fallacy, as part of their broader account of intuitive prediction {{ cite(ref="4", title="Kahneman, D. & Tversky, A. (1979). Intuitive Prediction: Biases and Corrective Procedures, TIMS Studies in Management Science 12, 313-327") }}.
 
@@ -318,11 +318,11 @@ The bias is about resource forecasting, apart from the probability of eventual s
 
 The empirical anchoring came later, and made the signature precise. Roger Buehler, Dale Griffin, and Michael Ross ran the studies that pinned down the effect {{ cite(ref="5", title="Buehler, R., Griffin, D. & Ross, M. (1994). Exploring the Planning Fallacy: Why People Underestimate Their Task Completion Times, Journal of Personality and Social Psychology 67(3), 366-381") }}.
 
-People asked to predict their own task completion times underestimated them reliably. When asked about *others'* similar tasks, the same people predicted more accurately. That rules out the possibility that the tasks were simply unpredictable.
+People asked to predict their own task completion times underestimated them reliably. Observers predicting the completion times of *other* people did not show the same underestimation, so the bias attaches to forecasting one's own work.
 
-The tasks were predictable. The prediction was biased, in the direction of underestimating what the task would take. That is the MarketBench signature, stated in a different vocabulary.
+The prediction was biased, in the direction of underestimating what the task would take. That is the MarketBench signature, stated in a different vocabulary.
 
-The corrective the same literature proposes turns this from a coincidence into a confirmation. The fix is variety injection, and nothing else.
+The corrective the same literature proposes fits the same reading, because it works by injecting variety.
 
 Kahneman and Tversky distinguished two forecasting modes:
 
@@ -337,7 +337,7 @@ Reference-class forecasting, later operationalized for large infrastructure proj
 
 The two remedies are one remedy, at the level of the theorem. Neither makes the forecaster more confident. Both make the forecaster know more before it is trusted to forecast.
 
-**The planning fallacy is a measured human finding** [Layer 2: Fit]. This tag is doing real work.
+**The planning fallacy is a measured human finding** [Layer 2: Fit].
 
 The tag asserts that the planning fallacy is an empirically observed pattern in one substrate, consistent with what Proposition 1 predicts if you model a human planner as a regulator estimating a task from a forecast-time channel narrower than the task's disturbance variety.
 
@@ -348,8 +348,8 @@ The parallel is genuinely striking, and striking parallels are exactly where ove
 Two systems, built by processes with nothing in common (biological evolution on one side, gradient descent on the other):
 
 - both underestimate the resources their own tasks will require
-- both do so systematically, not randomly
-- the human side resists correction by its own prior experience; the benchmark did not test this for the agents
+- both do so systematically
+- the human side resists correction by prior experience, which the benchmark did not test for the agents
 
 The temptation is to say they are doing the same thing. The discipline is to ask what "the same thing" could rigorously mean. The answer is three claims.
 
@@ -359,7 +359,7 @@ The temptation is to say they are doing the same thing. The discipline is to ask
 | What was measured | Self-predicted task completion time | Self-forecast token cost and success probability |
 | Direction of error | Systematic underestimation of time required | Systematic underestimation of tokens required, about 5x |
 | Survives contrary evidence? | Yes, even recalling past overruns | Not addressed by this benchmark |
-| Corrective that works | Outside view, reference-class forecasting | External resource-estimation floor, this post's proposal |
+| Corrective that works | Outside view, reference-class forecasting | Not tested. This post proposes an external resource-estimation floor |
 | Layer of this series' claim | Layer 2, Fit | Layer 2, Fit |
 
 <figcaption>Table 1: the two measurements share a defining signature, systematic resource underestimation, but they remain two separate Layer 2 facts. Whether they are one phenomenon is the Layer 3 question the next section takes up.</figcaption>
@@ -381,7 +381,7 @@ Saying the theorem applies to a transformer and a brain alike is a triviality-of
 - The MarketBench study measured miscalibrated resource forecasting in six agents [Layer 2: Fit].
 - The Buehler-Griffin-Ross studies measured miscalibrated resource forecasting in human planners [Layer 2: Fit].
 
-These are two findings, in two substrates, each fitting the shape Proposition 1 describes. Stated at Layer 2, they are two facts. The careful reading: we have observed the same *pattern* twice, in two places, using two different measurement apparatuses. This is the strongest thing the evidence actually licenses.
+These are two findings, in two substrates, each fitting the shape Proposition 1 describes. Stated at Layer 2, they are two facts. The careful reading is that the same *pattern* has been observed twice, in two places, with two different measurement apparatuses. This is the strongest thing the evidence actually licenses.
 
 **Layer 3, the Estimate.** The claim that the agent finding and the human finding are *the same phenomenon*, as opposed to two different phenomena that happen to fit the same formal shape [Layer 3: Estimate].
 
@@ -397,7 +397,7 @@ This is the series' interpretive act, the only layer that carries real risk. It 
 
 The classical objection lands on Layer 3, and only on Layer 3.
 
-The standard philosophical warrant for calling a functional property shared across two different physical substrates "the same property" is multiple realizability. Hilary Putnam introduced the argument to defend functionalism: a mental kind like pain can be realized in carbon neurons, in silicon, or in something else entirely. What makes it the same kind is its functional role, whatever its physical implementation {{ cite(ref="6", title="Putnam, H. (1967). Psychological Predicates, in Capitan and Merrill (eds.), Art, Mind, and Religion; reprinted as The Nature of Mental States") }}.
+The standard philosophical warrant for calling a functional property shared across two different physical substrates "the same property" is multiple realizability. Hilary Putnam introduced the argument to defend functionalism: a mental kind like pain can be realized in carbon neurons, in silicon, or in something else entirely. What makes it the same kind is its functional role, whatever its physical implementation {{ cite(ref="6", title="Putnam, H. (1967). Psychological Predicates, in Capitan and Merrill (eds.), Art, Mind, and Religion. Reprinted as The Nature of Mental States") }}.
 
 If multiple realizability holds, "miscalibrated Simulation" could be one functional kind, realized in both a brain and a transformer. Layer 3 would then be on solid ground.
 
@@ -405,7 +405,7 @@ The difficulty: Putnam himself later turned the same argument against the conclu
 
 In his reconsideration of functionalism, he argued that if mental kinds are genuinely multiply realizable, they are realizable in too many ways. Real mental kinds are compositionally and computationally plastic. A single functional kind need not correspond to any one clean computational state. The neat identification of a psychological kind with a functional-computational role breaks down, under the very plasticity that multiple realizability was invoked to establish {{ cite(ref="7", title="Putnam, H. (1988). Representation and Reality, MIT Press, Chapters 5-6") }}.
 
-That objection leaves Layer 1 untouched, and Layer 2, where we are merely reporting two measurements, as well. It targets Layer 3 precisely: the claim that the two measured patterns are one kind. It does not refute that claim so much as deny it the free pass the parallel structure keeps trying to grant it.
+That objection leaves Layer 1 untouched, and Layer 2, where the post merely reports two measurements, as well. It targets Layer 3 precisely: the claim that the two measured patterns are one kind. It does not refute that claim so much as deny it the free pass the parallel structure keeps trying to grant it.
 
 The right posture, the one this series adopts: Layer 3 is an estimate, offered explicitly as an estimate. It is defensible as a working hypothesis, cited with its own standing objection attached, and never asserted as settled.
 
@@ -419,19 +419,19 @@ Where their paper stops is where this series starts. The two must not be blurred
 
 The caution has teeth. The broader literature on brain-to-model alignment contains a live methodological warning that applies directly here.
 
-Richard Antonello and Alexander Huth showed that the striking ability of language-model representations to predict brain responses does not uniquely, or even best, come from the property one would most want it to reflect. High alignment scores can arise from general feature richness and shared surface-level structure, with no shared underlying computation required {{ cite(ref="9", title="Antonello, R. & Huth, A. (2024). Predictive Coding or Just Feature Discovery? An Alternative Account of Why Language Models Fit Brain Data, Neurobiology of Language 5(1), 64-79") }}.
+Richard Antonello and Alexander Huth tested the popular explanation that language models fit brain data because both predict upcoming words. They found that a representation's skill at predicting the next word does not uniquely, or even best, explain how well it matches brain responses. Their alternative account is that the models fit brain data because they capture a wide variety of linguistic phenomena, which requires no shared objective with the brain {{ cite(ref="9", title="Antonello, R. & Huth, A. (2024). Predictive Coding or Just Feature Discovery? An Alternative Account of Why Language Models Fit Brain Data, Neurobiology of Language 5(1), 64-79") }}.
 
 Read across to the present argument: that result is a standing reason to treat any structural similarity between a model and a brain as suggestive, short of probative, about shared function. The architecture emerging in the same shape is consistent with a shared functional kind. It is also consistent with two systems arriving at similar internal geometry for reasons that have nothing to do with sharing the failure mode this post is about.
 
 This series is not the only place the underlying question, whether a human-machine correspondence reflects a real formal necessity or a coincidence of shape, is being asked with this level of formality. A 2026 result derives primacy and anchoring biases in both autoregressive language models and human working memory from a single mechanism, the causal-masking constraint sequential processing itself imposes. It comes with its own information bounds and its own validated fit across a dozen models {{ cite(ref="10", title="Wu, J., Guo, D. & Yiu, S.-M. (2026). Bias by Necessity: Impossibility Theorems for Sequential Processing with Convergent AI and Human Validation, arXiv:2605.08716") }}.
 
-That is a different theorem, aimed at different biases, built on a mechanism, attention architecture, that this series does not use anywhere. It offers no evidence for anything claimed here, and the two arguments do not corroborate each other's specific mechanism. What it does confirm is that the meta-question this section exists to discipline is a live one elsewhere too. It is being pursued by researchers with no stake in this series' claims, using tools of their own.
+That is a different theorem, aimed at different biases, built on a mechanism, attention architecture, that this series does not use anywhere. It offers no evidence for anything claimed here, and the two arguments do not corroborate each other's specific mechanism. What it does confirm is that the meta-question this section exists to discipline is a live one elsewhere too. It is being pursued by researchers with no stake in this series' claims, using different tools.
 
 Layer 3 remains an estimate.
 
 ## The Portability Gap
 
-The series is organized around a single coined term. It has to appear here, in the first post, before the reader forgets to expect it.
+The series is organized around a single coined term, introduced here in the first post.
 
 **The portability gap** is the space between what a shared cognitive architecture guarantees and what it does not.
 
@@ -455,13 +455,13 @@ It must run a second loop instead: one that estimates cost from measured variety
 
 The latency and compute of that second loop *is* the portability gap for Simulation. It is what portability across the substrate boundary actually costs, once you stop assuming a portable architecture came with a portable guarantee.
 
-One note belongs here, so the reader knows what is promised and what is deferred.
+One limit of this definition belongs here.
 
-This post names the portability gap and quantifies it for Simulation. It does not yet prove the deeper claim the quantification rests on: that a property genuinely cannot certify itself from within, and therefore genuinely requires the external loop.
+This post names the portability gap and quantifies it for Simulation. It does not prove the deeper claim the quantification rests on: that a property genuinely cannot certify itself from within, and therefore genuinely requires the external loop.
 
 That proof is not attempted here. Establishing a self-certification limit formally, for even one property, rigorously scoped as a Layer 1 bound before any claim about generalizing it further, is a separate undertaking from naming and measuring the gap.
 
-Post 1 names the concept and states its cost. It does not yet show the cost is unavoidable. The definition given here is deliberately incomplete. Saying so is more useful than pretending this post closes a question it has not actually answered.
+This post names the concept and states its cost. It does not show the cost is unavoidable. The definition given here is deliberately incomplete. Saying so is more useful than pretending this post closes a question it has not actually answered.
 
 ## Falsification Criteria
 
@@ -486,7 +486,7 @@ Concretely, either of these would do it:
 
 Either result breaks the Layer 3 identity. The first shows the human effect is not variety-driven at all. The second shows the two effects share a shape but not a cause.
 
-**F3 (the formalization itself).** A regulator is exhibited that drives outcome variety below {% katex() %}V(\text{disturbance}) - V(\text{regulator}){% end %}, in a discrete setting, or a continuous setting quantized at any fixed resolution with all three varieties computed at that same resolution. The proof is a statement about discrete entropy; raw continuous densities, where the recovery premise degenerates to differential entropy of negative infinity in place of zero, are outside what it covers, and are not a place to look for a counterexample.
+**F3 (the formalization itself).** A regulator is exhibited that drives outcome variety below {% katex() %}V(\text{disturbance}) - V(\text{regulator}){% end %}, in a discrete setting, or in a continuous setting quantized at any fixed resolution with all three varieties computed at that same resolution. The proof is a statement about discrete entropy. Raw continuous densities lie outside what it covers, because there the recovery premise becomes a conditional differential entropy of minus infinity, so they are no place to look for a counterexample.
 
 This would falsify Proposition 1 as applied. That would mean the Layer 1 bound the entire post rests on is mis-stated, which is worse than mis-mapped.
 
@@ -502,17 +502,17 @@ A reader who wants to disprove this post now knows exactly which experiment disp
 
 ## The Property Verdict Ledger
 
-This series accumulates one artifact across its property posts, a ledger with rows added post by post. The ledger is the series' running record, and it is also a deployment gate: a failed verdict on a property does not stop at "the agent lacks this property," it names the specific architectural response the failure demands. Here is the first row.
+This series accumulates one artifact across its property posts, a ledger with rows added post by post. The ledger is the series' running record, and it is also a deployment gate: a failed verdict on a property goes past "the agent lacks this property" and names the specific architectural response the failure demands. Here is the first row.
 
 **Noticing + Simulation**
 
 *Formal Proposition:* Proposition 1: Ashby's Law of Requisite Variety, {% katex() %}V(\text{outcome}) \geq V(\text{disturbance}) - V(\text{regulator}){% end %}
 
-*Human Instance:* Planning fallacy: systematic underestimation of task resources (Kahneman and Tversky 1979; Buehler, Griffin and Ross 1994)
+*Human Instance:* Planning fallacy: systematic underestimation of task resources (Kahneman and Tversky 1979, and Buehler, Griffin and Ross 1994)
 
 *Agent Instance:* MarketBench: six frontier LLMs, roughly 5x token-cost underestimation, stated confidence 61 to 93 percent against actual pass rates 75 to 81 percent (Fradkin and Krishnan 2026)
 
-*Exact vs. Approximate:* Layer 1 exact for the theorem; Layer 3 approximate for the cross-substrate identity of the two failures
+*Exact vs. Approximate:* Layer 1 exact for the theorem, Layer 3 approximate for the cross-substrate identity of the two failures
 
 *Verdict:* Agent does not reliably demonstrate Simulation: self-forecast miscalibrated toward underestimation, as the bound plus the non-negative uncounted tail predicts, confidence decoupled from realized performance
 
@@ -526,7 +526,7 @@ The verdict is negative for the agent. That is a precise statement, with no insu
 
 The Control-Plane Consequence field is what makes the ledger a gate as well as a diagnosis.
 
-The consequence of a failed Simulation verdict is not "distrust the agent generally," but a specific, buildable mechanism: a resource-estimation floor, sitting in front of admission, that refuses the agent's self-estimated forecast. The forecast must instead be grounded in measured variety. Either the agent has actually noticed enough of the task, or an external estimator has estimated it, before the work is admitted.
+The consequence of a failed Simulation verdict is narrower than "distrust the agent generally." It is a specific, buildable mechanism: a resource-estimation floor, sitting in front of admission, that refuses the agent's self-estimated forecast. The forecast must instead be grounded in measured variety. Either the agent has actually noticed enough of the task, or an external estimator has estimated it, before the work is admitted.
 
 That mechanism has a cost. That cost is the portability gap for Simulation, closing the loop between the coined term and the deployment consequence. The philosophy in this post exists to justify where the gate is drawn. It does not replace the gate.
 
@@ -554,16 +554,16 @@ The parallel between the two findings is seductive. The argument proper ends by 
     {"theme": "The Theorem", "c": "sky", "points": [
       [5, "Ashby's Law, Stated Precisely", "Proposition 1, a Layer 1 triviality of the mathematics: no regulator can drive outcome variety below the gap between disturbance variety and its own variety. It holds for any substrate by construction of the inequality, with no empirical claim about any particular regulator."],
       [6, "The Regulator's Variety Is What It Noticed, Not What It Nominally Has", "A forecast is a regulator acting through the narrow channel of what it has so far observed. Variety that has not entered a system's representation cannot be spent, and cannot absorb the disturbance it never counted."],
-      [7, "The Confidence Spread Was the Diagnostic Clue", "If confidence tracked the task's difficulty, its spread and the pass-rate spread would be commensurate. A confidence spread five times wider than the performance spread instead points at each model's idiosyncratic prior, the same narrow channel that produced the token miss."]
+      [7, "The Confidence Spread Was the Diagnostic Clue", "If confidence tracked the task's difficulty, its spread and the pass-rate spread would be commensurate. A confidence spread about six times wider than the performance spread instead points at each model's idiosyncratic prior, the same narrow channel that produced the token miss."]
     ]},
     {"theme": "Measured Twice, and What That Does and Doesn't License", "c": "peach", "points": [
       [8, "The Planning Fallacy, Forty-Seven Years Earlier", "Kahneman and Tversky's 1979 finding, sharpened by Buehler, Griffin and Ross in 1994: people systematically underestimate their own task completion times, and remain optimistic even while recalling that past projects of the same kind ran long."],
-      [9, "The Outside View Is Variety Injection", "The corrective the same literature proposes, forecasting from a reference class of past cases instead of the case's specific features, works by importing distributional variety the inside view structurally lacks. It is the same move, in a different substrate, as an external cost estimator for an agent."],
+      [9, "The Outside View Is Variety Injection", "The corrective the same literature proposes, forecasting from a reference class of past cases and setting the case's specific features aside, works by importing distributional variety the inside view structurally lacks. It is the same move, in a different substrate, as an external cost estimator for an agent."],
       [10, "Three Layers, Not One", "Layer 1 is Ashby's Law itself, substrate-free and uncontestable. Layer 2 is two separate, independent measurements each fitting the bound's prediction. Layer 3 is the claim that the two measured failures are the same phenomenon, the series' interpretive act and the only layer carrying real risk."],
       [11, "Putnam Against His Own Argument", "Multiple realizability would put the Layer 3 identity on solid ground, except Putnam later turned the same argument against it, arguing real mental kinds are too computationally plastic to identify cleanly with one functional role. The objection lands on Layer 3 alone, and is acknowledged with its full force."]
     ]},
     {"theme": "What Portability Actually Costs", "c": "rose", "points": [
-      [12, "A Structural Rhyme Is Not a Functional Proof", "A 2026 finding that language models develop a modular architecture mirroring the human brain is suggestive Layer 2 evidence the substrates rhyme structurally. It says nothing about whether the failure modes are shared, and a separate finding on brain-alignment scores stands as a reason to read any such rhyme as suggestive, short of probative."],
+      [12, "A Structural Rhyme Is Not a Functional Proof", "A 2026 finding that language models develop a modular architecture mirroring the human brain is suggestive Layer 2 evidence the substrates rhyme structurally. It says nothing about whether the failure modes are shared, and a separate finding on brain-alignment scores gives a reason to read any such rhyme as suggestive, short of probative."],
       [13, "The Portability Gap, Defined", "The latency and compute cost of the external verification loop required to audit a property from outside the system, because the property cannot certify itself from within. Architecture can be portable while correctness is not automatically portable with it."],
       [14, "The Gate, Not Just the Diagnosis", "A failed Simulation verdict does not end at the agent lacks this property. It names a specific, buildable mechanism: a resource-estimation floor gating admission until the agent's forecast is grounded in measured variety in place of self-report."],
       [15, "Three Falsification Criteria, Aimed at Three Different Layers", "F1 would show the agent's Simulation is not variety-limited at all. F2 would sever the human and agent findings from each other. F3 would falsify Ashby's Law itself, the least likely and most fundamental of the three, since Layer 1 is a triviality of the mathematics."]
@@ -586,18 +586,18 @@ The parallel between the two findings is seductive. The argument proper ends by 
 
 5. Proposition 1, a Layer 1 triviality of the mathematics: no regulator can drive outcome variety below the gap between disturbance variety and its own variety. It holds for any substrate by construction of the inequality, with no empirical claim about any particular regulator.
 6. A forecast is a regulator acting through the narrow channel of what it has so far observed. Variety that has not entered a system's representation cannot be spent, and cannot absorb the disturbance it never counted.
-7. If confidence tracked the task's difficulty, its spread and the pass-rate spread would be commensurate. A confidence spread five times wider than the performance spread instead points at each model's idiosyncratic prior, the same narrow channel that produced the token miss.
+7. If confidence tracked the task's difficulty, its spread and the pass-rate spread would be commensurate. A confidence spread about six times wider than the performance spread instead points at each model's idiosyncratic prior, the same narrow channel that produced the token miss.
 
 **Measured Twice, and What That Does and Doesn't License**
 
 8. Kahneman and Tversky's 1979 finding, sharpened by Buehler, Griffin and Ross in 1994: people systematically underestimate their own task completion times, and remain optimistic even while recalling that past projects of the same kind ran long.
-9. The corrective the same literature proposes, forecasting from a reference class of past cases instead of the case's specific features, works by importing distributional variety the inside view structurally lacks. It is the same move, in a different substrate, as an external cost estimator for an agent.
+9. The corrective the same literature proposes, forecasting from a reference class of past cases and setting the case's specific features aside, works by importing distributional variety the inside view structurally lacks. It is the same move, in a different substrate, as an external cost estimator for an agent.
 10. Layer 1 is Ashby's Law itself, substrate-free and uncontestable. Layer 2 is two separate, independent measurements each fitting the bound's prediction. Layer 3 is the claim that the two measured failures are the same phenomenon, the series' interpretive act and the only layer carrying real risk.
 11. Multiple realizability would put the Layer 3 identity on solid ground, except Putnam later turned the same argument against it, arguing real mental kinds are too computationally plastic to identify cleanly with one functional role. The objection lands on Layer 3 alone, and is acknowledged with its full force.
 
 **What Portability Actually Costs**
 
-12. A 2026 finding that language models develop a modular architecture mirroring the human brain is suggestive Layer 2 evidence the substrates rhyme structurally. It says nothing about whether the failure modes are shared, and a separate finding on brain-alignment scores stands as a reason to read any such rhyme as suggestive, short of probative.
+12. A 2026 finding that language models develop a modular architecture mirroring the human brain is suggestive Layer 2 evidence the substrates rhyme structurally. It says nothing about whether the failure modes are shared, and a separate finding on brain-alignment scores gives a reason to read any such rhyme as suggestive, short of probative.
 13. The latency and compute cost of the external verification loop required to audit a property from outside the system, because the property cannot certify itself from within. Architecture can be portable while correctness is not automatically portable with it.
 14. A failed Simulation verdict does not end at the agent lacks this property. It names a specific, buildable mechanism: a resource-estimation floor gating admission until the agent's forecast is grounded in measured variety in place of self-report.
 15. F1 would show the agent's Simulation is not variety-limited at all. F2 would sever the human and agent findings from each other. F3 would falsify Ashby's Law itself, the least likely and most fundamental of the three, since Layer 1 is a triviality of the mathematics.

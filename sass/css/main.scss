@@ -535,6 +535,155 @@ a.defined-term {
   white-space: normal;
 }
 
+/* Layer runs. A stamp opens its paragraph, and the layer is drawn outside the text column
+   so the column keeps its full width at every screen size. Every stamped paragraph gets a
+   bracket in the right padding whose line style repeats its layer without color: solid Bound,
+   dashed Fit, dotted Estimate, double Measured. Brackets of consecutive paragraphs of one layer
+   join into a run. The stamp is printed as its initial alone (B, F, E or M), and only the first time a
+   layer appears under an h2 (site.js marks the rest .layer-quiet): in the right padding at every
+   width, in the page margin from 1260px. A quiet stamp
+   becomes a transparent strip over its bracket: hover, tap or focus still opens the
+   explanation, and screen readers still read it. Without script, a stamp shows once per run. */
+.container { --layer-gutter: var(--space-3); }
+@media (max-width: 970px) and (min-width: 770px) { .container { --layer-gutter: var(--space-2); } }
+@media (max-width: 525px) { .container { --layer-gutter: 12px; } }
+
+$layer-rules: (
+  bound: 2px solid var(--accent),
+  fit: 2px dashed #a78bfa,
+  estimate: 2px dotted #6b7280,
+  measured: 3px double var(--accent)
+);
+$layer-host: ":is(p, li):has(> .layer-tag:first-child)";
+
+/* --layer-axis: the bracket's line, measured from the paragraph's left edge */
+#{$layer-host} {
+  position: relative;
+  --layer-axis: calc(100% + 0.5 * var(--layer-gutter));
+}
+#{$layer-host}::before {
+  content: "";
+  position: absolute;
+  left: calc(var(--layer-axis) - 1px);
+  top: 0.3em;
+  bottom: 0.3em;
+  pointer-events: none;
+}
+@each $t, $rule in $layer-rules {
+  :is(p, li):has(> .layer-tag.layer-#{$t}:first-child)::before { border-left: $rule; }
+  /* join the bracket across the gap to the next paragraph of the same run */
+  p:has(> .layer-tag.layer-#{$t}:first-child):has(+ p:has(> .layer-tag.layer-#{$t}:first-child))::before {
+    bottom: calc(-1 * var(--space-3) - 0.3em);
+  }
+  li:has(> .layer-tag.layer-#{$t}:first-child):has(+ li:has(> .layer-tag.layer-#{$t}:first-child))::before {
+    bottom: -0.3em;
+  }
+}
+
+/* A stamp that is not printed: an invisible strip over the bracket that keeps the explanation */
+@mixin layer-strip {
+  position: absolute;
+  left: calc(var(--layer-axis) - 0.5 * var(--layer-gutter));
+  top: 0;
+  bottom: 0;
+  width: var(--layer-gutter);
+  height: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  transform: none;
+  z-index: 1;
+  .layer-tag-prefix,
+  .layer-tag-type {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  &::before { display: none; }
+  &::after,
+  &:hover::after,
+  &:focus-visible::after {
+    top: 0;
+    bottom: auto;
+    left: auto;
+    right: calc(100% + 6px);
+    transform: none;
+  }
+  &:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+}
+
+/* The printed stamp is the layer's initial alone, B, F, E or M, centered on the bracket's head,
+   at every width. The type word is clipped from view and stays in the page for screen readers; the
+   explanation on hover, tap or focus names it in full. One character fits inside the right
+   padding even on the smallest phones, so the stamp takes nothing from the text column. */
+@media all {
+  #{$layer-host} > .layer-tag:first-child {
+    position: absolute;
+    left: var(--layer-axis);
+    top: 0.2em;
+    transform: translateX(-50%);
+    margin: 0;
+    font-size: 10px;
+    letter-spacing: 0;
+    z-index: 1;
+  }
+  #{$layer-host} > .layer-tag:first-child .layer-tag-prefix { padding: 0.25em 0.3em; }
+  #{$layer-host} > .layer-tag:first-child .layer-tag-type {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  /* Quiet stamps, and without script the continuing paragraphs of a run */
+  :is(p, li).layer-quiet:has(> .layer-tag:first-child) > .layer-tag:first-child { @include layer-strip; }
+  @each $t, $rule in $layer-rules {
+    $run: ":is(p, li):has(> .layer-tag.layer-#{$t}:first-child)";
+    #{$run} + #{$run} > .layer-tag:first-child { @include layer-strip; }
+  }
+}
+
+/* Inside a details box the paragraph carries its own padding and no margin: the bracket and
+   the stamp sit in that right padding at every width, and paragraphs of a run touch */
+details > p:has(> .layer-tag:first-child) {
+  --layer-gutter: var(--space-3);
+  --layer-axis: calc(100% - 0.5 * var(--layer-gutter));
+}
+details > p:has(> .layer-tag:first-child)::before {
+  top: calc(var(--space-1) + 0.3em);
+  bottom: calc(var(--space-2) + 0.3em);
+}
+details > p:has(> .layer-tag:first-child) > .layer-tag:first-child { top: calc(var(--space-1) + 0.15em); }
+/* Small phones: the padding is 12px, so the letter steps down a size to fit inside it */
+@media (max-width: 525px) {
+  :not(details) > #{$layer-host} > .layer-tag:first-child { font-size: 9px; }
+  :not(details) > #{$layer-host} > .layer-tag:first-child .layer-tag-prefix { padding: 0.2em 0.15em; }
+}
+@each $t, $rule in $layer-rules {
+  details > p:has(> .layer-tag.layer-#{$t}:first-child):has(+ p:has(> .layer-tag.layer-#{$t}:first-child))::before {
+    bottom: calc(-1 * var(--space-1) - 0.3em);
+  }
+}
+
+/* Wide screens: the page margin has room, so the letter reads at text size just past the bracket */
+@media (min-width: 1260px) {
+  :not(details) > #{$layer-host} > .layer-tag:first-child {
+    left: calc(100% + var(--layer-gutter) + 0.3rem);
+    top: 0.32em;
+    transform: none;
+    font-size: 0.68em;
+    letter-spacing: 0.08em;
+  }
+  :not(details) > #{$layer-host} > .layer-tag:first-child .layer-tag-prefix { padding: 0.3em 0.45em; }
+}
+
 /* Reference entries a citation marker jumps to: clear the sticky header and
    flag the target with the accent rule on the left. */
 .ref-entry { scroll-margin-top: 5rem; }

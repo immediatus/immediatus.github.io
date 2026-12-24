@@ -15,9 +15,8 @@
     "mounts": [
         "source=${localEnv:HOME}/.claude,target=/home/developer/.claude,type=bind,readonly=false",
         "source=${localEnv:HOME}/.claude.json,target=/home/developer/.claude.json,type=bind,readonly=false",
-        "source=${localEnv:HOME}/.gemini,target=/home/developer/.gemini,type=bind,readonly=false",
-        "source=${localEnv:HOME}/.local/bin/agy,target=/home/developer/.local/bin/agy,type=bind"
+        "source=${localEnv:HOME}/.gemini,target=/home/developer/.gemini,type=bind,readonly=false"
     ],
     "postCreateCommand": "test -f experiments/requirements-dev.txt && python3 -m pip install --user -r experiments/requirements-dev.txt || true",
-    "postStartCommand": "claude update || true"
+    "postStartCommand": "(claude update || true) && (agy update </dev/null || true)"
 }

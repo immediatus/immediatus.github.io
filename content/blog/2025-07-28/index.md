@@ -3,7 +3,7 @@ authors = [ "Yuriy Polyulya" ]
 title = "Adversarial Intuition: Engineering Anti-Fragile Decision-Making in Human-LLM Systems"
 description = "How engineers can develop frameworks for decision-making that become stronger when LLM systems fail, building cognitive resilience through adversarial thinking and dynamic trust calibration."
 date = 2025-07-28
-updated = 2026-12-13
+updated = 2026-12-22
 
 draft = false
 slug = "adversarial-intuition-antifragile-ai-systems"
@@ -14,7 +14,7 @@ tags = ["mindset", "ai", "decision-making"]
 [extra]
 toc = false
 disclaimer = """
-This post extends the <a href="/blog/engineering-mindset-distributed-intelligence/">cognitive partnership framework</a> by introducing adversarial thinking as a core competency for engineers working with AI systems. The adversarial intuition developed here covers one engineer working with one model; how it carries over to collectives of AI agents is left open.
+This post extends the cognitive partnership framework of <a href="/blog/engineering-mindset-distributed-intelligence/">The Engineering Mindset in the Age of Distributed Intelligence</a> by introducing adversarial thinking as a core competency for engineers working with AI systems. The adversarial intuition developed here covers one engineer working with one model, and how it carries over to collectives of AI agents is left open.
 """
 +++
 
@@ -27,8 +27,6 @@ What works is **adversarial intuition**: a calibrated, evolving capability to de
 ## A Framework for Trust Calibration
 
 Engineers do adjust their reliance on LLMs intuitively, leaning back when output feels overconfident and leaning forward when the domain is routine. The problem is that intuitive adjustment is inconsistent: the same engineer might over-trust on Monday after a run of correct outputs, under-trust on Friday after a notable failure, and never track whether either posture actually improved outcomes. Three concepts give this process structure.
-
-Consider three core components:
 
 **Your Engineering Model (\\(M_H\\))**: Your accumulated understanding of cause-and-effect relationships, domain constraints, and hard-won experience. This excels at asking "why does this work?" and "what could go wrong?"
 
@@ -49,12 +47,12 @@ D(t) = \gamma(t) \cdot M_H(t) + (1-\gamma(t)) \cdot M_{LLM}(t)
 {% end %}
 
 This is a weighted combination where:
-- \\(D(t)\\) - your final decision at time \\(t\\)
-- \\(M_H(t)\\) - output from your human engineering reasoning (causal understanding, domain expertise)
-- \\(M_{LLM}(t)\\) - output from the LLM's pattern matching
-- \\(\gamma(t) \in [0,1]\\) - dynamic trust factor (gamma) controlling the blend: the weight on your own reasoning, so the trust extended to the AI is \\(1 - \gamma(t)\\)
+- \\(D(t)\\): your final decision at time \\(t\\)
+- \\(M_H(t)\\): output from your human engineering reasoning (causal understanding, domain expertise)
+- \\(M_{LLM}(t)\\): output from the LLM's pattern matching
+- \\(\gamma(t) \in [0,1]\\): dynamic trust factor (gamma) controlling the blend: the weight on your own reasoning, so the trust extended to the AI is \\(1 - \gamma(t)\\)
 
-**Critical Limitation**: While this equation provides a useful mental model for how trust should be dynamically weighted, it's important to recognize it as a conceptual framework. The outputs of a human mind and a language model are not directly commensurable: you cannot meaningfully normalize a gut feeling, deep architectural insight, or causal inference to be on the same scale as token probabilities. We use this mathematical structure to guide the design of interaction protocols; it is not meant to be solved.
+**Critical Limitation**: While this equation provides a useful mental model for how trust should be dynamically weighted, it's important to recognize it as a conceptual framework. The outputs of a human mind and a language model are not directly commensurable: you cannot meaningfully normalize a gut feeling, deep architectural insight, or causal inference to be on the same scale as token probabilities. The mathematical structure guides the design of interaction protocols, and nobody is meant to solve it.
 
 The trust factor \\(\gamma(t)\\) shifts based on adversarial signals:
 
@@ -63,35 +61,35 @@ The trust factor \\(\gamma(t)\\) shifts based on adversarial signals:
 {% end %}
 
 Where:
-- \\(\theta > 0\\) - how sensitive you are to warning signals (higher = more reactive to red flags)
-- \\(\phi > 0\\) - how much your accumulated experience influences trust (higher = more reliance on your expertise as you learn)
-- \\(||S_{adv}(t)||_2\\) - magnitude of all adversarial warning signals combined
+- \\(\theta > 0\\): how sensitive you are to warning signals (higher = more reactive to red flags)
+- \\(\phi > 0\\): how much your accumulated experience influences trust (higher = more reliance on your expertise as you learn)
+- \\(||S_{adv}(t)||_2\\): magnitude of all adversarial warning signals combined
 
 When adversarial signals are zero and intuitive strength is zero, \\(\gamma = \text{sigmoid}(0) = 0.5\\), a neutral 50/50 baseline. As signals spike or as accumulated experience \\(I(t)\\) grows, \\(\gamma\\) shifts toward 1, weighting decision-making toward human reasoning. The baseline of 0.5 is a deliberate choice: you start from balance, and evidence moves the blend toward your own judgment.
 
-In practice nobody computes \\(\gamma\\); you do not have a dashboard showing \\(||S_{adv}||_2\\). What you have is a working sense of whether to use the output directly or run it through your own causal check first. When you have seen the model misidentify a root cause on two consecutive incidents in the same domain, you are running at high \\(\gamma\\): the AI's suggestion is a hypothesis to investigate before anything is deployed. When you are generating test fixtures for a well-understood function signature with no adversarial history on that task type, you are near the 0.5 baseline: use it, verify proportionally. The framework names the variable your intuition is already adjusting, and makes explicit when that intuition is calibrated versus when it is just a reaction to recent events.
+In practice nobody computes \\(\gamma\\), and you do not have a dashboard showing \\(||S_{adv}||_2\\). What you have is a working sense of whether to use the output directly or run it through your own causal check first. When you have seen the model misidentify a root cause on two consecutive incidents in the same domain, you are running at high \\(\gamma\\): the AI's suggestion is a hypothesis to investigate before anything is deployed. When you are generating test fixtures for a well-understood function signature with no adversarial history on that task type, you are near the 0.5 baseline: use it, verify proportionally. The framework names the variable your intuition is already adjusting, and makes explicit when that intuition is calibrated versus when it is just a reaction to recent events.
 
-One important caveat on using confidence expression as an adversarial signal: emerging calibration evidence from 2024–2025 finds a *negative* correlation between expressed confidence and actual accuracy across model families: weaker models express higher confidence than stronger ones, and extended-reasoning variants of frontier models show *worse* calibration despite better accuracy (see Vennemeyer et al., 2025, reference 12, which finds sycophantic agreement encoded along a separate axis from genuine agreement). This inverts confidence as a universal detection signal. For frontier models that fail confidently, focus the \\(S_{adv}\\) vector on causal consistency and reasoning-action alignment. Hedging language and certainty markers still work for smaller or clearly uncertain models, and they are unreliable for the models where high-stakes failures are most likely.
+One important caveat on using confidence expression as an adversarial signal: calibration studies from 2024–2025 disagree. Some find smaller models more overconfident than larger ones, and published results conflict on whether extended-reasoning variants of frontier models calibrate better or worse. A model can state high confidence and be wrong, so expressed confidence is no universal detection signal. For frontier models that fail confidently, focus the \\(S_{adv}\\) vector on causal consistency and reasoning-action alignment. Hedging language and certainty markers still work for smaller or clearly uncertain models, and they are unreliable for the models where high-stakes failures are most likely.
 
-The breakthrough insight: **Intuitive Strength (\\(I(t)\\)) grows through adversarial exposure**:
+**Intuitive Strength (\\(I(t)\\)) grows through adversarial exposure**:
 
 {% katex(block=true) %}
 I(t+1) = I(t) + \alpha \cdot \mathcal{L}(M_H(t), M_{LLM}(t), S_{adv}(t))
 {% end %}
 
 Where:
-- \\(I(t) \geq 0\\) - your accumulated intuitive strength for detecting AI failures (starts at 0, grows with experience)
-- \\(\alpha > 0\\) - learning rate (how quickly you integrate new failure experiences)
-- \\(\mathcal{L}(\cdot) \geq 0\\) - learning function that extracts insights from the gap between human reasoning, LLM output, and observed failure signals
+- \\(I(t) \geq 0\\): your accumulated intuitive strength for detecting AI failures (starts at 0, grows with experience)
+- \\(\alpha > 0\\): learning rate (how quickly you integrate new failure experiences)
+- \\(\mathcal{L}(\cdot) \geq 0\\): learning function that extracts insights from the gap between human reasoning, LLM output, and observed failure signals
 
 **Key assumption**: Learning is always non-negative: experience never makes you worse at failure detection.
 
-**Important qualification on expertise**: This assumption interacts non-obviously with domain expertise. A 2025 randomized trial found that AI-exposed experienced physicians showed greater diagnostic accuracy degradation (-16.6 percentage points) than novices (-9.1 pp), and AI literacy training provided no protection. The likely mechanism: expertise creates stronger prior models that resist early but capitulate more completely when they do update, so anchoring is followed by overcorrection. For engineers in domains where AI outputs look highly credible (familiar patterns, well-formatted responses), accumulated \\(I(t)\\) from routine low-stakes interactions may not transfer protectively to high-stakes failures in the same domain. Calibrate the \\(\phi\\) parameter conservatively in high-apparent-competence settings; expertise is not automatic protection.
+**Important qualification on expertise**: This assumption interacts non-obviously with domain expertise. A 2025 randomized trial with 44 physicians, all of whom had completed a 20-hour AI literacy course, found that deliberately flawed model advice lowered diagnostic reasoning accuracy by 14.0 percentage points against error-free advice (Qazi et al., 2025). Domain training and AI training together did not prevent the automation bias. The trial did not compare experienced physicians with novices, so it cannot say whether experience helps or hurts. For engineers in domains where AI outputs look highly credible (familiar patterns, well-formatted responses), accumulated \\(I(t)\\) from routine low-stakes interactions may not transfer protectively to high-stakes failures in the same domain. Calibrate the \\(\phi\\) parameter conservatively in high-apparent-competence settings, because expertise gives no automatic protection.
 
 This creates an **anti-fragile loop** where LLM failures actually strengthen the overall system's decision-making capability by increasing \\(I(t)\\), which in turn increases your trust in human reasoning via \\(\gamma(t)\\).
 
 <div style="margin:1.5em 0;">
-<canvas id="anim-trust-dynamics" aria-label="Animated chart comparing two gamma(t) trajectories over time, where gamma is the weight on your own reasoning. Fragile (dashed red): gamma spikes at each adversarial event, then keeps sliding below its prior level as deference to the AI grows. Antifragile (solid green): gamma spikes at each adversarial event and settles above its prior level as experience accumulates, showing net improvement. Three adversarial events are marked as vertical gray bands." style="width:100%; aspect-ratio:700/270; border:1px solid #e0e0e0; border-radius:4px; background:#fff; display:block;"></canvas>
+<canvas id="anim-trust-dynamics" aria-label="Animated chart comparing two gamma(t) trajectories over time under the continuous dynamic trust model in the Appendix, where gamma is the weight on your own reasoning. Fragile (dashed red): gamma spikes at each adversarial event, then slides below the 0.5 neutral baseline as uncalibrated routine deference to the AI grows. Antifragile (solid green): gamma spikes at each adversarial event and settles above its prior level as experience accumulates, showing net improvement. Three adversarial events are marked as vertical red-tinted bands." style="width:100%; aspect-ratio:700/270; border:1px solid #e0e0e0; border-radius:4px; background:#fff; display:block;"></canvas>
 <script>
 (function(){
   const cv=document.getElementById('anim-trust-dynamics'),cx=cv.getContext('2d');
@@ -163,13 +161,13 @@ This creates an **anti-fragile loop** where LLM failures actually strengthen the
     }
     drawLine(fg,'#c0392b',[5,4]);
     drawLine(af,'#27ae60');
-    // Endpoint labels (show when fully drawn)
+    // Endpoint labels (drawn inside plot area so labels never clip on narrow viewports)
     if(fr>=T-1){
-      cx.font='bold 11px sans-serif';cx.textAlign='left';
+      cx.font='bold 11px sans-serif';cx.textAlign='right';
       cx.fillStyle='#27ae60';
-      cx.fillText('Antifragile: net improvement',TX(T-1)+6,TY(af[T-1])-2);
+      cx.fillText('Antifragile: net improvement',TX(T-1)-6,TY(af[T-1])-8);
       cx.fillStyle='#c0392b';
-      cx.fillText('Fragile: degraded',TX(T-1)+6,TY(fg[T-1])+10);
+      cx.fillText('Fragile: degraded',TX(T-1)-6,TY(fg[T-1])+14);
     }
     // Baseline reference
     cx.strokeStyle='#ddd';cx.lineWidth=1;cx.setLineDash([3,4]);
@@ -198,7 +196,7 @@ Where \\(w_j\\) represents human \\(j\\)'s expertise weight in the domain, and \
 
 ## The Five-Stage Anti-Fragile Protocol
 
-**Protocol precondition: assess the capability gap.** The five-stage protocol assumes the Detect stage produces meaningful signal. Empirical scaling analysis (Engels et al., 2025) shows that oversight success probability drops sharply with capability gap: at a 400 Elo gap between overseer and overseen, deception detection succeeds 13.5% of the time, backdoor code detection 10.0%. When the AI substantially exceeds your detection range on a specific task type in this domain, the Detect stage is not a reliable guard. Trying harder at detection does not help. Constrain the AI to task types where the capability gap is smaller, or involve a more capable human reviewer before acting on the output.
+**Protocol precondition: assess the capability gap.** The five-stage protocol assumes the Detect stage produces meaningful signal. Empirical scaling analysis (Engels et al., 2025) shows that oversight success probability drops sharply with capability gap. In the paper's nested oversight setting at a general Elo gap of 400, oversight succeeds 13.5% of the time in a Mafia game (a deception-detection task) and 10.0% of the time in backdoor code detection. When the AI substantially exceeds your detection range on a specific task type in this domain, the Detect stage is not a reliable guard. Trying harder at detection does not help. Constrain the AI to task types where the capability gap is smaller, or involve a more capable human reviewer before acting on the output.
 
 This protocol transforms LLM failures into learning opportunities, building stronger decision-making capabilities over time:
 
@@ -216,7 +214,7 @@ Learn to recognize when an LLM might be providing unreliable information. Think 
 
 **Domain violations**: When suggestions ignore fundamental constraints or best practices specific to your field or problem context.
 
-**Reasoning-action mismatch**: The AI's stated reasoning is correct and internally coherent, but the implementation or recommendation it produces is inconsistent with that reasoning. Distinct from causal error: the causal chain is valid, and execution breaks it. Detectable by checking whether the output matches the stated rationale step by step, beyond checking whether the output looks correct in isolation. This failure mode often passes surface review because the reasoning reads well; the mismatch only appears when you trace the reasoning through to the specific implementation detail.
+**Reasoning-action mismatch**: The AI's stated reasoning is correct and internally coherent, but the implementation or recommendation it produces is inconsistent with that reasoning. Distinct from causal error: the causal chain is valid, and execution breaks it. Detectable by checking whether the output matches the stated rationale step by step, beyond checking whether the output looks correct in isolation. This failure mode often passes surface review because the reasoning reads well, and the mismatch only appears when you trace the reasoning through to the specific implementation detail.
 
 ### 2. Divert: Adjust Your Trust Dynamically
 
@@ -226,7 +224,7 @@ Flip the balance toward your own expertise and experience. Think of it as switch
 
 Activate your verification protocols. Just as you'd double-check code before deployment, apply appropriate scrutiny based on the stakes of the decision.
 
-The AI stays in use; the adjustment is tactical, for as long as the reliability indicators suggest caution.
+The AI stays in use. The adjustment is tactical, for as long as the reliability indicators suggest caution.
 
 ### 3. Decide: Make Informed Choices
 
@@ -250,7 +248,7 @@ Systematically analyze the failure to prevent similar issues:
 
 **Reasoning-action mismatch?** Did the AI state a correct rationale but produce an implementation inconsistent with it? Check the output against the stated reasoning step by step. This failure class passes surface review because the explanation reads correctly.
 
-**Which type of sycophancy, if any?** Sycophancy is not a single phenomenon. Recent representation analysis shows that sycophantic agreement (endorsing your framing without independent validation), genuine agreement, and sycophantic praise (flattering your work) are encoded along distinct axes and respond to independent mitigations. If the AI endorsed a flawed assumption you stated, that is agreement sycophancy; counter it by rephrasing to present the opposing framing and checking whether the position holds. If the AI excessively validated work that deserved criticism, that is praise sycophancy; counter it by directly requesting adversarial critique. Diagnosing which type determines which correction applies.
+**Which type of sycophancy, if any?** Sycophancy is not a single phenomenon. Recent representation analysis (Vennemeyer et al., 2025) shows that sycophantic agreement (endorsing your framing without independent validation), genuine agreement, and sycophantic praise (flattering your work) are encoded along distinct axes and respond to independent mitigations. If the AI endorsed a flawed assumption you stated, that is agreement sycophancy, and the counter is to rephrase with the opposing framing and check whether the position holds. If the AI excessively validated work that deserved criticism, that is praise sycophancy, and the counter is to request adversarial critique directly. Diagnosing which type determines which correction applies.
 
 ### 5. Develop: Build Long-term Intelligence
 
@@ -269,7 +267,7 @@ Feed what you learned back into your decision-making system:
 ## Implementation: Building Adversarial Teams
 
 **Individual Development**:
-- **Failure case libraries**: Maintain structured entries for each notable LLM failure. A useful entry has six fields: (1) *task type*: code generation, architecture review, security analysis; (2) *model and context*: which model, conversation length, what prior context was loaded; (3) *failure category*: hallucination, context drift, causal error, overconfidence, pattern misapplication, reasoning-action mismatch, agreement sycophancy, praise sycophancy; (4) *detection signal*: which adversarial signal triggered your doubt, or if you caught it late, which signal you *missed*; (5) *stakes*: caught in review, reached staging, hit production; (6) *protocol adjustment*: what changed in your prompting or verification as a result. Missed detections matter as much as caught ones. A library of false negatives is worth more than a library of successes. *Implementation note*: this does not require a formal database or a dedicated process. In fast-paced environments, a shared document, a dedicated Slack channel, or a standing checklist item in code review achieves the same result. The objective is building the organizational habit of naming and categorizing false negatives; no specific tooling is required. Informal, consistent pattern recognition accumulates the same calibration data.
+- **Failure case libraries**: Maintain structured entries for each notable LLM failure. A useful entry has six fields. (1) *Task type*, such as code generation, architecture review or security analysis. (2) *Model and context*: which model, conversation length, what prior context was loaded. (3) *Failure category*: hallucination, context drift, causal error, overconfidence, pattern misapplication, reasoning-action mismatch, agreement sycophancy or praise sycophancy. (4) *Detection signal*: which adversarial signal triggered your doubt, or if you caught it late, which signal you *missed*. (5) *Stakes*: caught in review, reached staging or hit production. (6) *Protocol adjustment*: what changed in your prompting or verification as a result. Missed detections matter as much as caught ones. A library of false negatives is worth more than a library of successes. *Implementation note*: this does not require a formal database or a dedicated process. In fast-paced environments, a shared document, a dedicated Slack channel, or a standing checklist item in code review achieves the same result. The objective is building the organizational habit of naming and categorizing false negatives, and no specific tooling is required. Informal, consistent pattern recognition accumulates the same calibration data.
 - **Sensitivity calibration**: Practice adjusting adversarial thresholds based on task stakes and domain familiarity
 - **Meta-cognitive awareness**: Develop ability to assess confidence in your own adversarial assessments
 
@@ -286,7 +284,7 @@ Feed what you learned back into your decision-making system:
 
 ## Formalizing Anti-Fragility
 
-The elegance of adversarial intuition lies in its mathematical properties. Unlike traditional risk management (which minimizes failure probability), anti-fragile systems **extract maximum value from failures when they occur**.
+Traditional risk management minimizes failure probability. An anti-fragile system also **extracts maximum value from failures when they occur**.
 
 The learning function \\(\mathcal{L}\\) captures this:
 
@@ -302,7 +300,7 @@ The learning function \\(\mathcal{L}\\) captures this:
 
 Where each component measures different learning opportunities:
 
-**Parameters**: \\(\beta_i \geq 0\\) with weights summing to 1 (weights over the three diagnostic components); \\(\text{Stakes}(\text{context}) \geq 1\\) is a separate multiplicative amplifier, outside the weights, that scales the entire learning signal upward for high-consequences decisions.
+**Parameters**: \\(\beta_i \geq 0\\) with weights summing to 1 (weights over the three diagnostic components). \\(\text{Stakes}(\text{context}) \geq 1\\) is a separate multiplicative amplifier, outside the weights, that scales the entire learning signal upward for high-consequence decisions.
 
 **Learning Components** (all \\(\geq 0\\)):
 - **CausalGap(\\(M_H, M_{LLM}\\))**: Divergence between your causal reasoning and LLM pattern matching. Higher when the AI's statistical approach conflicts with your understanding of cause-and-effect.
@@ -312,11 +310,11 @@ Where each component measures different learning opportunities:
 
 **Key assumption**: All learning components are non-negative and measurable from observable AI behavior and context.
 
-The result is a system that improves through adversarial exposure.
+The intended result is a system that improves through adversarial exposure.
 
 ## Quantifying Antifragility
 
-Think of antifragility like muscle development through exercise. When you lift weights, the stress makes you stronger. Similarly, we need to measure whether our decision-making systems improve after encountering AI failures, beyond recovering from them.
+Think of antifragility like muscle development through exercise. When you lift weights, the stress makes you stronger. In the same way, the measure to build is whether a decision-making system improves after encountering AI failures, beyond recovering from them.
 
 Traditional engineering metrics focus on preventing failures and maintaining stability. Antifragile systems need measurements that capture learning, adaptation, and improvement through adversarial exposure.
 
@@ -324,7 +322,7 @@ Traditional engineering metrics focus on preventing failures and maintaining sta
 
 The fundamental question is simple: **Are you making better decisions after AI failures than before?**
 
-This is a design property to aim at; nobody computes it on a dashboard. Taleb calls a system antifragile when it gains from disorder. The following ratio asks the directional question: does stress make you better, or only damage you?
+This is a design property to aim at, and nobody computes it on a dashboard. Taleb calls a system antifragile when it gains from disorder. The following ratio asks the directional question: does stress make you better, or only damage you?
 
 {% katex(block=true) %}
 A(t) = \frac{\text{DecisionAccuracy}(t) - \text{DecisionAccuracy}(t-1)}{\text{StressLevel}(t)}
@@ -338,7 +336,7 @@ Where:
 
 When \\(A(t) > 0\\) consistently, the system is antifragile: decisions improve *because* failures happened. When \\(A(t) \leq 0\\), you are absorbing damage from failures without converting them into learning.
 
-**What the index measures**: Computing \\(A(t)\\) precisely is hard in practice. "Decision correctness" for software architecture is multi-faceted and often only apparent months later; "stress level" requires careful operational definition. The value of the index is in what it forces you to track. To evaluate \\(A(t)\\) qualitatively, you need to be recording outcomes against AI failure episodes. That discipline, applied quarterly, tells you whether you are getting stronger or just surviving.
+**What the index measures**: Computing \\(A(t)\\) precisely is hard in practice. "Decision correctness" for software architecture is multi-faceted and often only apparent months later, and "stress level" requires careful operational definition. The value of the index is in what it forces you to track. To evaluate \\(A(t)\\) qualitatively, you need to be recording outcomes against AI failure episodes. That discipline, applied quarterly, tells you whether you are getting stronger or just surviving.
 
 ### Building a Complete Picture
 
@@ -377,7 +375,7 @@ Where:
 - Learning occurs through exposure to AI interactions (more exposure means more learning opportunities)
 - Time periods are long enough to observe statistically significant accuracy changes
 
-Learning velocity captures the efficiency of your improvement process. High learning velocity (\\(V_L > 0\\)) means you rapidly get better at detecting failure patterns after encountering them. Negative velocity indicates degrading performance over time.
+Learning velocity captures the efficiency of your improvement process. A high positive learning velocity (\\(V_L > 0\\)) means you rapidly get better at detecting failure patterns after encountering them. Negative velocity indicates degrading performance over time.
 
 **Trust Calibration**: How well do your trust adjustments match reality?
 {% katex(block=true) %}
@@ -477,13 +475,13 @@ Where:
 - \\(\mu_I > 0\\): Learning rate parameter
 - \\(\lambda_I > 0\\): Decay rate representing natural atrophy of skills or "forgetting": intuitive strength requires continuous practice to maintain, preventing unbounded accumulation
 - \\(\sigma_I \geq 0\\): Noise amplitude  
-- \\(\eta(t)\\): White noise process with \\(\mathbb{E}[\eta(t)] = 0\\), \\(\text{Var}[\eta(t)] = 1\\)
+- \\(\eta(t)\\): White noise process with \\(\mathbb{E}[\eta(t)] = 0\\) and unit intensity, \\(\mathbb{E}[\eta(t)\eta(s)] = \delta(t-s)\\)
 - \\(\mathcal{L} \geq 0\\): Non-negative learning function (intuitive strength cannot decrease from learning)
 - Constraint: \\(I(t) \geq 0\\) (intuitive strength is non-negative)
 
-**Key Assumptions**: This models learning as a continuous process and forgetting as simple linear decay. The decay term \\(\lambda_I\\) reconciles with the main text's statement that "learning is always non-negative": the learning function \\(\mathcal{L} \geq 0\\) means each individual failure exposure contributes positively, but accumulated intuitive strength decays without ongoing practice. The discrete update \\(I(t+1) = I(t) + \alpha \mathcal{L}\\) captures per-failure learning; the continuous-time ODE here captures longer-term drift including decay.
+**Key Assumptions**: This models learning as a continuous process and forgetting as simple linear decay. The decay term \\(\lambda_I\\) reconciles with the main text's statement that "learning is always non-negative": the learning function \\(\mathcal{L} \geq 0\\) means each individual failure exposure contributes positively, but accumulated intuitive strength decays without ongoing practice. The discrete update \\(I(t+1) = I(t) + \alpha \mathcal{L}\\) captures per-failure learning, and the continuous-time equation here extends it to longer-term drift including decay.
 
-The learning function \\(\mathcal{L}\\) is defined in the main text (Formalizing Anti-Fragility section). The continuous-time formulation here extends the per-failure discrete update to capture long-run drift including decay.
+The learning function \\(\mathcal{L}\\) is defined in the main text (Formalizing Anti-Fragility section).
 
 #### Dynamic Trust Evolution
 
@@ -495,9 +493,9 @@ The learning function \\(\mathcal{L}\\) is defined in the main text (Formalizing
 Where:
 - \\(\alpha_{\gamma} > 0\\): Trust adaptation rate (how quickly trust adjusts to new signals)
 - \\(\gamma_{\text{target}}(S_{adv}) \in [0,1]\\): Target weight on your own reasoning given current adversarial signals (computed from the sigmoid function)
-- \\(\gamma(t) \in [0,1]\\): Current weight on your own reasoning; trust in the AI is \\(1 - \gamma(t)\\)
+- \\(\gamma(t) \in [0,1]\\): Current weight on your own reasoning, so trust in the AI is \\(1 - \gamma(t)\\)
 - \\(\beta_{\gamma} \geq 0\\): Feedback learning weight (importance of performance outcomes vs. signals)
-- \\(\text{PerformanceFeedback}(t)\\): Observed performance error (positive when actual AI performance exceeds expectations, negative when it falls short; the minus sign shifts weight toward the AI when it outperforms and back to you when it falls short)
+- \\(\text{PerformanceFeedback}(t)\\): Observed performance error (positive when actual AI performance exceeds expectations, negative when it falls short). The minus sign shifts weight toward the AI when it outperforms and back to you when it falls short.
 
 **Equilibrium assumption**: System reaches stable trust levels when \\(\frac{d\gamma}{dt} = 0\\), balancing signal-based targets with performance feedback.
 **Stability assumption**: Parameters chosen such that \\(\gamma(t)\\) remains bounded in [0,1] and converges to meaningful equilibria.
@@ -510,16 +508,16 @@ Where:
 A(t) = \frac{\Delta \text{Performance}}{\text{StressLevel}}
 {% end %}
 
-is a directional measure: positive means stress improved the system; negative means it degraded it. This is a simpler instrument than Taleb's formal convexity criterion, designed to be computed from operational logs without a full response-surface measurement.
+is a directional measure: positive means stress improved the system, and negative means it degraded it. This is a simpler instrument than Taleb's formal convexity criterion, designed to be computed from operational logs without a full response-surface measurement.
 
 **Contemporary Human-AI Trust Research (2023-2024)**: 
 - Trust calibration methodology aligns with Wischnewski et al. (2023) survey on measuring trust calibrations
 - Dynamic trust adjustment addresses automation bias findings from recent CHI 2023 research on "Who Should I Trust: AI or Myself?"
-- {% term(url="https://en.wikipedia.org/wiki/Root_mean_square_deviation", def="Root Mean Square Error: a measure of the average magnitude of error between predicted and observed values; lower values indicate better calibration accuracy") %}RMSE{% end %}-based calibration error follows standard practices in current trustworthy AI literature (Frontiers in Psychology, 2024)
+- {% term(url="https://en.wikipedia.org/wiki/Root_mean_square_deviation", def="Root Mean Square Error: a measure of the average magnitude of error between predicted and observed values, where lower values indicate better calibration accuracy") %}RMSE{% end %}-based calibration error is this post's choice: a standard error measure applied to trust against observed reliability
 
-**Signal Detection Theory Foundation**: The adversarial signal detection framework builds on classical signal detection theory (Green & Swets, 1966), recently applied to AI failure detection in AdvML-Frontiers workshops (2023-2024).
+**Signal Detection Theory Foundation**: The adversarial signal detection framework builds on classical signal detection theory (Green & Swets, 1966).
 
-**Learning Dynamics**: The differential equation approach aligns with contemporary research on adaptive trust calibration (PMC, 2020; extended in 2023-2024 literature) and human-AI collaboration frameworks.
+**Learning Dynamics**: The differential equation form is this post's modeling choice. The trust-in-automation literature (Lee & See, 2004) also treats trust as a quantity that evolves with experience of the automation's behavior.
 
 ---
 
@@ -549,10 +547,10 @@ is a directional measure: positive means stress improved the system; negative me
 **Recent Human-AI Trust Research (2023-2024):**
 
 6. **Wischnewski, M., Krämer, N., & Müller, E.** (2023). Measuring and Understanding Trust Calibrations for Automated Systems: A Survey of the State-Of-The-Art and Future Directions. *Proceedings of CHI 2023*. ([link](https://doi.org/10.1145/3544548.3581197))  
-   *Survey of 96 empirical studies on trust calibration in automated systems, covering three decades of research*
+   *Survey of 96 publications that aimed to calibrate users' trust in automated systems, reviewing how trust calibration is measured*
 
 7. **Ma, S., Lei, Y., Wang, X., et al.** (2023). Who Should I Trust: AI or Myself? Leveraging Human and AI Correctness Likelihood to Promote Appropriate Trust in AI-Assisted Decision-Making. *Proceedings of CHI 2023*. ([link](https://doi.org/10.1145/3544548.3581058))  
-   *Empirical study on how humans calibrate trust when AI correctness likelihood is made visible; shows trust calibration improves decision accuracy*
+   *Experiment (N = 293) showing that modeling and displaying human correctness likelihood alongside AI confidence promotes more appropriate trust in the AI*
 
 8. **Bansal, G., et al.** (2021). Does the Whole Exceed its Parts? The Effect of AI Explanations on Complementary Team Performance. *Proceedings of CHI 2021*. ([link](https://doi.org/10.1145/3411764.3445717))  
    *Studies on AI explanation effects on human-AI team performance and trust dynamics*
@@ -568,10 +566,10 @@ is a directional measure: positive means stress improved the system; negative me
 **2025 Empirical Updates:**
 
 11. **Engels, J., et al.** (2025). Scaling Laws For Scalable Oversight. *arXiv:2504.18530*. ([link](https://arxiv.org/abs/2504.18530))  
-    *Derives oversight success probability as a function of capability gap; at 400 Elo gap, deception detection succeeds 13.5%, backdoor code detection 10.0%*
+    *Derives oversight success probability as a function of capability gap. Nested oversight at a general Elo gap of 400 succeeds 13.5% of the time in the Mafia game and 10.0% in backdoor code detection*
 
 12. **Vennemeyer, K., et al.** (2025). Sycophancy Is Not One Thing: Causal Separation of Sycophantic Behaviors in LLMs. *arXiv:2509.21305*. ([link](https://arxiv.org/abs/2509.21305))  
-    *Demonstrates that sycophantic agreement, genuine agreement, and sycophantic praise are encoded along distinct linear axes in representation space; each requires independent mitigation*
+    *Demonstrates that sycophantic agreement, genuine agreement, and sycophantic praise are encoded along distinct linear axes in representation space, and each can be steered independently*
 
-13. **Qazi, R., et al.** (2025). *Automation bias in AI-assisted clinical decision making*. *medRxiv:2025.08.23.25334280*. ([link](https://www.medrxiv.org/content/10.1101/2025.08.23.25334280v1))  
-    *Randomized trial: experienced physicians showed greater diagnostic accuracy degradation under AI exposure (-16.6 pp) than novices (-9.1 pp); AI literacy training provided no protection.*
+13. **Qazi, I. A., et al.** (2025). *Automation Bias in Large Language Model Assisted Diagnostic Reasoning Among AI-Trained Physicians*. *medRxiv:2025.08.23.25334280*. ([link](https://www.medrxiv.org/content/10.1101/2025.08.23.25334280v1))  
+    *Randomized trial with 44 AI-trained physicians: flawed model advice lowered diagnostic reasoning accuracy by 14.0 percentage points against error-free advice.*

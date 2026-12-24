@@ -3,7 +3,7 @@ authors = [ "Yuriy Polyulya" ]
 title = "The Engineering Mindset in the Age of Distributed Intelligence"
 description = "What changes in an engineer's thinking when an AI model takes part in the work: the five properties of the engineering mindset read across two very different kinds of reasoning, and a small model of when working with the model pays for itself and when working alone is cheaper."
 date = 2025-04-18
-updated = 2026-12-13
+updated = 2026-12-22
 
 draft = false
 slug = "engineering-mindset-distributed-intelligence"
@@ -14,13 +14,13 @@ tags = ["mindset", "ai", "decision-making"]
 [extra]
 toc = false
 disclaimer = """
-This post builds on the ideas in my previous post about the <a href="/blog/2024-03-12/">Engineering Mindset</a>, and asks how that mindset changes when an AI model takes part in the reasoning.
+This post builds on the ideas in <a href="/blog/2024-03-12/">Ideas about definition of mindset</a>, and asks how that mindset changes when an AI model takes part in the reasoning.
 """
 +++
 
-The engineering mindset, as the earlier post set it out, has five cognitive properties: Simulation, Abstraction, Rationality, Awareness and Optimization, all serving one goal, changing reality. That framework was written for a single human reasoner. Many engineers now reason with an AI model in the loop, and this post asks what that does to each property.
+The engineering mindset, as [Ideas about definition of mindset](@/blog/2024-03-12/index.md) set it out, has five cognitive properties: Simulation, Abstraction, Rationality, Awareness and Optimization, all serving one goal, changing reality. That framework was written for a single human reasoner. Many engineers now reason with an AI model in the loop, and this post asks what that does to each property.
 
-A 2023 systematic review of 62 studies on {% term(url="https://en.wikipedia.org/wiki/Artificial_intelligence", def="Artificial Intelligence: computational systems designed to perform tasks that typically require human-level reasoning, perception, or language understanding") %}AI{% end %}-assisted decision-making found that "Human-AI collaboration is not very collaborative yet": in most of the studies the person consumed the model's output, and the two did not reason together<sup>[1]</sup>. Working with a model turns problem-solving into translation between two reasoning systems built very differently, and the engineering mindset has to account for that translation.
+A 2023 systematic review of 105 studies on {% term(url="https://en.wikipedia.org/wiki/Artificial_intelligence", def="Artificial Intelligence: computational systems designed to perform tasks that typically require human-level reasoning, perception, or language understanding") %}AI{% end %}-assisted decision-making found that "Human-AI collaboration is not very collaborative yet". Simple paradigms dominated. In the most common pattern, about half of the interaction sequences analyzed, the model gave its advice first and the person accepted or disregarded it, with little support for the two reasoning together<sup>[1]</sup>. Working with a model turns problem-solving into translation between two reasoning systems built very differently, and the engineering mindset has to account for that translation.
 
 My answer is a division of labor. The engineer keeps the intent and the causal model, the AI contributes breadth, and much of the engineering work moves to the interface between the two.
 
@@ -52,7 +52,7 @@ Each of the five properties changes when part of the reasoning runs on a model.
 
 ### Simulation: The Engineer Supplies the Causes
 
-Simulation, in the earlier post, means building a mental model, running it forward in time and checking whether reality matches the prediction. With a model in the loop, you supply the causal model, with the invariants it must keep, and use the AI to widen the set of states you consider.
+Simulation, in [Ideas about definition of mindset](@/blog/2024-03-12/index.md), means building a mental model, running it forward in time and checking whether reality matches the prediction. With a model in the loop, you supply the causal model, with the invariants it must keep, and use the AI to widen the set of states you consider.
 
 When I design a distributed coordination mechanism, I ask the AI to list failure scenarios I might have missed: races, lost messages, a partition during commit, a subscriber that crashes at the worst moment. My mental model decides which of them would cascade and which would break a safety property. The AI contributes coverage, drawn from patterns across many similar systems. My job shifts from running the simulation to choosing what it should explore, and the useful question becomes whether I am asking for the right scenarios.
 
@@ -76,13 +76,13 @@ This happens most often in two places. One is past the model's training cutoff: 
 
 ### Optimization: Stating What Would Make the Output Wrong
 
-Optimization with an AI partner is mostly about the interaction loop: how to converge on a better solution over several exchanges, and how to keep the model from meeting the letter of a request while missing its point.
+Optimization with an AI partner is mostly about the interaction loop. The task is to converge on a better solution over several exchanges and to keep the model from meeting the letter of a request while missing its point.
 
-AI systems optimize for what they can evaluate: coherent text, apparent logical consistency, a match with the surface of the stated requirement. They cannot check the output against invariants you never stated, so an output can satisfy the prompt and violate your intent. The counter is to make the intent explicit, stating along with what you want what would make the output wrong. "Here is the function signature I need. Here is an example where a naive implementation would be correct but would fail our {% term(url="https://en.wikipedia.org/wiki/Service-level_agreement", def="Service-Level Agreement: a contractual commitment specifying availability, latency, and error-rate thresholds that a system must meet") %}SLA{% end %} under load." The real constraints then become part of what the model optimizes. How well you turn implicit requirements into explicit, testable constraints decides how much of that optimization serves you.
+AI systems optimize for what they can evaluate: coherent text, apparent logical consistency, a match with the surface of the stated requirement. They cannot check the output against invariants you never stated, so an output can satisfy the prompt and violate your intent. The counter is to make the intent explicit, stating along with what you want what would make the output wrong. "Here is the function signature I need. Here is an example where a naive implementation would be correct but would fail our SLA under load." The real constraints then become part of what the model optimizes. How well you turn implicit requirements into explicit, testable constraints decides how much of that optimization serves you.
 
 ## Cognitive Translation
 
-**Encoding failure**, a low \\(\tau_{enc}\\), usually stays invisible until deployment. Asked for retry logic for a distributed service, with exponential backoff and jitter, the AI produces a textbook-correct implementation. It fails in production because your upstream load balancer has a 5-second global timeout and by the third retry, which alone waits 4.8 seconds, the request has already outlived that timeout, a constraint you never encoded because you assumed "retry logic for distributed services" implied it. The failure looks like an AI error, but the mistake was in the translation.
+**Encoding failure**, a low translation fidelity \\(\tau_{enc}\\) (the share of your constraints that survive into the prompt, defined below), usually stays invisible until deployment. Asked for retry logic for a distributed service, with exponential backoff and jitter, the AI produces a textbook-correct implementation. It fails in production because your upstream load balancer has a 5-second global timeout. By the third retry, which alone waits 4.8 seconds, the request has already outlived that timeout, a constraint you never encoded because you assumed "retry logic for distributed services" implied it. The failure looks like an AI error, but the mistake was in the translation.
 
 **Decoding failure** is as hard to see and runs the other way. An architecture proposal looks coherent and internally consistent, and you accept it. Three weeks into implementation you find that it assumed stateless services, while your system uses sticky sessions. The proposal agreed with itself, and you had read "internally consistent" as "correct for my context." The skill being trained is telling those two apart, and it develops only when such failures are caught and recorded as failures of decoding.
 
@@ -92,9 +92,9 @@ A third limit sits outside both skills: the interaction protocol. When collabora
 
 ## A Framework for Collaboration Efficiency
 
-Three observable parameters govern whether working with a model adds value or destroys it<sup>[2,3]</sup>.
+Three observable parameters govern whether working with a model adds value or destroys it. The framework is mine, and it borrows the idea of calibrated reliance from the trust-in-automation literature<sup>[2,3]</sup>.
 
-**Translation fidelity** \\(\tau_{enc} \in [0,1]\\): the fraction of your intended constraints that survive encoding into a prompt. Low fidelity means the AI is optimizing a slightly different problem from the one you meant. A practical proxy: if you routinely need three reformulations before the AI engages with your actual constraint, your translation fidelity on that task type is below 0.5.
+**Translation fidelity** \\(\tau_{enc} \in [0,1]\\): the fraction of your intended constraints that survive encoding into a prompt. Low fidelity means the AI is optimizing a slightly different problem from the one you meant. A rough proxy, with a working threshold of my own: if you routinely need three reformulations before the AI engages with your actual constraint, treat your translation fidelity on that task type as below 0.5.
 
 **Model competence** \\(\rho(T) \in [0,1]\\): estimated reliability on task type \\(T\\). It varies sharply by domain. The same model that reliably generates correct authentication middleware can invent security properties for a novel cryptographic construction. Calibration comes from keeping a record of failure cases, and each failure updates your estimate of \\(\rho(T)\\) for that task type.
 
@@ -113,7 +113,7 @@ and working alone is better when
 {% end %}
 
 <div style="margin:1.5em 0;">
-<canvas id="anim-vcollab-breakeven" aria-label="Animated chart showing the collaboration breakeven condition. X axis is model competence rho(T), Y axis is translation fidelity tau_enc. The red hyperbolic curve tau times rho equals C_t over V separates the green region (collaboration adds value) from the red region (better to work alone). The curve shifts inward as overhead increases, shrinking the viable collaboration zone." style="width:100%; aspect-ratio:700/330; border:1px solid #e0e0e0; border-radius:4px; background:#fff; display:block;"></canvas>
+<canvas id="anim-vcollab-breakeven" aria-label="Animated chart showing the collaboration breakeven condition. X axis is model competence rho(T), Y axis is translation fidelity tau_enc. The red hyperbolic curve tau times rho equals C_t over V separates the green region (collaboration adds value) from the red region (better to work alone). The curve shifts upward and rightward away from the origin as overhead increases, shrinking the viable collaboration zone." style="width:100%; aspect-ratio:700/330; border:1px solid #e0e0e0; border-radius:4px; background:#fff; display:block;"></canvas>
 <script>
 (function(){
   const cv=document.getElementById('anim-vcollab-breakeven'),cx=cv.getContext('2d');
@@ -213,7 +213,7 @@ The condition gives a decision rule. When reformulation overhead is high and you
 \rho(T,\, t+1) = \rho(T,\, t) + \alpha_{cal} \cdot \mathcal{L}_{failure}(t)
 {% end %}
 
-where \\(\mathcal{L}_{prompt}\\) captures the implicit constraint you had to make explicit, and \\(\mathcal{L}_{failure}\\) is the update from a failure case: where the competence estimate was wrong, and in which direction. Both \\(\tau_{enc}\\) and \\(\rho(T)\\) are bounded to \\([0,1]\\), and the step sizes \\(\alpha_{enc}\\) and \\(\alpha_{cal}\\) should be small enough that a single event cannot push either outside that range.
+where \\(\mathcal{L}_{prompt}\\) captures the implicit constraint you had to make explicit, and \\(\mathcal{L}_{failure}\\) is the update from a failure case: where the competence estimate was wrong, and in which direction. Both \\(\tau_{enc}\\) and \\(\rho(T)\\) are clamped to \\([0,1]\\) after each update, and the step sizes \\(\alpha_{enc}\\) and \\(\alpha_{cal}\\) should be small enough that a single event moves neither abruptly toward the boundary.
 
 **Scope of this model.** These equations are a mental model for decisions, and nobody will compute \\(\tau_{enc}\\) to three decimal places. Their use is in naming the variables that decide whether collaboration adds value, and in giving a way to improve them. A feel for each develops with practice, and it is better calibrated each time a failure is analyzed and recorded.
 
@@ -221,9 +221,9 @@ where \\(\mathcal{L}_{prompt}\\) captures the implicit constraint you had to mak
 
 The framework has three levers, \\(\tau_{enc}\\), \\(\rho(T)\\) and \\(C_t\\), and each fails in its own way.
 
-**When \\(\tau_{enc}\\) is low**, you cycle through several reformulations before the AI engages with your actual constraint. The diagnosis is in the reformulation itself: what did the second prompt add to the first? That addition is an implicit constraint your encoding missed, so write it down and encode it next time. A running list of what you had to add on the second prompt is the most direct way to improve translation fidelity, because it records what your mental model treats as obvious and your prompts never said.
+**When \\(\tau_{enc}\\) is low**, you cycle through several reformulations before the AI engages with your actual constraint. The diagnosis is in the reformulation itself: what did the second prompt add to the first? That addition is an implicit constraint your encoding missed, so write it down and encode it next time. A running list of what you had to add on the second prompt is the most direct way to improve translation fidelity. It records what your mental model treats as obvious and your prompts never said.
 
-**When \\(\rho(T)\\) is miscalibrated**, you discover errors late, after you have built on the output or after it has reached production. The remedy is a failure case library: for each task type where the AI's output was wrong, record the nature of the error and the direction of the miss. A statement such as "this model has \\(\rho \approx 0.6\\) on security-critical authentication flows and \\(\rho \approx 0.9\\) on test fixtures for pure functions" is then evidence from 20 recorded interactions. Without the record, trust moves with the last few runs, good or bad.
+**When \\(\rho(T)\\) is miscalibrated**, you discover errors late, after you have built on the output or after it has reached production. The remedy is a failure case library: for each task type where the AI's output was wrong, record the nature of the error and the direction of the miss. A statement such as "this model has \\(\rho \approx 0.6\\) on security-critical authentication flows and \\(\rho \approx 0.9\\) on test fixtures for pure functions" is then evidence from, say, 20 recorded interactions. Without the record, trust moves with the last few runs, good or bad.
 
 **When \\(C_t\\) is high**, the collaboration takes more time than it is worth, and the first step is to ask why. High \\(C_t\\) almost always traces to one of two sources. One is low \\(\tau_{enc}\\): you reformulate repeatedly, so encoding is the bottleneck. The other is low \\(\rho(T)\\) in a domain with no calibration data yet, where you verify everything because you cannot yet trust the output. Both can be diagnosed, and both improve with deliberate effort.
 
@@ -231,13 +231,13 @@ The framework has three levers, \\(\tau_{enc}\\), \\(\rho(T)\\) and \\(C_t\\), a
 
 **Both directions need practice.** Encoding intent into a prompt and decoding a response are different skills with different failure modes, and a weakness in either limits the collaboration. A precise, well-constrained prompter still gets little from a model if they accept its outputs uncritically and cannot tell confident nonsense from a sound answer.
 
-**Trust spirals in both directions.** A run of good outputs builds trust and leads to more effective collaboration, and a run of failures erodes it and leads to underuse. The failure case library keeps \\(\rho(T)\\) tied to evidence: it turns a reaction such as "this model keeps failing me" into an estimate such as "this model has \\(\rho \approx 0.6\\) on security-critical code and \\(\rho \approx 0.9\\) on boilerplate generation."
+**Trust spirals in both directions.** A run of good outputs builds trust and leads to more effective collaboration, and a run of failures erodes it and leads to underuse. The failure case library keeps \\(\rho(T)\\) tied to evidence: it turns a reaction such as "this model keeps failing me" into a per-task estimate of the kind shown above.
 
 **The best pattern depends on the task.** By the breakeven condition \\(\tau_{enc} \cdot \rho(T) < C_t / V\\), the right strategy changes with the task. Highly decomposable work, such as test fixtures and documentation scaffolds, suits batch prompting, where encoding precision counts most. Novel design problems need fast iteration, where the latency of the whole loop of encoding, generating and decoding counts for more than the quality of any single prompt.
 
-**Risk raises the overhead.** For safety-critical work the expected cost of an undetected error enters \\(C_t\\) as verification: review, testing and adversarial questioning. That overhead is the right price for a high-stakes task, and lower throughput in exchange for far fewer propagated errors is the accurate accounting for such work.
+**Risk raises the overhead.** For safety-critical work the expected cost of an undetected error enters \\(C_t\\) as verification: review, testing and adversarial questioning. That overhead is the right cost for a high-stakes task, and lower throughput in exchange for far fewer propagated errors is the accurate accounting for such work.
 
-**Task type decides whether collaboration adds value at all.** A 2024 meta-analysis of 106 experimental studies found that human-AI combinations performed significantly worse than the best of either alone on decision and verification tasks, while outperforming humans alone on creation and synthesis tasks<sup>[4]</sup>. The breakeven formula assumes the combination is worth optimizing. Where one party alone already does best, choose that party, since improving \\(\tau_{enc}\\) cannot make \\(V_{collab}\\) positive there. Check the task type before applying the breakeven analysis.
+**Task type decides whether collaboration adds value at all.** A 2024 meta-analysis of 106 experimental studies found that human-AI combinations performed significantly worse than the best of either alone on decision tasks, where people chose among a fixed set of options. Tasks that involved creating content showed significantly greater gains, with a positive but not statistically significant edge over the best of either alone<sup>[4]</sup>. The breakeven formula assumes the combination is worth optimizing. Where one party alone already does best, choose that party, since improving \\(\tau_{enc}\\) cannot make \\(V_{collab}\\) positive there. Check the task type before applying the breakeven analysis.
 
 **Repeated delegation weakens the capacity to verify.** The model describes a single session. Over many sessions, repeated delegation of a cognitive task erodes the ability to do it alone, and with it the ability to catch the AI's errors on it. An engineer who hands every security review to an AI for six months may find their own security reasoning weaker just when a suspicious output needs it. The model has no term for this decay, so it optimizes each session and leaves the cost across sessions out. In practice, keep some high-stakes tasks that you do yourself, so that you can still verify the AI's work on the tasks next to them.
 

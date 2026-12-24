@@ -309,3 +309,25 @@ feather.replace();
   var fonts = document.fonts ? document.fonts.ready : Promise.resolve();
   fonts.then(function () { words.forEach(split); });
 }());
+
+/* ---------------------------------------------------------------
+   Layer stamps: printed the first time a layer appears under an h2.
+   Later paragraphs of that layer get .layer-quiet: their stamp turns
+   into a transparent strip over the bracket, still explained on hover,
+   tap or focus and still read by screen readers.
+   CSS counterpart: sass/css/main.scss (Layer runs)
+   --------------------------------------------------------------- */
+(function () {
+  var nodes = document.querySelectorAll('h2, .layer-tag');
+  var seen = {};
+  for (var i = 0; i < nodes.length; i++) {
+    var n = nodes[i];
+    if (n.tagName === 'H2') { seen = {}; continue; }
+    var host = n.parentElement;
+    if (!host || host.firstElementChild !== n || (host.tagName !== 'P' && host.tagName !== 'LI')) continue;
+    var m = /\blayer-(bound|fit|estimate|measured)\b/.exec(n.className);
+    if (!m) continue;
+    if (seen[m[1]]) host.classList.add('layer-quiet');
+    else seen[m[1]] = true;
+  }
+}());

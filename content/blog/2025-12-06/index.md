@@ -1,9 +1,9 @@
 +++
 authors = ["Yuriy Polyulya"]
 title = "Why GPU Quotas Kill Creators Before Content Flows"
-description = "While demand-side latency is being solved, supply infrastructure has to be ready, because fast delivery of nothing is still nothing. GPU quotas decide whether creators wait 30 seconds or 3 hours, and raw GPU speed matters far less. This third constraint needs investment now, so it is ready when the protocol migration completes."
+description = "While demand-side latency is being solved, supply infrastructure has to be ready, because fast delivery of nothing is still nothing. GPU quotas decide whether a creator waits seconds or hours for a video to go live, and raw GPU speed matters far less. This constraint needs investment before it binds, so the creator pipeline is ready on the day the protocol migration completes."
 date = 2025-12-06
-updated = 2026-12-13
+updated = 2026-12-22
 slug = "microlearning-platform-part3-creator-pipeline"
 
 [taxonomies]
@@ -14,7 +14,7 @@ series = ["engineering-platforms-at-scale"]
 toc = false
 series_order = 3
 series_title = "Engineering Platforms at Scale: The Constraint Sequence"
-series_description = "In distributed systems, solving the right problem at the wrong time is an expensive way to die. Most teams have been to the optimization buffet, tuning whatever looks tasty until things feel 'good enough'. Systems fail in a specific order, and each constraint gives a platform a limited window to act. A well-built system reveals its own bottleneck; if yours does not, that is the first constraint to solve."
+series_description = "In distributed systems, solving the right problem at the wrong time is an expensive way to die. Most teams have been to the optimization buffet, tuning whatever looks tasty until things feel 'good enough'. Systems fail in a specific order, and each constraint gives a platform a limited window to act. A well-built system reveals its own bottleneck. If yours does not, that is the first constraint to solve."
 
 +++
 
@@ -22,7 +22,7 @@ You've fixed the demand side: videos load in under 300ms and users swipe without
 
 A platform that streams instantly still has nothing to show if the upload pipeline drives creators away before their content exists.
 
-Marcus uploads his tutorial and waits two minutes, then five, then opens YouTube in another tab. Without creators there is no content, and without content latency optimization is irrelevant. [Latency Kills Demand](/blog/microlearning-platform-part1-foundation/) and [Protocol Choice Locks Physics](/blog/microlearning-platform-part2-video-delivery/) solved how fast Kira gets her video. This post solves whether Marcus sticks around to make it.
+Marcus uploads his tutorial and waits two minutes, then five, then opens YouTube in another tab. Without creators there is no content, and without content latency optimization is irrelevant. [Why Latency Kills Demand When You Have Supply](@/blog/2025-11-22/index.md) and [Why Protocol Choice Locks Physics For Years](@/blog/2025-11-29/index.md) solved how fast Kira gets her video. This post solves whether Marcus sticks around to make it.
 
 "But wait," says the careful engineer, "Theory of Constraints says focus on the active bottleneck. Demand is still active, so why discuss supply now?" GPU quota provisioning takes weeks, and that settles it. If you wait until demand is solved to start supply-side infrastructure, creators experience delays during the transition. The investment is strategic preparation, made ahead of need because the lead time demands it.
 
@@ -35,7 +35,7 @@ This creator pipeline analysis matters in two scenarios:
 **Scenario A: Preparing the next constraint** (recommended at 3M DAU)
 - **Demand-side actively being solved**: Protocol migration underway, p95 <300ms achievable after migration completes
 - **Supply will become the constraint**: When demand improves, creator churn becomes the limiting factor
-- **Lead time required**: GPU quota provisioning takes 4-8 weeks; start now so infrastructure is ready
+- **Lead time required**: GPU quota provisioning takes 4-8 weeks, so start now and the infrastructure is ready in time
 - **Capital available**: Can invest $38K/month without slowing protocol migration
 
 **Scenario B: Supply is already the active constraint** (applies at higher scale)
@@ -47,7 +47,7 @@ Common requirements for both scenarios:
 - **Creator ratio meaningful**: >0.5% of users create content (>5,000 active creators at 1M DAU)
 - **Budget exists**: Infrastructure budget can absorb $38K/month creator pipeline costs
 
-If ANY of these are false, skip this analysis:
+If ANY of these holds, skip this analysis:
 
 - **Demand-side unsolved AND not in progress**: If p95 latency >300ms and no migration planned, users abandon before seeing creator content. Fix protocol first.
 - **Supply not constrained AND won't be soon**: If creator churn <3%/year and encoding queue <15s, and you're not scaling rapidly, defer this investment.
@@ -83,20 +83,24 @@ If you can't confidently answer YES, encoding latency is NOT your constraint. Th
 #tbl_four_laws_creator + table th:nth-of-type(2) { width: 50%; }
 #tbl_four_laws_creator + table th:nth-of-type(3) { width: 35%; }
 </style>
+<div class="illustrative">
+
 <div id="tbl_four_laws_creator"></div>
 
 | Law | Application to Creator Pipeline | Result |
 | :--- | :--- | :--- |
 | **1. Universal Revenue** | \\(\Delta R = \text{Creators Lost} \times \text{Content Multiplier} \times \text{ARPU}\\). At 3M DAU: 1,500 creators x 10K views x $0.0573 = $859K/year | $859K/year protected @3M DAU (scales to $14.3M @50M DAU) |
-| **2. Weibull Model** | Creator patience follows different curve than viewer patience. Encoding >30s triggers "broken" perception; >2min triggers platform abandonment. | 5% annual creator churn from poor upload experience |
-| **3. Theory of Constraints** | Supply becomes binding AFTER demand-side latency solved. At 3M DAU, latency (Mode 1) is still the active constraint per [Protocol Choice Locks Physics](/blog/microlearning-platform-part2-video-delivery/). GPU quotas (Mode 3) investment is **preparing the next constraint**, not solving the current one. | Sequence: Latency to Protocol to **GPU Quotas** to Cold Start. Invest in Mode 3 infrastructure while Mode 1/2 migration is underway. |
-| **4. ROI Threshold** | Pipeline cost $38.6K/month vs $859K/year protected = 1.9x ROI @3M DAU. Becomes 2.3x @10M DAU, 2.8x @50M DAU. | Below 3x threshold at all scales at the budgeted design-point cost - this is a strategic investment, not an ROI-justified operational expense. |
+| **2. Weibull Model** | Creator patience follows different curve than viewer patience. Encoding >30s triggers "broken" perception, and >2min triggers platform abandonment. | 5% annual creator churn from poor upload experience |
+| **3. Theory of Constraints** | Supply becomes binding AFTER demand-side latency solved. At 3M DAU, latency (Mode 1) is still the active constraint per [Why Protocol Choice Locks Physics For Years](@/blog/2025-11-29/index.md). GPU quotas (Mode 3) investment **prepares the next constraint** while the current one is being solved. | Sequence: Latency to Protocol to **GPU Quotas** to Cold Start. Invest in Mode 3 infrastructure while Mode 1/2 migration is underway. |
+| **4. ROI Threshold** | Pipeline cost $38.6K/month vs $859K/year protected = 1.9x ROI @3M DAU. Becomes 2.3x @10M DAU, 2.8x @50M DAU. | Below 3x threshold at all scales at the budgeted design-point cost, so this is a strategic investment that the 3x rule alone does not justify. |
+
+</div>
 
 **Scale-dependent insight:** At 3M DAU, creator pipeline ROI is 1.9x (below 3x threshold). Why invest when latency is still the active constraint?
 
 Theory of Constraints allows **preparing** the next constraint while solving the current one when:
-1. **Current constraint is being addressed**: Protocol migration (Mode 2) is underway; demand-side will be solved
-2. **Lead time exists**: GPU quota provisioning takes 4-8 weeks; supply-side infrastructure must be ready BEFORE demand-side completes or creators experience delays the moment demand improves
+1. **Current constraint is being addressed**: Protocol migration (Mode 2) is underway, so demand-side will be solved
+2. **Lead time exists**: GPU quota provisioning takes 4-8 weeks, and supply-side infrastructure must be ready BEFORE demand-side completes, or creators experience delays the moment demand improves
 3. **Capital is not diverted**: $38K/month pipeline cost ($0.46M/year) is 16% of the $2.90M protocol investment, a manageable parallel spend that doesn't slow protocol migration
 
 **Solving** a non-binding constraint destroys capital. **Preparing** the next constraint prevents it from becoming a bottleneck when the current constraint clears.
@@ -106,19 +110,19 @@ Theory of Constraints allows **preparing** the next constraint while solving the
 
 ---
 
-**Scale context from latency analysis:**
+**Scale context from [Why Latency Kills Demand When You Have Supply](@/blog/2025-11-22/index.md):**
 - 3M DAU baseline, scaling to 50M DAU target
 - $0.0573/day ARPU (blended freemium)
 - Creator ratio: 1.0% at 3M DAU = 30,000 creators
 - Creator ratio: 1.0% at 50M DAU = 500,000 creators
 - 5% annual creator churn from poor upload experience (hypothesized: no platform publicly reports encoding-attributed churn, and the actual rate requires instrumentation)
-- 1 creator = 10,000 views of content consumption per year (derivation: average creator produces 50 videos/year x 200 views/video = 10,000 views; note: 200 views/video reflects a microlearning niche platform, not YouTube scale where mid-tier creators average 5K-20K views per video)
+- 1 creator = 10,000 views of content consumption per year. Derivation: an average creator produces 50 videos/year x 200 views/video = 10,000 views. The 200 views/video reflects a microlearning niche platform, far below YouTube scale, where mid-tier creators average 5K-20K views per video.
 
 **The creator experience problem:**
 
 Marcus finishes recording a tutorial and hits upload. How long until his video is live and discoverable? On YouTube, the answer is "minutes to hours." For a platform competing for creator attention, every second matters. If Marcus waits 10 minutes for encoding while his competitor's video goes live in 30 seconds, he learns where to upload next.
 
-**The goal:** Sub-30-second Upload-to-Live Latency (supply-side). This is distinct from the 300ms Video Start Latency (demand-side) analyzed in [Latency Kills Demand](/blog/microlearning-platform-part1-foundation/) and [Protocol Choice Locks Physics](/blog/microlearning-platform-part2-video-delivery/). The terminology distinction matters:
+**The goal:** Sub-30-second Upload-to-Live Latency (supply-side). This is distinct from the 300ms Video Start Latency (demand-side) analyzed in [Why Latency Kills Demand When You Have Supply](@/blog/2025-11-22/index.md) and [Why Protocol Choice Locks Physics For Years](@/blog/2025-11-29/index.md). The terminology distinction matters:
 
 | Metric | Target | Perspective | Measured From | Measured To |
 | :--- | :--- | :--- | :--- | :--- |
@@ -135,9 +139,9 @@ The rest of this post derives what sub-30-second Upload-to-Live Latency requires
 
 ### Creator Patience Model (Adapted Weibull)
 
-The viewer Weibull model from [Latency Kills Demand](/blog/microlearning-platform-part1-foundation/) doesn't apply to creators, who operate on different timescales with different tolerance thresholds. This section derives a creator-specific patience model.
+The viewer Weibull model from [Why Latency Kills Demand When You Have Supply](@/blog/2025-11-22/index.md) doesn't apply to creators, who operate on different timescales with different tolerance thresholds. This section derives a creator-specific patience model.
 
-Creator patience differs fundamentally from viewer patience. Viewers abandon in milliseconds (Weibull \\(\lambda=3.39\\)s, \\(k=2.28\\) from [Latency Kills Demand](/blog/microlearning-platform-part1-foundation/#weibull-survival-analysis)). Creators tolerate longer delays but have hard thresholds:
+Creator patience differs fundamentally from viewer patience. Viewers abandon in milliseconds (Weibull \\(\lambda=3.39\\)s, \\(k=2.28\\) from [Why Latency Kills Demand When You Have Supply](@/blog/2025-11-22/index.md#weibull-survival-analysis)). Creators tolerate longer delays but have hard thresholds:
 
 {% katex(block=true) %}
 \begin{aligned}
@@ -152,7 +156,7 @@ F_{\text{creator}}(t) &= \begin{cases}
 {% end %}
 
 **Threshold derivation:**
-- **<30s**: YouTube makes SD-quality available in 1-3 minutes; full HD processing takes 5-15 minutes. A sub-30s target for a 60s microlearning video at initial quality is ambitious but achievable because our videos are short-form.
+- **<30s**: YouTube typically makes SD quality available in 1-3 minutes, and full HD processing takes 5-15 minutes. A sub-30s target for a 60s microlearning video at initial quality is ambitious but achievable, because the videos are short-form.
 - **30-60s**: Creator notices delay but continues. 5% open competitor tab.
 - **60-120s**: "This is slow" perception. 15% actively comparing alternatives.
 - **120-300s**: "Something is wrong" perception. 65% search alternatives.
@@ -160,26 +164,30 @@ F_{\text{creator}}(t) &= \begin{cases}
 
 **Mathematical connection to viewer Weibull:**
 
-The step function above is a simplification. We hypothesize creators exhibit modified Weibull behavior with much higher \\(\lambda\\) (tolerance) but sharper \\(k\\) (threshold effect):
+The step function above is a simplification. The working hypothesis is that creators exhibit modified Weibull behavior with much higher \\(\lambda\\) (tolerance) but sharper \\(k\\) (threshold effect):
 
 {% katex(block=true) %}
 F_{\text{creator}}(t; \lambda_c, k_c) = 1 - \exp\left[-\left(\frac{t}{\lambda_c}\right)^{k_c}\right], \quad \lambda_c = 90\text{s}, \; k_c = 4.5
 {% end %}
 
-**These parameters are hypothesized; no data has been fitted to them.** The high \\(k_c = 4.5\\) (vs viewer \\(k_v = 2.28\\)) models the "cliff" behavior where creators tolerate delays up to a threshold and then abandon rapidly, qualitatively different from viewers' gradual decay. The actual values require instrumentation of creator upload flows. The step function thresholds (0%/5%/15%/65%/95%) are UX heuristics and were never measured.
+**These parameters are hypothesized. No data has been fitted to them.** The high \\(k_c = 4.5\\) (vs viewer \\(k_v = 2.28\\)) models the "cliff" behavior: creators tolerate delays up to a threshold and then abandon rapidly, while viewers decay gradually. The actual values require instrumentation of creator upload flows. The step function thresholds (0%/5%/15%/65%/95%) are UX heuristics and were never measured.
 
 ### Technical Bridge: Viewer vs Creator Patience Distributions
 
-The series uses two Weibull models: the viewer model (\\(\lambda_v = 3.39\\)s, \\(k_v = 2.28\\)) derived in [Latency Kills Demand](/blog/microlearning-platform-part1-foundation/#the-math-framework), and the creator model introduced above. This section clarifies why the parameters differ.
+The series uses two Weibull models: the viewer model (\\(\lambda_v = 3.39\\)s, \\(k_v = 2.28\\)) derived in [Why Latency Kills Demand When You Have Supply](@/blog/2025-11-22/index.md#the-math-framework), and the creator model introduced above. This section clarifies why the parameters differ.
 
 **Notation (subscripts distinguish cohorts):**
+
+<div class="illustrative">
 
 | Symbol | Viewer (Demand-Side) | Creator (Supply-Side) |
 | :--- | :--- | :--- |
 | \\(\lambda\\) (scale) | \\(\lambda_v = 3.39\\)s | \\(\lambda_c = 90\\)s |
 | \\(k\\) (shape) | \\(k_v = 2.28\\) | \\(k_c = 4.5\\) |
-| Latency type | Video Start (100ms–1s) | Upload-to-Live (30s–300s) |
+| Latency type | Video Start (100ms to 1s) | Upload-to-Live (30s to 300s) |
 | Behavior | Gradual decay | Cliff at threshold |
+
+</div>
 
 **Why Different Shape Parameters (\\(k_v\\) vs \\(k_c\\))?**
 
@@ -193,7 +201,7 @@ h(t; \lambda, k) = \frac{k}{\lambda}\left(\frac{t}{\lambda}\right)^{k-1}
 - \\(1 < k < 3\\): **Gradual acceleration** (viewers: \\(k_v = 2.28\\))
 - \\(k > 3\\): **Cliff behavior** (creators: \\(k_c = 4.5\\))
 
-The behavioral mechanism behind the divergence is that viewers make *repeated, low-stakes* decisions. Each video start is one of ~20 daily sessions, and a slow load costs seconds. Impatience accumulates gradually because the cost of waiting scales linearly with time. Creators face the opposite structure, because uploading is *infrequent and high-investment*: encoding a 60-second video involves recording, editing, and uploading, so the sunk cost is already significant before the wait begins. Creators tolerate substantial delay because they've committed effort, but they maintain a mental reference point (typically set by competing platforms) beyond which the delay signals infrastructure inadequacy. Once that reference point is crossed, the decision flips from "wait" to "evaluate alternatives", producing the sharp hazard acceleration that \\(k_c = 4.5\\) captures. In survival analysis terms, the viewer process has moderate positive duration dependence (hazard rises as \\(t^{1.28}\\)), while the creator process has strong positive duration dependence (hazard rises as \\(t^{3.5}\\)) because the underlying decision mechanism is threshold-triggered rather than continuously evaluated.
+The behavioral mechanism behind the divergence is that viewers make *repeated, low-stakes* decisions. Each video start is one of ~20 a day, and a slow load costs seconds. Impatience accumulates gradually because the cost of waiting scales linearly with time. Creators face the opposite structure, because uploading is *infrequent and high-investment*: producing a 60-second video involves recording, editing, and uploading, so the sunk cost is already significant before the wait begins. Creators tolerate substantial delay because they've committed effort, but they maintain a mental reference point (typically set by competing platforms) beyond which the delay signals infrastructure inadequacy. Once that reference point is crossed, the decision flips from "wait" to "evaluate alternatives", producing the sharp hazard acceleration that \\(k_c = 4.5\\) captures. In survival analysis terms, the viewer process has moderate positive duration dependence (hazard rises as \\(t^{1.28}\\)). The creator process has strong positive duration dependence (hazard rises as \\(t^{3.5}\\)), because the underlying decision fires at a threshold.
 
 **Hazard Rate Comparison:**
 
@@ -204,21 +212,25 @@ h_c(t) &= \frac{4.5}{90}\left(\frac{t}{90}\right)^{3.5} \quad \text{(creators: c
 \end{aligned}
 {% end %}
 
+<div class="illustrative">
+
 | Time Point | Viewer \\(h_v(t)\\) | Creator \\(h_c(t)\\) | Interpretation |
 | :--- | :--- | :--- | :--- |
-| \\(t = 0.3\lambda\\) | 0.14/s | 0.0007/s | Viewers already at risk; creators safe |
-| \\(t = 0.7\lambda\\) | 0.43/s | 0.014/s | Viewers accelerating; creators still safe |
-| \\(t = 1.0\lambda\\) | 0.67/s | 0.05/s | Viewers in danger zone; creators notice |
-| \\(t = 1.3\lambda\\) | 0.94/s | 0.13/s | Viewers abandoning; creators frustrated |
+| \\(t = 0.3\lambda\\) | 0.14/s | 0.0007/s | Viewers already at risk, creators safe |
+| \\(t = 0.7\lambda\\) | 0.43/s | 0.014/s | Viewers accelerating, creators still safe |
+| \\(t = 1.0\lambda\\) | 0.67/s | 0.05/s | Viewers in danger zone, creators notice |
+| \\(t = 1.3\lambda\\) | 0.94/s | 0.13/s | Viewers abandoning, creators frustrated |
 | \\(t = 1.5\lambda\\) | 1.13/s | 0.21/s | **Cliff**: Creator hazard now rising rapidly |
 
-At \\(t = \lambda\\) (characteristic tolerance), viewers have already accumulated significant risk (\\(F_v(\lambda_v) = 63.2\\%\\)), while creator hazard is still low in absolute terms because their tolerance threshold is 90s, not 3.4s. Both CDFs equal 63.2% at their respective \\(\lambda\\) by definition, but the high \\(k_c = 4.5\\) shape means creator hazard stays near zero until approaching 90s, then spikes rapidly.
+</div>
+
+At \\(t = \lambda\\) (characteristic tolerance), viewers have already accumulated significant risk (\\(F_v(\lambda_v) = 63.2\\%\\)), while creator hazard is still low in absolute terms because their tolerance threshold is 90s against the viewers' 3.4s. Both CDFs equal 63.2% at their respective \\(\lambda\\) by definition, but the high \\(k_c = 4.5\\) shape means creator hazard stays near zero until approaching 90s, then spikes rapidly.
 
 **Connecting Logistic Regression (\\(\hat{\beta}\\)) to Weibull (\\(k\\))**
 
-The viewer analysis in [Latency Kills Demand](/blog/microlearning-platform-part1-foundation/) establishes causality via within-user fixed-effects logistic regression (\\(\hat{\beta} = 0.73\\)). How does this relate to the Weibull shape parameter?
+The viewer analysis in [Why Latency Kills Demand When You Have Supply](@/blog/2025-11-22/index.md) establishes causality via within-user fixed-effects logistic regression (\\(\hat{\beta} = 0.73\\)). How does this relate to the Weibull shape parameter?
 
-The logistic coefficient \\(\hat{\beta}\\) measures the log-odds increase in abandonment when latency exceeds a threshold (300ms). The Weibull \\(k\\) parameter measures how rapidly hazard accelerates with time. They capture related but distinct phenomena:
+The logistic coefficient \\(\hat{\beta}\\) measures the log-odds increase in abandonment when latency exceeds a threshold (300ms). The Weibull \\(k\\) parameter measures how rapidly hazard accelerates with time. They capture related but distinct phenomena. At abandonment probabilities under 1%, the odds ratio and the probability ratio nearly coincide, which is why the logistic line below is written as a ratio of probabilities:
 
 {% katex(block=true) %}
 \begin{aligned}
@@ -241,10 +253,10 @@ The different patience distributions create fundamentally different revenue risk
 
 | Dimension | Viewer (Demand-Side) | Creator (Supply-Side) |
 | :--- | :--- | :--- |
-| **Frequency** | High (every session, ~20/day) | Low (per upload, ~1.5/week for active creators) |
+| **Frequency** | High (every video start, ~20/day) | Low (per upload, ~1.5/week for active creators) |
 | **Threshold** | Low (300ms feels slow) | High (30s is acceptable, 120s triggers comparison) |
 | **Hazard profile** | Gradual acceleration (\\(k_v = 2.28\\)) | Cliff behavior (\\(k_c = 4.5\\)) |
-| **Time scale** | Milliseconds (100ms–1,000ms) | Minutes (30s–300s) |
+| **Time scale** | Milliseconds (100ms to 1,000ms) | Minutes (30s to 300s) |
 | **Revenue mechanism** | Direct: \\(\Delta R_v = N \cdot \Delta F_v \cdot r \cdot T\\) | Indirect: \\(\Delta R_c = C_{\text{lost}} \cdot M \cdot r \cdot T\\) |
 | **Multiplier** | 1x (one user = one user) | 10,000x (one creator = 10K views/year) |
 | **Sensitivity** | Every 100ms compounds | Binary: <30s OK, >120s triggers churn |
@@ -270,26 +282,30 @@ where \\(\rho = 0.01\\) (1% creator ratio) and \\(M = 10{,}000\\) views/creator/
 
 *Creator optimization (90s → 60s):*
 
-Moving from 90s encoding (Tier 3: 60-120s) to 60s encoding (Tier 2: 30-60s) reduces incremental creator loss from 225 to 75 creators per year, saving 150 creators x 10K views x $0.0573 = **$86K/year** (see tier table below).
+Moving from 90s encoding (Tier 3: 60-120s) to just under 60s (Tier 2: 30-60s) reduces incremental creator loss from 225 to 75 creators per year. That saves 150 creators x 10K views x $0.0573 = **$86K/year** (see tier table below).
 
-**Interpretation:** A 100ms viewer improvement ($205K/year) has approximately 2.4x the revenue impact of a 30s creator improvement ($86K/year), but creator improvements have asymmetric upside: crossing the 120s cliff (Tier 4) saves $559K/year, more than double the viewer optimization value. Viewer optimization is about compounding small gains across billions of sessions. Creator optimization is about preventing cliff-edge churn events that cascade through the content multiplier.
+**Interpretation:** A 100ms viewer improvement ($205K/year) has approximately 2.4x the revenue impact of a 30s creator improvement ($86K/year). Creator improvements have asymmetric upside, though: crossing the 120s cliff (Tier 4) saves $559K/year, more than double the viewer optimization value. Viewer optimization is about compounding small gains across billions of sessions. Creator optimization is about preventing cliff-edge churn events that cascade through the content multiplier.
 
 Viewer patience (\\(k_v = 2.28\\)) and creator patience (\\(k_c = 4.5\\)) require different optimization strategies:
 
 **Viewers:** Optimize continuously. Every 100ms matters because hazard accelerates gradually. Invest in protocol optimization, edge caching, and prefetching, because the gains compound across high-frequency sessions.
 
-**Creators:** Optimize to threshold. Sub-30s encoding is parity; >120s is catastrophic. Binary investment decision: either meet the 30s bar or accept 5%+ annual churn. Intermediate improvements (90s → 60s) have limited value under the step-function tiers, where both fall in the same 15% band.
+**Creators:** Optimize to threshold. Sub-30s encoding is parity, and >120s is catastrophic. Binary investment decision: either meet the 30s bar or accept 5%+ annual churn. Improvements inside one band (90s → 70s) have no value under the step-function tiers, because both times fall in the same 15% band. The worked example above pays only because it crosses the 60s edge.
 
 The viewer analysis's within-user \\(\hat{\beta} = 0.73\\) validates viewer latency as causal. The creator model in this post requires separate causality validation (within-creator odds ratio). Don't assume viewer causality transfers to creators: the populations, mechanisms and confounders all differ.
 
 **Revenue impact per encoding delay tier:**
 
+<div class="illustrative">
+
 | Encoding Time | \\(F_{\text{creator}}\\) | Creators Lost @3M DAU | Content Lost | Annual Revenue Impact |
 | :--- | :--- | :--- | :--- | :--- |
-| <30s (target) | 0% (baseline) | 0 | 0 views | Baseline - no incremental churn at target encoding speed |
+| <30s (target) | 0% (baseline) | 0 | 0 views | Baseline: no incremental churn at target encoding speed |
 | 30-60s | 5% | 75 | 750K views | $43K/year |
 | 60-120s | 15% | 225 | 2.25M views | $129K/year |
 | >120s | 65% | 975 | 9.75M views | $559K/year |
+
+</div>
 
 ### The Double-Weibull Trap: When Supply Cliff Triggers Demand Decay
 
@@ -307,7 +323,7 @@ The loss arrives as a phase transition, with no gradual bleed beforehand. At 60s
 
 **Stage 2: Content Gap**
 
-Each lost creator eliminates 10,000 views/year of content. At 3M DAU, a queue spike to 120s hits the 1,500 creators at risk from upload experience (5% of 30,000, the base of the tier table above) at the step function's 65% rate; the Weibull form above would put it at 97.4%:
+Each lost creator eliminates 10,000 views/year of content. At 3M DAU, a queue spike to 120s hits the 1,500 creators at risk from upload experience (5% of 30,000, the base of the tier table above). The calculation uses the step function's 65% rate, and the Weibull form above would put it at 97.4%:
 
 {% katex(block=true) %}
 \begin{aligned}
@@ -316,11 +332,11 @@ Each lost creator eliminates 10,000 views/year of content. At 3M DAU, a queue sp
 \end{aligned}
 {% end %}
 
-The Content Gap builds up over weeks as lost creators stop uploading. But because GPU quota provisioning takes 4-8 weeks (see "Upload Architecture" below), the gap persists for at least one provisioning cycle.
+The Content Gap builds up over weeks as lost creators stop uploading. But because GPU quota provisioning takes 4-8 weeks (see "GPU Quota Management" below), the gap persists for at least one provisioning cycle.
 
 **Stage 3: Viewer Cold Start Cascade (\\(k_v = 2.28\\))**
 
-Reduced content catalog pushes more viewers into [cold start territory (Check #4, Product-Market Fit)](/blog/microlearning-platform-part1-foundation/#platform-death-decision-logic). New users in content-depleted categories encounter generic recommendations instead of personalized paths:
+Reduced content catalog pushes more viewers into cold start territory (Check #4, Product-Market Fit, in [Why Latency Kills Demand When You Have Supply](@/blog/2025-11-22/index.md#platform-death-decision-logic)). New users in content-depleted categories get generic recommendations where returning users get personalized paths:
 
 {% katex(block=true) %}
 \begin{aligned}
@@ -332,17 +348,21 @@ Reduced content catalog pushes more viewers into [cold start territory (Check #4
 
 At 3M DAU, the indirect effect adds $223K to the $559K direct loss. Both terms scale with DAU, so the amplification stays at 1.40x:
 
+<div class="illustrative">
+
 | Scale | Direct Creator Loss | Indirect Viewer Loss | Compound Total | Amplification |
 | :--- | ---: | ---: | ---: | ---: |
 | 3M DAU | $559K | $223K | $782K | 1.40x |
 | 10M DAU | $1.86M | $745K | $2.61M | 1.40x |
 | 50M DAU | $9.32M | $3.72M | $13.04M | 1.40x |
 
+</div>
+
 **Why even the 1.40x amplification understates the risk:**
 
-The 40% amplification understates the real risk for two reasons:
+Two mechanisms push the real loss above it:
 
-1. **The cliff makes it correlated.** Independent failures average out. But a GPU quota exhaustion event hits *all* creators simultaneously, converting a year of churn into a burst event. If 975 creators churn in one week (not spread across a year), the Content Gap concentrates into a 4-week hole, and the cold start penalty hits new users during a period with no fresh content in affected categories.
+1. **The cliff makes it correlated.** Independent failures average out. But a GPU quota exhaustion event hits *all* creators simultaneously, converting a year of churn into a burst event. If 975 creators churn in one week, where the table above spreads them across a year, the Content Gap concentrates into a 4-week hole. The cold start penalty then hits new users during a period with no fresh content in affected categories.
 
 2. **The provisioning lag creates hysteresis.** GPU provisioning takes 4-8 weeks. Creator churn triggers in days. The gap between "creator leaves" and "capacity restored" means the Content Gap persists even after encoding times recover, because the *creators* don't come back: they've switched platforms (high switching cost, low return probability).
 
@@ -386,16 +406,20 @@ graph TD
 
 Revenue at risk adds the two curves at 3M DAU. The creator part is the tier table above times the 1.40x Double-Weibull amplification: $60K for 30-60s, $180K for 60-120s and $782K above 120s. The viewer part is 3M x 365 x \\(F_v(t)\\) x $0.0573 at the video start latency: $99K at 200ms and $478K at 400ms.
 
+<div class="illustrative">
+
 | Zone | Encoding | Video Start | Revenue at Risk @3M | Dominant Curve | Optimization Strategy |
 | :--- | :--- | :--- | ---: | :--- | :--- |
-| **Operating Target** | <60s | <200ms | <$0.16M | Neither | Maintain; monitor |
-| **Demand Gradient** | <60s | 200-400ms | $0.10M-$0.54M | Viewer \\(k_v=2.28\\) | Protocol optimization ([Protocol Choice Locks Physics](/blog/microlearning-platform-part2-video-delivery/)); smooth ROI curve |
+| **Operating Target** | <60s | <200ms | <$0.16M | Neither | Maintain and monitor |
+| **Demand Gradient** | <60s | 200-400ms | $0.10M-$0.54M | Viewer \\(k_v=2.28\\) | Protocol optimization ([Why Protocol Choice Locks Physics For Years](@/blog/2025-11-29/index.md)), smooth ROI curve |
 | **Supply Cliff** | 60-120s | <200ms | $0.18M-$0.28M | Creator \\(k_c=4.5\\) | GPU provisioning (binary: meet 30s or lose creators) |
 | **Compound Failure** | >120s | >200ms | >$0.88M ($1.26M at 400ms) | Both (correlated) | Emergency: fix supply first (cliff > gradient) |
 
+</div>
+
 **The Volatility Asymmetry**
 
-Once the 300ms viewer floor is achieved (Modes 1-2 from [Latency Kills Demand](/blog/microlearning-platform-part1-foundation/) complete), the **remaining risk surface is dominated by the creator cliff**:
+Once the 300ms viewer floor is achieved (Modes 1-2 from [Why Latency Kills Demand When You Have Supply](@/blog/2025-11-22/index.md) complete), the **remaining risk surface is dominated by the creator cliff**:
 
 {% katex(block=true) %}
 \begin{aligned}
@@ -406,11 +430,11 @@ Once the 300ms viewer floor is achieved (Modes 1-2 from [Latency Kills Demand](/
 
 The ratios look similar, but the **absolute levels** are radically different. Viewer abandonment goes from 0.032% to 0.059%, negligible in both cases. Creator abandonment goes from 63.2% to 96.1%, from "characteristic tolerance" to "near-total loss." The \\(k_c = 4.5\\) shape means the operating point at \\(t = \lambda_c\\) is already on the cliff face.
 
-**Architectural implication:** Teams that successfully solve demand-side latency often deprioritize supply infrastructure without realizing the risk surface has rotated 90°. The volatile axis is now the vertical one (encoding latency), where it used to be the horizontal one (video start latency). Monitor encoding p95 with the same urgency as video start p95, but with tighter alerting thresholds, because the creator cliff gives no warning.
+**Architectural implication:** Teams that successfully solve demand-side latency often deprioritize supply infrastructure without realizing the risk surface has rotated 90°. On the risk surface above, the volatile axis is now the horizontal one (encoding latency), where it used to be the vertical one (video start latency). Monitor encoding p95 with the same urgency as video start p95, but with tighter alerting thresholds, because the creator cliff gives no warning.
 
 ### Self-Diagnosis: Is Encoding Latency Causal in YOUR Platform?
 
-The [Causality Test](/blog/microlearning-platform-part1-foundation/#self-diagnosis-is-latency-causal-in-your-platform) pattern applies here with encoding-specific tests. Each test evaluates a distinct dimension: attribution (stated reason), survival (retention curve), behavior (observed actions), and dose-response (gradient effect).
+The causality test pattern of [Why Latency Kills Demand When You Have Supply](@/blog/2025-11-22/index.md#self-diagnosis-is-latency-causal-in-your-platform) applies here with encoding-specific tests. Each test evaluates a distinct dimension: attribution (stated reason), survival (retention curve), behavior (observed actions), dose-response (gradient effect) and within-creator comparison (paired outcomes).
 
 <style>
 #tbl_self_diagnosis_encoding + table th:first-of-type { width: 18%; }
@@ -429,7 +453,7 @@ The [Causality Test](/blog/microlearning-platform-part1-foundation/#self-diagnos
 
 **Statistical methodology notes:**
 
-- **Test 2 (Survival analysis)**: Use Cox proportional hazards regression with encoding speed as the exposure variable. The hazard ratio (HR) represents the relative risk of churn for slow-encoding creators vs fast-encoding creators. HR < 0.80 means fast-encoding creators have at least 20% lower churn hazard. Verify proportional hazards assumption with Schoenfeld residuals.
+- **Test 2 (Survival analysis)**: Use Cox proportional hazards regression with encoding speed as the exposure variable. The hazard ratio (HR) compares the churn hazard of fast-encoding creators with that of slow-encoding creators. HR < 0.80 means fast-encoding creators have at least 20% lower churn hazard. Verify proportional hazards assumption with Schoenfeld residuals.
 
 - **Test 4 (Dose-response)**: Spearman rank correlation tests monotonicity without assuming linearity. A strong negative correlation (rho < -0.7) indicates that worse encoding consistently predicts worse retention across all tiers.
 
@@ -437,10 +461,10 @@ The [Causality Test](/blog/microlearning-platform-part1-foundation/#self-diagnos
 
 **Decision Rule:**
 - **4-5 PASS:** Strong causal evidence. Encoding latency directly drives creator churn. Proceed with GPU pipeline optimization.
-- **3 PASS:** Moderate evidence. Encoding is likely causal but consider confounders. Validate with natural experiment (e.g., GPU outage) before major investment.
+- **3 PASS:** Moderate evidence. Encoding is likely causal, but confounders remain possible. Validate with natural experiment (e.g., GPU outage) before major investment.
 - **2 or fewer PASS:** Weak or no evidence. Encoding is proxy for other issues (monetization, discovery, content quality). Fix root causes BEFORE investing $38K/month in encoding infrastructure.
 
-**The constraint:** AWS defaults to 8 vCPUs (2 GPU instances) per region. How many do we actually need? That depends on upload volume, encoding speed, and peak patterns, all derived in the sections that follow.
+**The constraint:** AWS documents a default quota of 0 vCPUs for On-Demand G and VT instances, raised automatically only as an account builds usage. This post plans from a working starting quota of 8 vCPUs (2 g4dn.xlarge instances) per region. How many does the platform actually need? That depends on upload volume, encoding speed, and peak patterns, all derived in the sections that follow.
 
 ---
 
@@ -504,12 +528,16 @@ Mobile networks drop out. Marcus is uploading from a coffee shop with spotty WiF
 
 **The solution:** S3 Multipart Upload breaks the 87MB file into 5MB chunks (17 full chunks + 1 partial = 18 total):
 
+<div class="illustrative">
+
 | Chunks | Count | Size Each | Cumulative | Status | Retry Count |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | 1-10 | 10 | 5MB | 50MB | Completed | 0 |
 | 11 | 1 | 5MB | 55MB | Completed | 2 (network retry) |
 | 12-17 | 6 | 5MB | 85MB | Completed | 0 |
 | 18 | 1 | 2MB | 87MB | Completed | 0 |
+
+</div>
 
 **Implementation:**
 
@@ -518,7 +546,7 @@ Mobile networks drop out. Marcus is uploading from a coffee shop with spotty WiF
 | Chunk size | 5MB | S3 minimum, balances retry cost vs overhead |
 | Max retries per chunk | 3 | Limits total retry time |
 | Retry backoff | Exponential (1s, 2s, 4s) | Prevents thundering herd |
-| Resume window | 24 hours | Multipart upload ID validity period |
+| Resume window | 24 hours | Lifecycle rule aborts incomplete multipart uploads after 1 day (S3 keeps them until aborted) |
 
 **State tracking (client-side):**
 
@@ -576,7 +604,7 @@ sequenceDiagram
 \end{aligned}
 {% end %}
 
-Negligible client-side cost, saves bandwidth and encoding for an estimated 3-5% of uploads (based on industry benchmarks for user-generated content platforms: accidental duplicates, re-uploads after perceived failures, cross-device re-uploads).
+The client-side cost is negligible. It saves bandwidth and encoding for the duplicate share of uploads, a working estimate of 3-5% (accidental duplicates, re-uploads after perceived failures, cross-device re-uploads).
 
 ### File Validation
 
@@ -588,7 +616,7 @@ Before spending GPU cycles on encoding, validate the upload:
 | **Duration** | <5 minutes | Reject with "Video exceeds 5-minute limit" |
 | **Format** | MP4, MOV, WebM | Reject with "Unsupported format" |
 | **Codec** | H.264, H.265, VP9 | Transcode if needed (adds latency) |
-| **Resolution** | 720p or higher | Warn "Low quality - consider re-recording" |
+| **Resolution** | 720p or higher | Warn "Low quality, consider re-recording" |
 
 **Validation timing:**
 - Client-side: Format, size (instant feedback)
@@ -598,11 +626,11 @@ Rejecting a 600MB file after upload wastes bandwidth. Rejecting it client-side s
 
 Upload infrastructure has hidden complexity that breaks at scale:
 
-**Presigned URL expiration:** 15-minute validity per part URL balances security vs UX. Slow connections need a URL refresh mid-upload: the client calls `/uploads/initiate` again if part URLs expire.
+**Presigned URL expiration:** 15-minute validity per part URL balances security vs UX. Slow connections need a URL refresh mid-upload: the client requests fresh part URLs for the same `uploadId` if the old ones expire.
 
 **Chunked upload complexity:** Client must track chunk state (localStorage or IndexedDB) including `uploadId`, `partNum`, and `ETag` per completed part. Server must handle out-of-order arrival, and `CompleteMultipartUpload` requires all `{partNum, ETag}` pairs.
 
-**Deduplication hash collision:** SHA-256 collision probability is {% katex() %}2^{-128}{% end %} (negligible). False positive risk is zero in practice.
+**Deduplication hash collision:** Even across {% katex() %}2^{64}{% end %} stored videos, far more than any platform will hold, the birthday bound keeps the chance that any two share a SHA-256 hash below {% katex() %}2^{-128}{% end %}. False positive risk is zero in practice.
 
 ---
 
@@ -610,16 +638,20 @@ Upload infrastructure has hidden complexity that breaks at scale:
 
 Marcus's 60-second 1080p video needs to play smoothly on Kira's iPhone over 5G, Sarah's Android on hospital WiFi, and a viewer in rural India on 3G. This requires Adaptive Bitrate (ABR) streaming: multiple quality variants that the player switches between based on network conditions.
 
-**The performance target:** Encode 60s 1080p video to 4-quality ABR ladder in <20 seconds (P50) / <30 seconds (P95). With NVENC time-slicing 4 concurrent ABR sessions on a single T4 (the driver allows unlimited sessions, but 4 matches our ABR ladder), expect 18-25 seconds typical.
+**The performance target:** Encode 60s 1080p video to 4-quality ABR ladder in <20 seconds (P50) and <30 seconds (P95). With NVENC time-slicing 4 concurrent ABR sessions on a single T4 (the driver allows unlimited sessions, and 4 matches the ABR ladder), expect 18-25 seconds typical.
 
 ### CPU vs GPU Encoding
 
-The economics run against intuition, because GPU instances cost less AND encode faster:
+The economics run against intuition, because GPU instances cost less AND encode faster (hourly costs are on-demand list prices, and encoding speeds are working estimates):
+
+<div class="illustrative">
 
 | Instance | Type | Hourly Cost | Encoding Speed | 60s Video Time | Cost per Video |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | c5.4xlarge | CPU (16 vCPU) | $0.68 | 0.5x realtime | 120 seconds | $0.023 |
 | g4dn.xlarge | GPU (T4) | $0.526 | 3-4x realtime | 15-20 seconds | $0.003 |
+
+</div>
 
 **Why GPUs win:**
 
@@ -627,11 +659,11 @@ The economics run against intuition, because GPU instances cost less AND encode 
 \begin{aligned}
 \text{CPU cost per video} &= \frac{\$0.68/\text{hr}}{3600\,\text{s}} \times 120\,\text{s} = \$0.023 \\
 \text{GPU cost per video} &= \frac{\$0.526/\text{hr}}{3600\,\text{s}} \times 18\,\text{s} = \$0.003 \\
-\text{GPU savings} &= 87\% \text{ cost reduction, } 6.7\times \text{ faster}
+\text{GPU savings} &= 88\% \text{ cost reduction, } 6.7\times \text{ faster}
 \end{aligned}
 {% end %}
 
-NVIDIA's NVENC hardware encoder on the T4 GPU handles video encoding in dedicated silicon, leaving CUDA cores free for other work. The T4 has one physical NVENC chip, but NVIDIA's datacenter drivers allow unlimited concurrent sessions via time-slicing. Four ABR quality variants encode concurrently through efficient hardware scheduling (strictly, they are not in true parallel), achieving near-linear throughput for this workload.
+NVIDIA's NVENC hardware encoder on the T4 GPU handles video encoding in dedicated silicon, leaving CUDA cores free for other work. The T4 has one NVENC engine, and NVIDIA places no session limit on its datacenter GPUs, so concurrent sessions share that engine by time-slicing. The four ABR variants take turns on it, and the hardware scheduling keeps throughput near-linear for this workload.
 
 ### ABR Ladder Configuration
 
@@ -661,7 +693,7 @@ Four quality variants cover the network spectrum:
 
 ### Parallel Encoding Architecture
 
-A single GPU instance encodes all 4 qualities concurrently via NVENC time-slicing (T4: 1 NVENC chip handles up to 24 simultaneous 1080p30 sessions):
+A single GPU instance encodes all 4 qualities concurrently via NVENC time-slicing (working figure: the T4's single NVENC engine handles up to 24 simultaneous 1080p30 sessions):
 
 {% mermaid() %}
 graph TD
@@ -686,12 +718,16 @@ graph TD
 
 **Timeline breakdown:**
 
+<div class="illustrative">
+
 | Phase | Duration | Cumulative |
 | :--- | :--- | :--- |
 | Source download from S3 | 2s | 2s |
 | Parallel 4-quality encode | 15s | 17s |
 | HLS segment packaging | 1s | 18s |
 | S3 upload (all variants) | 2s | 20s |
+
+</div>
 
 **Total: 20 seconds** (within <30s budget, leaving 10s margin for queue wait)
 
@@ -706,7 +742,7 @@ graph TD
 \end{aligned}
 {% end %}
 
-**Fleet sizing for 50K uploads/day** (target scale at ~20M DAU; at 3M DAU baseline expect ~7K uploads/day requiring only 2-3 instances):
+**Fleet sizing for 50K uploads/day** (target scale at ~20M DAU. At the 3M DAU baseline, expect ~7K uploads/day, which needs only 2-3 instances):
 
 {% katex(block=true) %}
 \begin{aligned}
@@ -716,17 +752,23 @@ graph TD
 \end{aligned}
 {% end %}
 
-With a 2.5x buffer for queue management, quota requests, and operational margin: **50 g4dn.xlarge instances** at peak capacity. Buffer derivation: 19 peak instances x 2.5 = 47.5, rounded to 50, where 2.5x accounts for queue smoothing (1.3x), AWS quota headroom (1.2x), and instance failure tolerance (1.6x), multiplied: 1.3 x 1.2 x 1.6 = approximately 2.5.
+With a 2.5x buffer for queue management, quota requests, and operational margin: **50 g4dn.xlarge instances** at peak capacity. Buffer derivation: 19 peak instances x 2.5 = 47.5, rounded to 50. The 2.5x multiplies three working factors, queue smoothing (1.3x), AWS quota headroom (1.2x) and instance failure tolerance (1.6x): 1.3 x 1.2 x 1.6 = 2.496.
 
 ### GPU Instance Comparison
 
+The same split holds here: list prices per hour, working estimates for the realtime multiples.
+
+<div class="illustrative">
+
 | GPU | Instance | Hourly Cost | NVENC Sessions | Encoding Speed | Best For |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **NVIDIA T4** | g4dn.xlarge | $0.526 | Unlimited (1 NVENC chip, time-sliced) | 3-4x realtime | Cost-optimized batch |
-| **NVIDIA L4** | g6.xlarge | $0.80 | 3 (hardware) + unlimited (driver) | 4-5x realtime | Next-gen cost-optimized |
-| **NVIDIA A10G** | g5.xlarge | $1.006 | 7 | 4-5x realtime | High-throughput |
+| **NVIDIA T4** | g4dn.xlarge | $0.526 | Unlimited (1 NVENC engine, time-sliced) | 3-4x realtime | Cost-optimized batch |
+| **NVIDIA L4** | g6.xlarge | $0.80 | Unlimited (2 NVENC engines) | 4-5x realtime | Next-gen cost-optimized |
+| **NVIDIA A10G** | g5.xlarge | $1.006 | Unlimited (1 NVENC engine) | 4-5x realtime | High-throughput |
 
-**Decision: T4 (g4dn.xlarge)**: Best cost/performance ratio for encoding-only workloads. A10G justified only if combining with ML inference. Note: V100 (p3.2xlarge) is not suitable: it lacks an NVENC hardware video encoder and was designed for ML training and HPC.
+</div>
+
+**Decision: T4 (g4dn.xlarge)**: Best cost/performance ratio for encoding-only workloads. A10G justified only if combining with ML inference. V100 (p3.2xlarge) is a poor fit even though it carries three NVENC engines: it was built for ML training and HPC and costs about $3.06 per hour on demand. The A100 and H100 have no NVENC engine at all.
 
 ### Cloud Provider Comparison
 
@@ -738,13 +780,13 @@ With a 2.5x buffer for queue management, quota requests, and operational margin:
 
 **Decision: AWS**: Ecosystem integration (S3, ECS, CloudFront), consistent pricing, best availability. Multi-cloud adds complexity without proportional benefit at this scale.
 
-GPU quotas kill the creator experience; encoding speed is the smaller problem.
+GPU quotas kill the creator experience, and encoding speed is the smaller problem.
 
-**Default quotas are 6-25x under-provisioned:** AWS gives 8 vCPUs/region by default, but you need 200 (50 instances) for Saturday peak. Request quota 2 weeks before launch, in multiple regions, with a fallback plan if denied.
+**Starting quotas are 6-25x under-provisioned:** the working 8 vCPUs per region covers neither the 44 vCPUs of the 11-instance baseline nor the 200 (50 instances) of the buffered Saturday peak. Start quota requests 4-8 weeks before launch, in multiple regions, with a fallback plan if denied.
 
 **Saturday peak math:** 30% of daily uploads (15K) arrive in 4 hours. Baseline capacity handles 2,200/hour. Queue grows at 1,550/hour, creating 6,200 video backlog and 2.8-hour wait times. Marcus uploads at 5:30 PM, sees "Processing in ~2 hours," and opens YouTube.
 
-**Quota request timeline:** 3-5 business days if straightforward, 5-10 days if justification required.
+**Quota request timeline:** a single request takes 3-5 business days if straightforward and 5-10 days if justification is required (working values). The series budgets 4-8 weeks end to end, because an increase of this size across several regions can take staged requests, justifications and a denial or two before the capacity is in place.
 
 ---
 
@@ -848,11 +890,15 @@ graph LR
 
 ### ROI Analysis
 
+<div class="illustrative">
+
 | Strategy | Annual Cost | Cold-Start Penalty | Revenue Impact |
 | :--- | :--- | :--- | :--- |
 | **A: Global Push** | $576K | None (all edges warm) | No revenue loss |
 | **B: Lazy Pull** | $59K | 1.7% of views (origin fetches) | ~$51K loss* |
 | **C: Geo-Aware** | $8.6K | 0.3% of views (non-warmed regions) | ~$9K loss* |
+
+</div>
 
 *Revenue loss derivation: Cold-start views x F(240ms) abandonment (0.24%) x $0.0573 ARPU x 365 days. Example for Option B: 60M x 1.7% x 0.24% x $0.0573 x 365 = $51K/year.*
 
@@ -866,7 +912,7 @@ graph LR
 \end{aligned}
 {% end %}
 
-**Decision:** Option C (Geo-Aware Selective Warming), Pareto optimal at 98% of the benefit for 1.5% of the cost. Two-way door (reversible in 1 week). ROI: $558K net benefit divided by $8.6K cost = **65x return**.
+**Decision:** Option C (Geo-Aware Selective Warming). It is Pareto optimal among the three options: it keeps 99.7% of views warm (Option A keeps 100%) for 1.5% of Option A's cost. Two-way door (reversible in 1 week). ROI: $558K net benefit divided by $8.6K cost = **65x return**.
 
 ### Implementation
 
@@ -898,7 +944,7 @@ sequenceDiagram
 
 Both extremes of cache warming fail at scale:
 
-**Global push fails:** 90% of bandwidth wasted on PoPs that never serve the video. New creators with 10 followers don't need 200-PoP distribution. Cost scales with uploads instead of views (wrong unit economics).
+**Global push fails:** 90% of bandwidth wasted on PoPs that never serve the video. New creators with 10 followers don't need 200-PoP distribution. Cost scales with uploads when it should scale with views (wrong unit economics).
 
 **Lazy pull fails:** First-viewer latency penalty violates <300ms SLO. High-profile creators trigger simultaneous cache misses across 50+ PoPs, causing origin thundering herd.
 
@@ -912,7 +958,7 @@ Marcus's VLOOKUP tutorial includes spoken explanation: "Select the cell where yo
 
 Captions serve three purposes:
 1. **Accessibility:** Required for deaf/hard-of-hearing users (WCAG 2.1 AA compliance)
-2. **Comprehension:** Studies show 12-40% improvement in comprehension when captions are available (the effect varies by audience and is strongest for non-native speakers and noisy environments)
+2. **Comprehension:** Studies report comprehension gains when captions are available. This post uses 12-40% as a working range, because the effect varies by audience and is strongest for non-native speakers and noisy environments.
 3. **SEO:** Google indexes caption text, improving video discoverability
 
 **Requirements:**
@@ -922,12 +968,18 @@ Captions serve three purposes:
 
 ### ASR Provider Comparison
 
+Costs are list prices per minute of audio, and accuracy and latency are working estimates.
+
+<div class="illustrative">
+
 | Provider | Cost/Minute | Accuracy | Custom Vocabulary | Latency |
 | :--- | :--- | :--- | :--- | :--- |
 | **AWS Transcribe** | $0.024 | 95-97% | Yes | 10-20s for 60s |
 | **Google Speech-to-Text** | $0.024 | 95-97% | Yes | 10-20s for 60s |
 | **Deepgram** | $0.0043-$0.0125 | 93-95% | Yes | 5-10s for 60s |
 | **Whisper (self-hosted)** | GPU cost | 95-98% | Fine-tuning required | 30-60s for 60s |
+
+</div>
 
 ### Cost Optimization Analysis
 
@@ -945,14 +997,18 @@ Captions serve three purposes:
 
 **Options:**
 
+<div class="illustrative">
+
 | Option | Cost/Video | Daily Cost | vs Budget | Trade-off |
 | :--- | :--- | :--- | :--- | :--- |
 | **AWS Transcribe** | $0.024 | $1,200 | 4.8x over | Highest accuracy |
-| **Deepgram (Nova-2)** | $0.0043-$0.0125 | $215-$625 | 0.9-2.5x over | 2-3% lower accuracy; price varies by plan (pay-as-you-go vs growth tier) |
+| **Deepgram** | $0.0043-$0.0125 | $215-$625 | 0.86x (under) to 2.5x over | 2-3% lower accuracy, low end is the current list rate |
 | **Self-hosted Whisper** | $0.009 | $442 | 1.8x over | GPU fleet management |
-| **Deepgram + Sampling** | $0.006 | $300 | 1.2x over | Only transcribe 50% |
+| **Deepgram + Sampling** | $0.00625 | $313 | 1.25x over | Only transcribe 50% (at the $0.0125 rate) |
 
-**Decision:** Deepgram for all videos. At growth-tier pricing ($0.0043/min), cost is $215/day, within budget. At pay-as-you-go pricing ($0.0125/min), cost is $625/day, so negotiate volume pricing before launching at scale. The alternative (reducing caption coverage) violates accessibility requirements.
+</div>
+
+**Decision:** Deepgram for all videos. At $0.0043/min, the current pay-as-you-go list rate for its Nova-3 model, cost is $215/day, within budget. The cost model below budgets an older $0.0125/min rate, $625/day, as a conservative ceiling, so negotiate volume pricing before launching at scale. The alternative (reducing caption coverage) violates accessibility requirements.
 
 **Self-hosted Whisper economics:**
 
@@ -965,7 +1021,7 @@ Captions serve three purposes:
 \end{aligned}
 {% end %}
 
-Self-hosted Whisper costs $442/day vs Deepgram's $625/day, a 29% saving. But:
+Under the conservative working assumption of 1x realtime, self-hosted Whisper costs $442/day against Deepgram's $625/day budget rate, a 29% saving. Against the current $0.0043/min list rate the comparison reverses, and Whisper costs about twice as much, so the savings below exist only at the budget rate. Even there:
 - Requires dedicated GPU fleet management
 - Competes with encoding workload for GPU quota
 - Custom vocabulary requires fine-tuning infrastructure
@@ -974,11 +1030,15 @@ Self-hosted Whisper costs $442/day vs Deepgram's $625/day, a 29% saving. But:
 
 **Scale-dependent decision:**
 
+<div class="illustrative">
+
 | Scale | Deepgram | Whisper | Whisper Savings | Decision |
 | :--- | :--- | :--- | :--- | :--- |
 | 50K/day | $625/day | $442/day | $67K/year | **Deepgram** (ops complexity > savings) |
 | 100K/day | $1,250/day | $884/day | $133K/year | Break-even (evaluate ops capacity) |
 | 200K/day | $2,500/day | $1,768/day | $267K/year | **Whisper** (savings justify complexity) |
+
+</div>
 
 **Decision:** Deepgram at 50K/day. Two-way door (switch providers in 2 weeks). Revisit Whisper at 100K+ when ROI exceeds 3x threshold.
 
@@ -1067,7 +1127,7 @@ ASR accuracy varies with audio quality. Clear audio achieves 97%+, while backgro
 
 ## Real-Time Analytics Pipeline
 
-Marcus uploads at 2:10 PM. Within hours, real-time analytics drive content decisions: the retention curve reveals where viewers drop off (he spots a steep decline during his pivot table walkthrough and plans to restructure that segment), an A/B thumbnail test begins accumulating impressions toward the ~14,000 needed for statistical significance, and the engagement heatmap highlights which segments viewers replay most, which shows where the core teaching value lives.
+Marcus uploads at 2:10 PM. Within hours, real-time analytics drive his content decisions. The retention curve shows where viewers drop off: he spots a steep decline during his pivot table walkthrough and plans to restructure that segment. An A/B thumbnail test begins accumulating impressions toward the ~14,000 needed for statistical significance. The engagement heatmap highlights which segments viewers replay most, which shows where the core teaching value lives.
 
 **Requirement:** <30s latency from view event to dashboard update.
 
@@ -1080,7 +1140,7 @@ graph LR
     end
 
     subgraph "Ingestion"
-        Event --> Kafka[Kafka<br/>60M events/day]
+        Event --> Kafka[Kafka<br/>600M events/day]
     end
 
     subgraph "Processing"
@@ -1099,7 +1159,7 @@ graph LR
     end
 {% end %}
 
-Each view emits events (`start`, `progress` x 8, `complete`) carrying standard fields (`video_id`, `user_id`, `session_id`, `playback_position_ms`, device/network context). The architecturally significant field is `event_id`, a deterministic SHA-256 hash (in place of a random UUID) that ensures replayed QUIC 0-RTT packets ([Protocol Choice Locks Physics](/blog/microlearning-platform-part2-video-delivery/#0-rtt-security-trade-offs-performance-vs-safety)) produce identical keys, which are deduplicated server-side. Without this, the analytics pipeline would corrupt retention curves by double-counting replayed views. Full derivation in "Event Deduplication" below.
+Each view emits events (`start`, `progress` x 8, `complete`) carrying standard fields (`video_id`, `user_id`, `session_id`, `playback_position_ms`, device/network context). The architecturally significant field is `event_id`, a deterministic SHA-256 hash of immutable event properties, so replayed QUIC 0-RTT packets ([Why Protocol Choice Locks Physics For Years](@/blog/2025-11-29/index.md#0-rtt-security-trade-offs-performance-vs-safety)) produce identical keys that the server deduplicates. Without this, the analytics pipeline would corrupt retention curves by double-counting replayed views. Full derivation in "Event Deduplication" below.
 
 **Event volume:**
 
@@ -1117,11 +1177,11 @@ Each view emits events (`start`, `progress` x 8, `complete`) carrying standard f
 
 Flink groups progress events into 5-second buckets, counts distinct viewers per bucket, and writes retention percentages to ClickHouse. The creator dashboard queries the last hour of data, so Marcus sees his retention curve update within 30 seconds of a viewer watching.
 
-The curve tells Marcus where viewers lose interest. If his 60-second accounting tutorial shows 71% retention at 0:30 but drops to 48% by 0:45, Marcus knows the pivot table walkthrough at the 30-second mark is losing viewers. He can re-record that segment or restructure the explanation. Feedback this specific keeps creators improving their content instead of guessing.
+The curve tells Marcus where viewers lose interest. If his 60-second accounting tutorial shows 71% retention at 0:30 but drops to 48% by 0:45, Marcus knows the pivot table walkthrough at the 30-second mark is losing viewers. He can re-record that segment or restructure the explanation. Feedback this specific lets creators improve their content without guessing.
 
 ### Event Deduplication and 0-RTT Replay Protection
 
-**The Problem:** QUIC 0-RTT resumption ([Protocol Choice Locks Physics](/blog/microlearning-platform-part2-video-delivery/#0-rtt-security-trade-offs-performance-vs-safety)) sends encrypted application data in the first packet, saving 50ms. However, attackers can replay intercepted packets, potentially causing the same "view" event to be counted multiple times, corrupting retention curves and inflating view counts.
+**The Problem:** QUIC 0-RTT resumption ([Why Protocol Choice Locks Physics For Years](@/blog/2025-11-29/index.md#0-rtt-security-trade-offs-performance-vs-safety)) sends encrypted application data in the first packet, saving 50ms. However, attackers can replay intercepted packets, potentially causing the same "view" event to be counted multiple times, corrupting retention curves and inflating view counts.
 
 **Why This Matters for Retention Curves:**
 
@@ -1129,7 +1189,7 @@ A replayed 0-RTT packet generates a duplicate `progress` event, inflating viewer
 
 **The Solution: Deterministic Event IDs**
 
-The `event_id` in the Event Schema is a deterministic hash derived from immutable event properties, NOT a random UUID:
+The `event_id` is a deterministic hash derived from immutable event properties:
 
 {% katex(block=true) %}
 \text{event\_id} = \text{SHA-256}(\text{session\_id} \| \text{video\_id} \| \text{event\_type} \| \text{playback\_position\_ms})
@@ -1137,7 +1197,7 @@ The `event_id` in the Event Schema is a deterministic hash derived from immutabl
 
 **Why this works:**
 1. **Deterministic**: Same event always produces the same `event_id`
-2. **Collision-resistant**: SHA-256 collision probability is \\(2^{-128}\\) (negligible)
+2. **Collision-resistant**: across far more events than the platform will ever log, the chance of any SHA-256 collision stays below \\(2^{-128}\\)
 3. **Replay-proof**: Replayed 0-RTT packets regenerate identical `event_id`, which deduplicates
 
 **Deduplication Flow:**
@@ -1181,7 +1241,7 @@ sequenceDiagram
 
 **Linking to Protocol Layer:**
 
-The [0-RTT Security Trade-offs](/blog/microlearning-platform-part2-video-delivery/#0-rtt-security-trade-offs-performance-vs-safety) analysis in Protocol Choice Locks Physics classifies analytics events as "idempotent, replay-safe." This classification depends on the deduplication mechanism described here. Without deterministic `event_id` generation, analytics events would be non-idempotent, and 0-RTT would need to be disabled for the entire analytics path, adding 50ms to every event submission.
+The 0-RTT security analysis in [Why Protocol Choice Locks Physics For Years](@/blog/2025-11-29/index.md#0-rtt-security-trade-offs-performance-vs-safety) classifies analytics events as "idempotent, replay-safe." This classification depends on the deduplication mechanism described here. Without deterministic `event_id` generation, analytics events would be non-idempotent, and 0-RTT would need to be disabled for the entire analytics path, adding 50ms to every event submission.
 
 **Validation:**
 
@@ -1197,11 +1257,15 @@ If dedup rate exceeds 0.1%, it indicates either a replay attack or a client bug 
 
 ### Batch vs Stream Processing
 
+<div class="illustrative">
+
 | Approach | Latency | Cost | Complexity |
 | :--- | :--- | :--- | :--- |
 | **Batch (hourly)** | 30-60 minutes | $5K/month | Low |
 | **Batch (15-min)** | 15-30 minutes | $8K/month | Low |
 | **Stream (Flink)** | 10-30 seconds | $15K/month | High |
+
+</div>
 
 **Why stream processing despite 3x cost:**
 
@@ -1220,7 +1284,7 @@ The <30s latency requirement is non-negotiable for creator retention. Marcus ite
 \end{aligned}
 {% end %}
 
-*Note: Real-time analytics ROI is harder to quantify than encoding latency. The primary justification is creator experience parity with YouTube Studio; standalone ROI is secondary.*
+*Note: Real-time analytics ROI is harder to quantify than encoding latency. The primary justification is creator experience parity with YouTube Studio, and standalone ROI is secondary.*
 
 ### A/B Testing Framework
 
@@ -1239,7 +1303,7 @@ graph TD
     MetricsA --> Stats[Statistical Test]
     MetricsB --> Stats
 
-    Stats --> Result[Trending: B +23%<br/>p = 0.19<br/>Need more data]
+    Stats --> Result[Trending: B +24%<br/>p = 0.20<br/>Need more data]
 {% end %}
 
 **Statistical significance calculation:**
@@ -1249,7 +1313,7 @@ graph TD
 \text{CTR}_A &= 4.2\% \text{ (n=1,500)} \\
 \text{CTR}_B &= 5.2\% \text{ (n=1,500)} \\
 \Delta &= 1.0\% \text{ absolute} = 23.8\% \text{ relative} \\
-\chi^2 &= 1.67,\; p = 0.19 \text{ (not significant with n=1,500)}
+\chi^2 &= 1.67,\; p = 0.20 \text{ (not significant with n=1,500)}
 \end{aligned}
 {% end %}
 
@@ -1280,7 +1344,7 @@ Marcus can act on this: if a specific segment draws heavy replays, he can extrac
 | **A/B test results** | CTR/completion by variant | <30s |
 | **Estimated earnings** | Views x $1.29/1K | <30s |
 
-Stream processing costs $15K/month (Kafka $3K + Flink $8K + ClickHouse $4K), and delivers 6-second latency, well under the 30s requirement. The 30s budget provides margin for processing spikes. Batch processing would save $10K/month but deliver 30-60 minute latency, breaking Marcus's iteration workflow.
+Stream processing costs $15K/month (Kafka $3K + Flink $8K + ClickHouse $4K) and delivers the 10-30 seconds of latency in the table above, inside the 30s requirement, with the upper end of that range covering processing spikes. Batch processing would save $10K/month but deliver 30-60 minute latency, breaking Marcus's iteration workflow.
 
 ---
 
@@ -1312,7 +1376,7 @@ sequenceDiagram
 
 ### Event-Driven Architecture Benefits
 
-**Why event-driven (not API polling):**
+**Why event-driven beats API polling:**
 
 | Approach | Coupling | Scalability | Resilience |
 | :--- | :--- | :--- | :--- |
@@ -1353,10 +1417,14 @@ sequenceDiagram
 
 ### Reserved vs On-Demand Capacity
 
+<div class="illustrative">
+
 | Capacity Type | Instances | Utilization | Monthly Cost | Use Case |
 | :--- | :--- | :--- | :--- | :--- |
-| **Reserved** | 10 | 60% avg | $2,304 (40% discount) | Baseline weekday traffic |
+| **Reserved** | 10 | 60% avg | $2,307 (40% discount) | Baseline weekday traffic |
 | **On-Demand** | 0-40 | Burst only | $19-84/peak day | Saturday/Sunday peaks |
+
+</div>
 
 **Reserved instance calculation:**
 
@@ -1380,19 +1448,25 @@ sequenceDiagram
 
 ### GPU Quota Management
 
-Building on the quota bottleneck discussed above, here are AWS-specific quotas by region:
+AWS quotas by region, starting from the working 8 vCPUs per region:
 
-| Region | Default Quota | Required | Request Lead Time |
+<div class="illustrative">
+
+| Region | Starting Quota | Required | Request Lead Time |
 | :--- | :--- | :--- | :--- |
 | us-east-1 | 8 vCPUs (2 g4dn.xlarge) | 200 vCPUs (50 instances) | 3-5 business days |
 | us-west-2 | 8 vCPUs | 100 vCPUs (backup region) | 3-5 business days |
 | eu-west-1 | 8 vCPUs | 50 vCPUs (EU creators) | 5-7 business days |
 
-Apply the mitigation strategy from the architectural section: request 2 weeks before launch, request 2x expected need, and have fallback regions approved.
+</div>
+
+Apply the mitigation strategy from the architectural section: request 4-8 weeks before launch, request 2x expected need, and have fallback regions approved.
 
 ### Graceful Degradation
 
 When GPU quota is exhausted (queue depth >1,000):
+
+<div class="illustrative">
 
 | Option | Queue trigger | Creator impact | GDPR safe | Monthly cost |
 |--------|---------------|----------------|-----------|--------------|
@@ -1401,11 +1475,13 @@ When GPU quota is exhausted (queue depth >1,000):
 | Multi-region same-jurisdiction | Cross-AZ latency >50ms | None | Yes | +$8K |
 | Region-pinned pools | GDPR Article 44 applies | None | Yes | +$3.8K |
 
+</div>
+
 CPU fallback and rate limiting cost nothing incremental but degrade creator experience: CPU fallback pushes encoding to 120s (beyond the \\(k_c = 4.5\\) cliff's safe zone), while rate limiting introduces visible queuing. Both are zero-cost stopgaps that cannot be sustained. Same-jurisdiction overflow (+$8K/month) preserves the <30s SLO without GDPR exposure. Region-pinned pools (+$3.8K/month) eliminate the failure mode entirely by pre-provisioning capacity per data residency zone, making overflow within a jurisdiction unnecessary. The fallback priority order is: rate limiting (immediate, zero cost) then same-jurisdiction GPU overflow (GDPR-safe, ~20s) then CPU fallback (same-region, GDPR-safe, 120s). Cross-jurisdiction routing is a one-way door, so it cannot serve as a fallback.
 
 **Option C: Multi-Region Encoding**
 
-Multi-region encoding with cross-jurisdiction overflow is reclassified from a two-way to a one-way door by GDPR Article 44; see the Ingress Latency Penalty section below for the $13.4M exposure analysis.
+Multi-region encoding with cross-jurisdiction overflow is reclassified from a two-way to a one-way door by GDPR Article 44. The Ingress Latency Penalty and Reclassification sections below derive the $13.4M exposure.
 
 If us-east-1 queue >500, route overflow to us-west-2:
 
@@ -1443,12 +1519,16 @@ The 50 Mbps cross-Atlantic estimate is conservative: it reflects S3 Transfer Acc
 
 **Full pipeline comparison:**
 
+<div class="illustrative">
+
 | Stage | Same-Region | Cross-Region (EU to US) | Delta |
 | :--- | ---: | ---: | ---: |
 | S3 upload | 1.4s | 13.9s | +12.5s |
 | GPU encoding | 18.0s | 18.0s | 0s |
 | S3 replication back to EU | 0s | 8.0s | +8.0s |
 | **Total pipeline** | **19.4s** | **39.9s** | **+20.5s** |
+
+</div>
 
 Cross-region encoding is **2.1x slower**: the GPU doesn't care where the bits came from, but network physics adds 20.5 seconds of overhead.
 
@@ -1468,25 +1548,31 @@ Cross-region routing doesn't hit the \\(k_c = 4.5\\) cliff (that's at ~90-120s),
 
 The 30s creator patience threshold from the Creator Patience Model section maps directly:
 
+<div class="illustrative">
+
 | Pipeline Time | Perception | \\(F_c\\) | Cross-Region Risk |
 | :--- | :--- | ---: | :--- |
 | **<30s** | Acceptable (YouTube parity) | <0.7% | Same-region achieves this |
-| **30-60s** | Creator notices delay - 5% open competitor tab | 0.7%-14.9% | Cross-region lands here |
-| **60-120s** | "This is slow" - 15% comparing | 14.9%-97.4% | Cross-region + any delay |
+| **30-60s** | Creator notices delay, 5% open competitor tab | 0.7%-14.9% | Cross-region lands here |
+| **60-120s** | "This is slow", 15% comparing | 14.9%-97.4% | Cross-region + any delay |
 | **>120s** | "Something is wrong" / platform comparison | >97.4% | CPU fallback |
 
-**Verdict:** Cross-region encoding violates the <30s SLO. Same-region encoding (19.4s) is safely under threshold. The 20.5s penalty is survivable on its own, but it moves the operating point from "safe" to "degraded", and for a supply-side constraint with \\(k_c = 4.5\\) cliff behavior, operating in the degraded zone leaves no margin for variance.
+</div>
+
+**Verdict:** Cross-region encoding violates the <30s SLO. Same-region encoding (19.4s) is safely under threshold. The 20.5s penalty is survivable on its own, but it moves the operating point from "safe" to "degraded". For a supply-side constraint with \\(k_c = 4.5\\) cliff behavior, the degraded zone leaves no margin for variance.
 
 #### GDPR: Physics Meets Regulation
 
-[Latency Kills Demand](/blog/microlearning-platform-part1-foundation/) establishes region-pinned storage for GDPR compliance (EU data stored in EU infrastructure). [Protocol Choice Locks Physics](/blog/microlearning-platform-part2-video-delivery/) establishes that GDPR fine exposure ($13M) exceeds QUIC protocol benefit ($0.38M @3M DAU), so compliance always takes precedence.
+[Why Latency Kills Demand When You Have Supply](@/blog/2025-11-22/index.md) establishes region-pinned storage for GDPR compliance (EU data stored in EU infrastructure). [Why Protocol Choice Locks Physics For Years](@/blog/2025-11-29/index.md) shows that GDPR fine exposure ($13M) exceeds QUIC protocol benefit ($0.38M @3M DAU), so compliance always takes precedence.
 
 Cross-region GPU routing for EU creators creates a direct conflict with both principles:
 
-**Legal exposure:** Creator video content contains personal data: faces, voices, location metadata, device identifiers. Processing in us-east-1 constitutes cross-border data transfer under GDPR Article 44. AWS provides Standard Contractual Clauses (SCCs) for US processing, but post-Schrems II (CJEU C-311/18, 2020), these require:
+**Legal exposure:** Creator video content contains personal data: faces, voices, location metadata, device identifiers. Processing in us-east-1 constitutes cross-border data transfer under GDPR Article 44. AWS provides Standard Contractual Clauses (SCCs) for US processing. After Schrems II (CJEU C-311/18, 2020), these require:
 - Transfer impact assessments per destination country
 - Supplementary technical measures (encryption in transit is necessary but may not be sufficient)
 - Documentation that US surveillance laws don't undermine protections
+
+The EU-US Data Privacy Framework, adopted in July 2023, adds a route for transfers to certified US recipients. It rests on an adequacy decision that has been challenged in court, so a routing rule built on it inherits that legal risk.
 
 **The regulatory asymmetry:**
 
@@ -1495,7 +1581,7 @@ Cross-region GPU routing for EU creators creates a direct conflict with both pri
 \text{Cross-region benefit:} \quad & \text{Avoid 120s CPU fallback during peak} \\
 &\approx 975 \text{ videos/Saturday × \$0.02 GPU savings} = \$19.5\text{/week} \\[6pt]
 \text{GDPR fine exposure:} \quad & \text{Up to } 4\% \text{ of annual turnover or €20M} \\
-&\text{At 3M DAU: } \$13\text{M (from Part 2 analysis)} \\[6pt]
+&\text{At 3M DAU: } \$13\text{M (from the protocol analysis)} \\[6pt]
 \text{Risk ratio:} \quad & \frac{\$13\text{M fine}}{\$1.0\text{K/year savings}} \approx 12{,}800\times
 \end{aligned}
 {% end %}
@@ -1506,27 +1592,35 @@ No engineering optimization justifies 12,800x regulatory risk. The cross-region 
 
 The blast radius comparison table below currently classifies multi-region encoding as:
 
+<div class="illustrative">
+
 | Decision | Blast Radius | T_recovery | Review Scope |
 | :--- | ---: | :--- | :--- |
 | Multi-region Encoding (current) | $0.43M | 3 months | Senior Engineer + Tech Lead |
 
+</div>
+
 This assumes operational blast radius only. With GDPR constraint:
+
+<div class="illustrative">
 
 | Decision | Blast Radius | T_recovery | Review Scope |
 | :--- | ---: | :--- | :--- |
 | Multi-region Encoding **(GDPR-constrained)** | **$13.4M** | **12-18 months** | **Cross-functional / ARB + Legal** |
 
+</div>
+
 The reclassification is driven by three irreversibility factors:
 
-1. **Legal irreversibility.** Once personal data has been processed in a non-EU jurisdiction, the GDPR violation has occurred. You cannot "un-process" the data. Even if you immediately revert routing, the transfer is on record.
+1. **Legal irreversibility.** Once personal data has been processed in a non-EU jurisdiction without a valid transfer mechanism, the GDPR violation has occurred. You cannot "un-process" the data. Even if you immediately revert routing, the transfer is on record.
 
-2. **Contractual lock-in.** DPA (Data Processing Agreement) amendments, transfer impact assessments, and SCC supplements create 6-12 month legal procurement cycles. Engineering cannot make these decisions alone; they require Legal, Privacy, and Compliance review.
+2. **Contractual lock-in.** DPA (Data Processing Agreement) amendments, transfer impact assessments, and SCC supplements create 6-12 month legal procurement cycles. Engineering cannot make these decisions alone, because they require Legal, Privacy, and Compliance review.
 
-3. **Architecture lock-in.** Per-region GPU quota management, per-region S3 buckets, and region-aware routing logic create infrastructure that is 6+ months to restructure. The "3-month recovery" estimate assumed changing a routing rule; the actual recovery requires unwinding legal agreements and infrastructure simultaneously.
+3. **Architecture lock-in.** Per-region GPU quota management, per-region S3 buckets, and region-aware routing logic create infrastructure that is 6+ months to restructure. The "3-month recovery" estimate assumed changing a routing rule, while the actual recovery requires unwinding legal agreements and infrastructure simultaneously.
 
 #### The Correct Architecture: Region-Pinned GPU Pools
 
-Deploy dedicated GPU capacity per data residency zone in place of cross-jurisdiction overflow:
+Deploy dedicated GPU capacity per data residency zone, so overflow never crosses a jurisdiction:
 
 {% mermaid() %}
 graph TD
@@ -1565,17 +1659,23 @@ graph TD
 
 **Cost impact:**
 
+<div class="illustrative">
+
 | Architecture | GPU Capacity | Monthly Cost | Pipeline % |
 | :--- | :--- | ---: | ---: |
 | Single-region + overflow | 200 vCPUs (1 region) | $4,380 | 11% |
 | Region-pinned pools | 375 vCPUs (3 regions) | $8,210 | 21% |
 | **Delta** | +175 vCPUs | **+$3,830/mo** | +10pp |
 
+</div>
+
 The +$3,830/month ($46K/year) cost is 0.35% of the GDPR fine exposure ($13M). Spending $46K to avoid a $13M exposure is asymmetric risk in its plainest form.
 
 **Decision:** Region-pinned GPU pools as primary strategy. Same-jurisdiction overflow (eu-west-1 → eu-central-1) maintains <30s SLO without GDPR exposure. CPU fallback remains the last-resort degradation, and it is always same-region, making it GDPR-safe by default.
 
 ### Peak Traffic Patterns
+
+<div class="illustrative">
 
 | Time Window | % Daily Uploads | Strategy |
 | :--- | :--- | :--- |
@@ -1584,9 +1684,11 @@ The +$3,830/month ($46K/year) cost is 0.35% of the GDPR fine exposure ($13M). Sp
 | **Weekday 6-9 PM** | 10% | Baseline + 20% buffer |
 | **Weekday 2-6 AM** | 2% | Minimum (scale-in) |
 
+</div>
+
 **Predictive scaling:** Schedule scale-out 30 minutes before expected peaks. Don't wait for queue to grow.
 
-GPU quotas are the real bottleneck, more than encoding speed. Default quota (8 vCPUs = 2 instances = 400 videos/hour) cannot handle Saturday peak (3,750/hour). For extreme spikes (viral creator uploads 100 videos): queue fairly, show accurate ETA, don't promise what you can't deliver.
+GPU quotas are the real bottleneck, more than encoding speed. The working starting quota (8 vCPUs = 2 instances = 400 videos/hour) cannot handle Saturday peak (3,750/hour). For extreme spikes (viral creator uploads 100 videos): queue fairly, show accurate ETA, don't promise what you can't deliver.
 
 ---
 
@@ -1598,16 +1700,20 @@ The previous sections detailed what to build. This section answers whether you c
 
 ### Cost Components at 50K Uploads/Day
 
-The cost model is built at the 50K uploads/day design point, which the expected upload rate reaches at about 20M DAU. The series budgets this full design-point cost from the 3M DAU baseline and keeps the same 50K/day-per-3M-DAU rate at every scale below, about 7 times the ~7K uploads/day expected at 3M DAU, so the cost per DAU, the Constraint Tax and every pipeline ROI in this post are conservative. Billed at the expected ~7K uploads/day (encoding, captions, storage and orchestration scale with uploads; the analytics cluster does not), the same unit costs give about $18.3K/month ($0.22M/year) at 3M DAU.
+The cost model is built at the 50K uploads/day design point, which the expected upload rate reaches at about 20M DAU. The series budgets this full design-point cost from the 3M DAU baseline and keeps the same 50K/day-per-3M-DAU rate at every scale below. That is about 7 times the ~7K uploads/day expected at 3M DAU, so the cost per DAU, the Constraint Tax and every pipeline ROI in this post are conservative. Billed at the expected ~7K uploads/day (encoding, captions, storage and orchestration scale with uploads, and the analytics cluster does not), the same unit costs give about $18.3K/month ($0.22M/year) at 3M DAU.
+
+<div class="illustrative">
 
 | Component | Daily Cost | Monthly Cost | % of Pipeline |
 | :--- | :--- | :--- | :--- |
 | **GPU encoding** | $146 | $4,380 | 11% |
-| **ASR captions** | $625 | $18,750 | 48% |
-| **Analytics (Kafka+Flink+CH)** | $500 | $15,000 | 38% |
+| **ASR captions** | $625 | $18,750 | 49% |
+| **Analytics (Kafka+Flink+CH)** | $500 | $15,000 | 39% |
 | **S3 storage** | $2.30 | $69 | <1% |
 | **Lambda/orchestration** | $15 | $450 | 1% |
 | **TOTAL** | **$1,288** | **$38,649** | 100% |
+
+</div>
 
 ### Cost Per DAU
 
@@ -1620,13 +1726,11 @@ The cost model is built at the 50K uploads/day design point, which the expected 
 {% end %}
 
 **Budget check:**
-- Total infrastructure target: <$0.20/DAU (from latency analysis cost optimization driver)
+- Total infrastructure target: <$0.20/DAU (the cost driver in [Why Latency Kills Demand When You Have Supply](@/blog/2025-11-22/index.md))
 - Creator pipeline: $0.0129/DAU (6.5% of total budget)
 - Remaining for CDN, compute, ML, etc.: $0.187/DAU
 
-**Constraint Tax Check (Check #1 Economics):** This \\(\\$0.46\\)M/year pipeline cost is the second component of the series' cumulative Constraint Tax (\\(\\$2.90\\)M dual-stack from [Protocol Choice Locks Physics](/blog/microlearning-platform-part2-video-delivery/) + \\(\\$0.46\\)M pipeline = \\(\\$3.36\\)M/year). At 10% operating margin, the Constraint Tax requires **1.61M DAU to break even** and **4.82M DAU to clear the 3x threshold**, which supports the series' 3M DAU baseline as approaching the minimum scale for these recommendations. See [Latency Kills Demand: Constraint Tax Breakeven](/blog/microlearning-platform-part1-foundation/) for the full derivation and sensitivity analysis. Platforms below 1.6M DAU cannot afford this pipeline and should use CPU encoding and batch analytics instead.
-
-**Cumulative Constraint Tax at 3M DAU:** Protocol migration $2.90M/year + Creator pipeline $0.46M/year = $3.36M/year total. Breakeven: 1.61M DAU. 3x ROI threshold: 4.82M DAU. See [Latency Kills Demand](/blog/microlearning-platform-part1-foundation/) for the full derivation.
+**Constraint Tax Check (Check #1 Economics):** This \\(\\$0.46\\)M/year pipeline cost is the second component of the series' cumulative Constraint Tax (\\(\\$2.90\\)M dual-stack from [Why Protocol Choice Locks Physics For Years](@/blog/2025-11-29/index.md) + \\(\\$0.46\\)M pipeline = \\(\\$3.36\\)M/year). At 10% operating margin, the Constraint Tax requires **1.61M DAU to break even** and **4.82M DAU to clear the 3x threshold**, which supports the series' 3M DAU baseline as approaching the minimum scale for these recommendations. See the Constraint Tax breakeven in [Why Latency Kills Demand When You Have Supply](@/blog/2025-11-22/index.md#applying-check-1-economics-the-constraint-tax-breakeven) for the full derivation and sensitivity analysis. Platforms below 1.6M DAU cannot afford this pipeline and should use CPU encoding and batch analytics instead.
 
 ### ROI Threshold Validation (Law 4)
 
@@ -1636,24 +1740,32 @@ Using the Universal Revenue Formula (Law 1) and 3x ROI threshold (Law 4):
 \text{ROI} = \frac{\Delta R_{\text{annual}}}{C_{\text{annual}}} = \frac{\text{Creator Churn Prevented} \times \text{Content Multiplier} \times \text{ARPU}}{\text{Pipeline Cost}} \geq 3.0
 {% end %}
 
+<div class="illustrative">
+
 | Scale | Creators | 5% Churn Loss | Revenue Protected | Pipeline Cost | ROI | Threshold |
 | :--- | ---: | ---: | ---: | ---: | ---: | :--- |
 | **3M DAU** | 30,000 | 1,500 | $859K/year | $464K/year | **1.9x** | Below 3x |
 | **10M DAU** | 100,000 | 5,000 | $2.87M/year | $1.26M/year | **2.3x** | Below 3x |
 | **50M DAU** | 500,000 | 25,000 | $14.3M/year | $5.04M/year | **2.8x** | Below 3x |
 
+</div>
+
 At the budgeted design-point cost, creator pipeline ROI never exceeds the 3x threshold at any scale analyzed. Billed at the expected ~7K uploads/day, the 3M DAU ROI would be about 3.9x ($859K / $0.22M). The sub-3x result is therefore a property of the conservative budget, and the investment case below does not depend on it.
 
 **Why This Differs from Strategic Headroom:**
 
-The [Strategic Headroom framework](/blog/microlearning-platform-part1-foundation/#strategic-headroom-investments) justifies sub-threshold investments when ROI scales super-linearly (fixed costs, linear revenue). Creator Pipeline does NOT qualify:
+The Strategic Headroom framework of [Why Latency Kills Demand When You Have Supply](@/blog/2025-11-22/index.md#strategic-headroom-investments) justifies sub-threshold investments when ROI scales super-linearly (fixed costs, linear revenue). Creator Pipeline does NOT qualify:
+
+<div class="illustrative">
 
 | Criterion | Protocol Migration | Creator Pipeline | Assessment |
 | :--- | :--- | :--- | :--- |
 | ROI @3M DAU | 0.60x | 1.9x | Both below threshold |
-| ROI @10M DAU | 2.0x | 2.3x | Protocol scales; Pipeline doesn't |
+| ROI @10M DAU | 2.0x | 2.3x | Protocol scales, Pipeline doesn't |
 | Scale factor | 3.3x | 1.2x | **Pipeline costs scale with creators** |
 | Cost structure | Fixed ($2.90M) | Variable ($0.0129/DAU) | Near-linear scaling (fixed analytics amortize slightly) |
+
+</div>
 
 Creator Pipeline ROI scales only 1.2x (from 1.9x to 2.3x) because **both revenue and costs scale linearly with creator count**. More creators = more encoding = more costs. The fixed-cost leverage that enables Strategic Headroom doesn't apply.
 
@@ -1707,7 +1819,7 @@ Law 4 asks: "Does this investment return 3x its cost?" That question presupposes
 - **Strategic Headroom** (Protocol): Sub-threshold ROI justified by super-linear scaling at achievable scale
 - **Existence Constraint** (Creator Pipeline): Sub-threshold ROI justified because the counterfactual is platform non-existence
 
-**Decision:** Proceed with the creator pipeline despite sub-3x ROI, because existence constraints override optimization thresholds. This is a stricter exception than Strategic Headroom: here the ROI denominator (cost) is finite but the penalty for not investing is unbounded.
+**Decision:** Proceed with the creator pipeline despite sub-3x ROI, because existence constraints override optimization thresholds. This is a stricter exception than Strategic Headroom: here the ROI denominator (cost) is finite, while the penalty for not investing is the whole revenue stream ($62.7M/year at 3M DAU).
 
 **But existence constraints are dangerous.** Any team can claim their project is "existential." Without falsification criteria, the existence constraint becomes a blank check for inefficient engineering spend. The next section defines what evidence would disprove the claim.
 
@@ -1728,59 +1840,65 @@ graph LR
     G["Competing Platforms<br/>(TikTok, YouTube)"] -->|"Alternative cause"| B
 {% end %}
 
-**Falsification tests (any ONE of these weakens the existence constraint for encoding speed; F1 and F2 together disprove it):**
+**Falsification tests (any ONE of these weakens the existence constraint for encoding speed, and F1 and F2 together disprove it):**
 
 | # | Test | Falsification Threshold | Data Required | Interpretation if Falsified |
 | :--- | :--- | :--- | :--- | :--- |
-| F1 | Correlation between encoding speed and creator 90-day retention | \\(r < 0.10\\) (encoding) while \\(r > 0.50\\) (monetization) | Creator cohort analysis: retention ~ encoding_p95 + revenue_per_1K + audience_size | Encoding is hygiene, not driver. Invest in creator monetization instead. |
+| F1 | Correlation between encoding speed and creator 90-day retention | \\(r < 0.10\\) (encoding) while \\(r > 0.50\\) (monetization) | Creator cohort analysis: retention ~ encoding_p95 + revenue_per_1K + audience_size | Encoding is hygiene, and something else drives retention. Invest in creator monetization. |
 | F2 | Within-creator encoding speed variation vs churn | \\(\hat{\beta}_{\text{encoding}} < 0.05\\) in fixed-effects logistic regression | Panel data: same creator experiences different encoding times across uploads | No causal effect. Encoding correlation is confounded by platform quality perception. |
 | F3 | Natural experiment: encoding queue spike (>120s) with no creator churn increase | Churn rate during spike at most 1.1x baseline | Queue spike incident data (planned maintenance, GPU quota exhaustion) | Creators tolerate encoding delays. The \\(k_c = 4.5\\) cliff model is wrong. |
 | F4 | Creator exit survey: encoding speed ranked below top-3 churn reasons | <10% cite encoding speed | Structured exit surveys (n>200, forced-rank of 8+ factors) | Other factors dominate. Encoding investment has lower priority. |
 | F5 | Platform comparison: competitors with slower encoding retain creators equally | No significant retention difference (p>0.05) | Cross-platform creator cohort (creators active on multiple platforms) | Encoding speed is not a competitive differentiator at current quality levels. |
 | F6 | Content catalog below \\(C_{\min}\\) but platform survives via licensed/curated content | Platform retains >50% of DAU with <1,000 active creators | Historical data or A/B test with content substitution | Creator supply is substitutable. Existence constraint doesn't apply. |
 
-**Pre-Investment Pilot (2 weeks, 100 creators):** Before committing $464K/year, run F2's within-creator fixed-effects logistic regression on a short outcome window: encoding time versus return-to-upload within 2 weeks (a 2-week pilot cannot observe 90-day churn). If the encoding coefficient stays below F2's 0.05 threshold, the encoding-to-retention causal claim is not supported; invest in creator revenue share improvements instead. This 2-week pilot costs approximately $8K in engineering time, cheap insurance against a $464K/year commitment.
+**Pre-Investment Pilot (2 weeks, 100 creators):** Before committing $464K/year, run F2's within-creator fixed-effects logistic regression on a short outcome window: encoding time versus return-to-upload within 2 weeks (a 2-week pilot cannot observe 90-day churn). If the encoding coefficient stays below F2's 0.05 threshold, the encoding-to-retention causal claim is not supported, and the money goes to creator revenue share improvements. This 2-week pilot costs approximately $8K in engineering time, cheap insurance against a $464K/year commitment.
 
 **What "falsified" means operationally:**
 
-If F1 and F2 both hold (encoding speed has negligible correlation AND no causal effect on retention), then encoding speed is a **hygiene factor**: it needs to be "good enough" (say, <120s) but doesn't justify the $464K/year pipeline investment to achieve <30s. The rational response:
+If F1 and F2 both hold (encoding speed has negligible correlation AND no causal effect on retention), encoding speed is a **hygiene factor**. It needs to be "good enough" (say, <120s), and that does not justify paying for <30s. Captions stay either way (accessibility requires them), and GPU encoding remains the cheaper encoder per video, so the premium that hygiene status removes is the speed machinery. The rational response:
 
-1. Use CPU encoding (~120s, $50K/year) instead of GPU pipeline ($464K/year)
-2. Redirect $414K/year savings to the actual retention driver (likely monetization: higher revenue share, creator fund, or audience growth tools)
+1. Size the GPU fleet for a ~120s target without burst headroom, and replace stream analytics with hourly batch ($120K/year saved, $15K against $5K a month)
+2. Redirect the savings to the actual retention driver (likely monetization: higher revenue share, creator fund, or audience growth tools)
 3. Reclassify creator pipeline from "existence constraint" to "hygiene factor" in the constraint sequence
 
 **What "not falsified" means operationally:**
 
 If F1 shows \\(r > 0.30\\) for encoding speed AND F2 shows \\(\hat{\beta}_{\text{encoding}} > 0.20\\) AND F3 shows churn spikes during encoding delays, the existence constraint is validated. Proceed with the GPU pipeline investment, but instrument the causal chain continuously, because existence constraints can become hygiene factors as the platform matures and creators build switching costs (audience, revenue, community).
 
-**Current status:** The existence constraint is **hypothesized and still unvalidated.** The UX threshold tiers (0%/5%/15%/65%/95% churn at encoding delays) are heuristics from the [creator patience analysis](#creator-patience-model-adapted-weibull) above and were never measured. The \\(k_c = 4.5\\) Weibull shape parameter is hypothesized. Proceeding with the $464K/year investment is a bet on the causal chain being correct, a defensible bet given the asymmetric risk (platform death if wrong about encoding not mattering vs $414K/year overspend if wrong about encoding mattering), but a bet nonetheless.
+**Current status:** The existence constraint is **hypothesized and still unvalidated.** The UX threshold tiers (0%/5%/15%/65%/95% churn at encoding delays) are heuristics from the [creator patience analysis](#creator-patience-model-adapted-weibull) above and were never measured. The \\(k_c = 4.5\\) Weibull shape parameter is hypothesized. Proceeding with the $464K/year investment is a bet on the causal chain being correct. The bet is defensible given the asymmetric risk (platform death if wrong about encoding not mattering, against roughly $120K/year of overspend if wrong about encoding mattering), but it is still a bet.
 
 **Required instrumentation (before first renewal of GPU commitments):**
 
 1. Add `encoding_complete_timestamp` to creator upload events
 2. Run F2 (within-creator fixed-effects regression) on first 6 months of data
 3. Deploy exit survey (F4) for all creators who go inactive >30 days
-4. If F1+F2 falsify the encoding→retention link, downgrade to CPU encoding at next GPU commitment renewal
+4. If F1+F2 falsify the encoding→retention link, move to the hygiene configuration (smaller GPU fleet, batch analytics) at the next GPU commitment renewal
 
 ### Cost Derivations
 
-**GPU encoding:** 50K videos x 18s = 250 GPU-hours/day x $0.526/hr + 10% overhead = **$146/day** (11% of pipeline)
+**GPU encoding:** 50K videos x 18s = 250 GPU-hours/day x $0.526/hr = $131.50, plus about 11% overhead = **$146/day** (11% of pipeline)
 
-**ASR captions:** 50K videos x 1 min x $0.0125/min = **$625/day** (48% of pipeline, the dominant cost)
+**ASR captions:** 50K videos x 1 min x $0.0125/min = **$625/day** (49% of pipeline, the dominant cost)
 
 ### Sensitivity Analysis
 
+<div class="illustrative">
+
 | Scenario | Variable | Pipeline Cost | Impact |
 | :--- | :--- | :--- | :--- |
-| **Baseline** | 50K uploads, Deepgram | $38.6K/month | - |
+| **Baseline** | 50K uploads, Deepgram | $38.6K/month | 0% |
 | **Upload 2x** | 100K uploads | $67.4K/month | +75% |
 | **ASR +20%** | Deepgram price increase | $42.4K/month | +10% |
 | **GPU +50%** | Instance price increase | $40.8K/month | +6% |
 | **Self-hosted Whisper** | At 100K uploads | $52.1K/month | +35% (but scales better) |
 
+</div>
+
 Caption cost dominates: a 20% Deepgram price increase has more impact than a 50% GPU price increase.
 
 ### Cost Optimization Opportunities
+
+<div class="illustrative">
 
 | Optimization | Savings | Trade-off |
 | :--- | :--- | :--- |
@@ -1789,9 +1907,11 @@ Caption cost dominates: a 20% Deepgram price increase has more impact than a 50%
 | **Caption only >30s videos** | 40% | Short videos lose accessibility |
 | **Self-hosted Whisper at scale** | 29% at 100K+/day | Operational complexity (see ASR Provider Comparison) |
 
+</div>
+
 Two costs are non-negotiable:
 
-**Captions ($228K/year floor):** WCAG compliance requires captions. Cannot reduce coverage without legal/accessibility risk.
+**Captions ($78K-$228K/year):** WCAG compliance requires captions. Cannot reduce coverage without legal/accessibility risk.
 
 **Analytics ($180K/year):** <30s latency requires stream processing. Batch would save $10K/month but break creator iteration workflow. Creator retention ($344K/year protected by real-time analytics, derived above, a 1.9x return on its own) and creator experience parity justify the spend.
 
@@ -1801,7 +1921,9 @@ Pipeline cost per DAU decreases with scale ($0.0129 at 3M → $0.0084 at 50M) as
 
 ### Anti-Pattern: GPU Infrastructure Before Creator Economics
 
-Consider this scenario: A 200K DAU platform invests $38K/month in GPU encoding infrastructure before validating that encoding speed drives creator retention.
+In this scenario, a 200K DAU platform invests $38K/month in GPU encoding infrastructure before validating that encoding speed drives creator retention.
+
+<div class="illustrative">
 
 | Decision Stage | Local Optimum (Engineering) | Global Impact (Platform) | Constraint Analysis |
 | :--- | :--- | :--- | :--- |
@@ -1811,9 +1933,11 @@ Consider this scenario: A 200K DAU platform invests $38K/month in GPU encoding i
 | Reality check | Creators leave for YouTube's $3-5 CPM | Should have improved revenue share | Encoding wasn't the constraint |
 | Terminal state | Fast encoding, no creators left | Platform dies with excellent infrastructure | Local optimum, wrong problem |
 
-**Vine:** Vine achieved instant video publishing in 2013 and was technically superior to its competitors. Creators still left because they couldn't monetize 6-second videos. When TikTok launched, they prioritized Creator Fund ($200M in 2020) within 2 years. Infrastructure follows economics, and the reverse does not hold.
+</div>
 
-**Twitch:** Twitch encoding is notoriously slow (re-encoding can take hours for VODs). Creators stay because of subscriber revenue, bits, and established audiences. Encoding speed is a hygiene factor; it does not set a platform apart.
+**Vine:** Vine achieved instant video publishing in 2013 and was technically superior to its competitors. Creators still left because they couldn't monetize 6-second videos. TikTok launched its Creator Fund ($200M, 2020) within 2 years of its US expansion. Infrastructure follows economics, and the reverse does not hold.
+
+**Twitch:** Processing of uploaded Twitch videos has a reputation for being slow, and creators stay anyway because of subscriber revenue, bits, and established audiences. There, encoding speed is a hygiene factor that does not set the platform apart.
 
 **Correct sequence:** Validate encoding causes churn (instrumented funnel, exit surveys, cohort analysis), THEN invest in GPU infrastructure. Skipping validation gambles $464K/year on an unverified assumption.
 
@@ -1828,8 +1952,8 @@ Six scenarios where the math says "optimize" but reality says "wait":
 | **Demand unsolved** | p95 >400ms, no protocol migration | Users abandon before seeing content | Fix latency first |
 | **Churn not measured** | No upload-to-retention attribution | May churn for other reasons | Instrument funnel, prove causality |
 | **Volume <500K DAU** | <5K creators, <10K uploads/day | ROI = 0.4x (fails threshold) | Use CPU encoding for PMF |
-| **GPU quota not secured** | Launch <2 weeks, no request | Default 8 vCPUs (2 instances); even an 11-instance baseline gives a 2.8hr queue | Submit immediately, have CPU fallback |
-| **Caption budget rejected** | Finance denies $625/day | WCAG non-negotiable (>$100K lawsuits) | Escalate as compliance |
+| **GPU quota not secured** | Launch <2 weeks, no request | Working starting quota of 8 vCPUs (2 instances), and even an 11-instance baseline gives a 2.8hr queue | Submit immediately, have CPU fallback |
+| **Caption budget rejected** | Finance denies $625/day | WCAG non-negotiable (accessibility lawsuit exposure) | Escalate as compliance |
 | **Analytics team unavailable** | No Kafka/Flink expertise | Real-time requires specialists | Use batch ($5K/mo, 30-60min latency) |
 
 The creator pipeline is the THIRD constraint, and solving supply before demand destroys capital.
@@ -1837,6 +1961,8 @@ The creator pipeline is the THIRD constraint, and solving supply before demand d
 ---
 
 ### One-Way Door Analysis: Pipeline Infrastructure Decisions
+
+<div class="illustrative">
 
 | Decision | Reversibility | Blast Radius (\\(R_{\text{blast}}\\)) | Recovery Time | Analysis Depth |
 | :--- | :--- | ---: | :--- | :--- |
@@ -1846,7 +1972,11 @@ The creator pipeline is the THIRD constraint, and solving supply before demand d
 | **Multi-region encoding** (same-jurisdiction) | Two-way | $429K | 3 months | Ship & iterate |
 | **Multi-region encoding** (cross-jurisdiction/GDPR) | **One-way** | **$13.4M** | 12-18 months | **Cross-functional / ARB + Legal** |
 
-**Blast radius derivations** (using the formula from [Latency Kills Demand](/blog/microlearning-platform-part1-foundation/#one-way-doors-when-you-can-t-turn-back)):
+</div>
+
+**Blast radius derivations** (using the formula from [Why Latency Kills Demand When You Have Supply](@/blog/2025-11-22/index.md#one-way-doors-when-you-can-t-turn-back)):
+
+<div class="illustrative">
 
 | Decision | Calculation | Result |
 | :--- | :--- | ---: |
@@ -1856,29 +1986,35 @@ The creator pipeline is the THIRD constraint, and solving supply before demand d
 | Multi-region encoding (operational only) | 30K creators x $573 LTV x 0.10 P(wrong) x 0.25 years | **$429K** |
 | Multi-region encoding (GDPR-constrained) | $429K operational + $13M GDPR fine exposure | **$13.4M** |
 
+</div>
+
 **Architecture Decision Priority (blast radius comparison across series):**
+
+<div class="illustrative">
 
 | Decision | Blast Radius | T_recovery | Series Reference | Review Scope |
 | :--- | ---: | :--- | :--- | :--- |
-| **Protocol Migration** (QUIC+MoQ) | $18.82M | 3 years | [Protocol Choice Locks Physics](/blog/microlearning-platform-part2-video-delivery/) | **Cross-functional / ARB** |
+| **Protocol Migration** (QUIC+MoQ) | $18.82M | 3 years | [Why Protocol Choice Locks Physics For Years](@/blog/2025-11-29/index.md) | **Cross-functional / ARB** |
 | **Multi-region Encoding** (GDPR) | **$13.4M** | 12-18 months | This document | **Cross-functional / ARB + Legal** |
-| **Database Sharding** | $9.41M | 18 months | [Latency Kills Demand](/blog/microlearning-platform-part1-foundation/) | **Cross-functional / ARB** |
+| **Database Sharding** | $9.41M | 18 months | [Why Latency Kills Demand When You Have Supply](@/blog/2025-11-22/index.md) | **Cross-functional / ARB** |
 | Analytics Architecture | $0.86M | 6 months | This document | Staff Engineer + Team Lead |
 | Multi-region Encoding (same-jurisdiction) | $0.43M | 3 months | This document | Senior Engineer + Tech Lead |
 | ASR Provider | $0.18M | 2 weeks | This document | Tech Lead |
 | GPU Instance Type | $0.05M | 1 week | This document | Engineer |
 
-Protocol Migration blast radius ($18.82M) exceeds Analytics Architecture ($0.86M) by **21.9x**. But Multi-region Encoding *with GDPR exposure* ($13.4M) is now the second-highest blast radius in the series, up from the third-lowest. This reclassification is why the "Ingress Latency Penalty" analysis in the Graceful Degradation section above replaces naive cross-region overflow with region-pinned GPU pools. The operational blast radius ($0.43M for same-jurisdiction overflow) remains a two-way door; only cross-jurisdiction routing triggers the one-way door classification.
+</div>
+
+Protocol Migration blast radius ($18.82M) exceeds Analytics Architecture ($0.86M) by **21.9x**. But Multi-region Encoding *with GDPR exposure* ($13.4M) is now the second-highest blast radius in the series, up from the third-lowest. This reclassification is why the "Ingress Latency Penalty" analysis in the Graceful Degradation section above replaces naive cross-region overflow with region-pinned GPU pools. The operational blast radius ($0.43M for same-jurisdiction overflow) remains a two-way door, and only cross-jurisdiction routing triggers the one-way door classification.
 
 **Blast Radius Formula:**
 
-The supply-side blast radius derives from [Latency Kills Demand](/blog/microlearning-platform-part1-foundation/#converting-milliseconds-to-dollars)'s universal formula, adapted for creator economics:
+The supply-side blast radius derives from the universal formula of [Why Latency Kills Demand When You Have Supply](@/blog/2025-11-22/index.md#converting-milliseconds-to-dollars), adapted for creator economics:
 
 {% katex(block=true) %}
 R_{\text{blast}} = \text{DAU}_{\text{affected}} \times \text{LTV} \times P(\text{failure}) \times T_{\text{recovery}}
 {% end %}
 
-For creator pipeline decisions, we substitute the creator-specific LTV derived from the content multiplier and daily ARPU established in the foundation analysis:
+For creator pipeline decisions, the LTV term becomes a creator LTV, built from the content multiplier and the daily ARPU of [Why Latency Kills Demand When You Have Supply](@/blog/2025-11-22/index.md):
 
 {% katex(block=true) %}
 \begin{aligned}
@@ -1888,7 +2024,7 @@ For creator pipeline decisions, we substitute the creator-specific LTV derived f
 \end{aligned}
 {% end %}
 
-> **Assumption note:** This uses daily ARPU ($0.0573) per view, which implicitly assumes each view represents a unique daily engagement that wouldn't have occurred without this creator's content. This is an upper bound: if users would have watched other content instead, the per-view impact is lower ($0.0573/20, approximately $0.003 per view, since each DAU watches approximately 20 videos). The true value depends on content substitutability. For niche educational content with few alternatives, the upper bound is more appropriate; for commoditized topics, divide by 5-10x.
+> **Assumption note:** This uses daily ARPU ($0.0573) per view, which implicitly assumes each view represents a unique daily engagement that wouldn't have occurred without this creator's content. This is an upper bound: if users would have watched other content instead, the per-view impact is lower ($0.0573/20, approximately $0.003 per view, since each DAU watches approximately 20 videos). The true value depends on content substitutability. For niche educational content with few alternatives, the upper bound is more appropriate, and for commoditized topics, divide by 5-10x.
 
 **Example: Analytics Architecture Decision at 3M DAU**
 
@@ -1908,9 +2044,11 @@ R_{\text{blast}} &= \text{Creators} \times \text{Creator LTV} \times P(\text{bat
 
 **Decision analysis:**
 
+<div class="illustrative">
+
 | Component | Value | Derivation |
 | :--- | :--- | :--- |
-| Batch annual savings | $120K/year | $10K/month (stream $15K - batch $5K) |
+| Batch annual savings | $120K/year | $10K/month (stream $15K minus batch $5K) |
 | Savings during T_recovery | $60K | $120K x 0.5 years |
 | Creator LTV (annual) | $573/creator | 10K views x $0.0573 ARPU |
 | P(batch wrong) | 10% | Estimated: creator workflow dependency on real-time feedback |
@@ -1919,16 +2057,22 @@ R_{\text{blast}} &= \text{Creators} \times \text{Creator LTV} \times P(\text{bat
 | **Blast radius** | **$859K** | 30K x $573 x 0.10 x 0.5 |
 | **Downside leverage** | **14.3x** | $859K blast / $60K saved during recovery |
 
+</div>
+
 The 14.3x downside leverage means: for every $1 saved by choosing batch, you risk $14.30 if batch turns out to be wrong. This asymmetry demands the 100x analysis rigor applied to one-way doors. The $120K/year savings only justifies batch if P(batch wrong) < 7% ($60K ÷ $859K), which requires high confidence that creators do not need real-time feedback.
 
-**Check Impact Matrix (from [Latency Kills Demand](/blog/microlearning-platform-part1-foundation/#one-way-doors-and-platform-death-checks-the-systems-interaction)):**
+**Check Impact Matrix (from [Why Latency Kills Demand When You Have Supply](@/blog/2025-11-22/index.md#one-way-doors-and-platform-death-checks-the-systems-interaction)):**
 
 The analytics architecture decision illustrates the **Check 2 (Supply) ↔ Check 1 (Economics)** tension:
+
+<div class="illustrative">
 
 | Choice | Satisfies | Stresses | Net Economic Impact |
 | :--- | :--- | :--- | :--- |
 | **Stream** | Check 2 (Supply: real-time feedback) | Check 1 (Economics: +$120K/year) | Prevents $859K blast radius |
 | **Batch** | Check 1 (Economics: saves $120K/year) | Check 2 (Supply: delayed feedback) | Risks $859K if creators need real-time |
+
+</div>
 
 The "cheaper" batch option can make Check 1 fail worse than stream if creator churn materializes. One-way doors require multi-check analysis, because optimizing one check while ignoring second-order effects on other checks is how platforms die while hitting local KPIs.
 
@@ -1940,17 +2084,23 @@ Marcus uploads at 2:10:00 PM. At 2:10:28 PM, his video is live with captions, ca
 
 ### The Five Technical Pillars
 
+<div class="illustrative">
+
 | Pillar | Implementation | Latency Contribution |
 | :--- | :--- | :--- |
-| **1. Presigned S3 uploads** | Direct-to-cloud, chunked resumability | 8s (87MB at ~87 Mbps on the creator's connection; the regional comparison's 1.4s assumes a 500 Mbps in-region path) |
+| **1. Presigned S3 uploads** | Direct-to-cloud, chunked resumability | 8s (87MB at ~87 Mbps on the creator's connection, while the regional comparison's 1.4s assumes a 500 Mbps in-region path) |
 | **2. GPU transcoding** | NVIDIA T4, 4-quality parallel ABR | 18s (encoding) |
 | **3. Geo-aware cache warming** | 3-shield selective pre-warming | 2s (after encode) |
 | **4. ASR captions** | Deepgram parallel processing | 14s (parallel with encode) |
-| **5. Real-time analytics** | Kafka to Flink to ClickHouse | 6s (after publish) |
+| **5. Real-time analytics** | Kafka to Flink to ClickHouse | 10-30s (after publish) |
+
+</div>
 
 **Total critical path:** 8s upload + 18s encode + 2s publish = **28 seconds** end to end. Upload-to-Live Latency starts when the upload completes: 18s encode + 2s publish = **20 seconds**, within the <30s p95 target.
 
 ### Quantified Impact
+
+<div class="illustrative">
 
 | Metric | Value | Derivation |
 | :--- | :--- | :--- |
@@ -1960,11 +2110,13 @@ Marcus uploads at 2:10:00 PM. At 2:10:28 PM, his video is live with captions, ca
 | **Creator retention protected** | $859K/year @3M DAU | 1,500 creators x 10K views x $0.0573 |
 | **Pipeline cost** | $0.0129/DAU | $38.6K/month design-point budget ÷ 3M DAU |
 
+</div>
+
 ### Uncertainty Quantification
 
 **Point estimate:** $859K/year @3M DAU (conservative, using 1% active uploaders)
 
-**Uncertainty bounds (95% confidence):** Using variance decomposition:
+**Uncertainty inputs (one standard deviation each), combined by first-order variance decomposition with independent errors:**
 - Creator churn rate: 5% plus or minus 2% (measurement uncertainty)
 - Content multiplier: 10K plus or minus 3K views (engagement variance)
 - ARPU: $0.0573 plus or minus $0.005 (Duolingo actual, market variance)
@@ -1987,7 +2139,7 @@ The wide confidence interval reflects high uncertainty in creator churn attribut
 - **[C2] Demand-side latency solved**: viewer p95 <300ms, otherwise creators churn due to viewer abandonment
 - **[C3] Content quality sufficient**: bad content encoded fast is still bad content
 
-**Falsified if:** A/B test (fast encoding vs slow encoding) shows creator retention delta <$423K/year (below 1 standard deviation threshold: $859K - $436K).
+**Falsified if:** A/B test (fast encoding vs slow encoding) shows creator retention delta <$423K/year (below 1 standard deviation threshold: $859K minus $436K).
 
 ### The Supply Side Is Flowing
 
@@ -1999,7 +2151,7 @@ Sarah opens the app for the first time.
 
 She has no watch history, no quiz results and no engagement signals, so the prefetch model has nothing to learn from. It guesses, and it guesses wrong. The first three videos are basic content she already knows. She swipes impatiently, encounters a fourth irrelevant video, and closes the app. She never returns.
 
-The platform delivers videos in 80ms. Marcus's tutorials are excellent, and the infrastructure runs smoothly. Yet 40% of new users churn because the recommendation engine can't distinguish a beginner from an expert without data that doesn't exist yet.
+The platform delivers videos in 80ms. Marcus's tutorials are excellent, and the infrastructure runs smoothly. Yet 40% of new users abandon early in their first session, because the recommendation engine can't distinguish a beginner from an expert without data that doesn't exist yet.
 
 The bottleneck was GPU quotas more than GPU speed, caption cost dominates pipeline economics, and the creator pipeline protects $859K/year in creator retention.
 

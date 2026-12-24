@@ -1,8 +1,8 @@
 +++
 title = "Complete Implementation Blueprint: Technology Stack & Architecture Guide"
-description = "The complete technology stack for a 1M+ QPS real-time ads platform, with the reason behind each choice: Java 21 + ZGC for GC pauses, CockroachDB for cost efficiency, Linkerd for latency. Cluster sizing, configuration patterns, system integration and an implementation roadmap follow, and the result is checked against the requirements the series started from."
+description = "The complete technology stack for a real-time ads platform at full production scale, with the reason behind each choice: Java with ZGC for garbage collection pauses, CockroachDB for cost efficiency, Linkerd for latency. Cluster sizing, configuration patterns, system integration and an implementation roadmap follow, and the result is checked against the requirements the series started from. The sizing numbers are worked estimates, and the post marks which ones load testing must confirm."
 date = 2025-11-15
-updated = 2026-12-13
+updated = 2026-12-22
 slug = "ads-platform-part-5-implementation"
 draft = false
 
@@ -19,17 +19,17 @@ series_title = "Architecting Real-Time Ads Platform"
 
 ## Introduction: From Requirements to Reality
 
-Over the past four parts of this series, we've built up the architecture for a real-time ads platform serving 1M+ QPS with 150ms P95 latency:
+The four posts before this one built up the architecture for a real-time ads platform serving 1M+ QPS with 150ms P95 latency:
 
-**[Part 1](/blog/ads-platform-part-1-foundation-architecture/)** established the architectural foundation: requirements analysis, latency budgeting (decomposing 150ms across components), resilience patterns (circuit breakers, graceful degradation), and the P99 tail latency challenge. We identified four non-negotiable drivers: 150ms latency, financial accuracy (≤1% budget variance), 99.9% availability, and signal availability (privacy-first). These requirements shaped every decision that followed.
+**[Real-Time Ads Platform: System Foundation & Latency Engineering](@/blog/2025-10-15/index.md)** established the architectural foundation: requirements analysis, latency budgeting (decomposing 150ms across components), resilience patterns (circuit breakers, graceful degradation), and the P99 tail latency challenge. It identified four non-negotiable drivers: 150ms latency, financial accuracy (≤1% budget variance), 99.9% availability, and signal availability (privacy-first). These requirements shaped every decision that followed.
 
-**[Part 2](/blog/ads-platform-part-2-rtb-ml-pipeline/)** designed the dual-source revenue engine: parallelizing internal ML-scored inventory (65ms) with external RTB auctions (100ms), so that it avoids the 30-48% revenue loss of single-source approaches. We detailed the OpenRTB protocol implementation, GBDT-based CTR prediction, feature engineering pipeline, and timeout handling strategies.
+**[Dual-Source Revenue Engine: OpenRTB & ML Inference Pipeline](@/blog/2025-10-20/index.md)** designed the dual-source revenue engine, which runs internal ML-scored inventory (65ms) in parallel with external RTB auctions (100ms) and so avoids the 30-48% revenue loss of single-source approaches. It detailed the OpenRTB protocol implementation, GBDT-based CTR prediction, the feature engineering pipeline and timeout handling strategies.
 
-**[Part 3](/blog/ads-platform-part-3-data-revenue/)** built the data layer: L1/L2/L3 cache hierarchy (Caffeine → Redis/Valkey → CockroachDB) achieving 78-88% hit rates and sub-10ms reads. We covered eCPM-based auction mechanisms for fair price comparison across CPM/CPC/CPA models, and distributed budget pacing using atomic operations with proven ≤1% overspend guarantee.
+**[Caching, Auctions & Budget Control: Revenue Optimization at Scale](@/blog/2025-10-26/index.md)** built the data layer: an L1/L2/L3 cache hierarchy (Caffeine → Redis/Valkey → CockroachDB) achieving 78-88% hit rates and sub-10ms reads. It covered eCPM-based auction mechanisms for fair price comparison across CPM/CPC/CPA models, and distributed budget pacing using atomic operations with a proven ≤1% overspend guarantee.
 
-**[Part 4](/blog/ads-platform-part-4-production/)** addressed production operations: pattern-based fraud detection (20-30% bot filtering), multi-region deployment across four regions with 20% standby and automatic failover after 90 seconds, zero-downtime schema evolution, clock synchronization for financial ledgers, observability with error budgets, zero-trust security, and failure-injection testing.
+**[Production Operations: Fraud, Multi-Region & Operational Excellence](@/blog/2025-11-02/index.md)** addressed production operations: pattern-based fraud detection (20-30% bot filtering), multi-region deployment across four regions with 20% standby and automatic failover after 90 seconds, zero-downtime schema evolution, clock synchronization for financial ledgers, observability with error budgets, zero-trust security, and failure-injection testing.
 
-**Part 5 (this post)** brings it all together: the complete technology stack with concrete choices, detailed configurations, and integration patterns. This is where abstract requirements become a deployable system.
+**This post** brings it all together: the complete technology stack with concrete choices, detailed configurations, and integration patterns. This is where abstract requirements become a deployable system.
 
 ### What This Post Covers
 
@@ -41,9 +41,7 @@ Over the past four parts of this series, we've built up the architecture for a r
 6. **Feature Platform**: Tecton architecture (Offline: Spark + Rift, Online: Redis), Flink integration
 7. **Observability**: Prometheus + Thanos multi-region setup, Tempo sampling strategy, Grafana dashboards
 8. **Integration Patterns**: How all components work together as a cohesive system
-9. **Validation**: How the final architecture meets Part 1's requirements
-
-Let's dive into the decisions.
+9. **Validation**: How the final architecture meets the requirements of [Real-Time Ads Platform: System Foundation & Latency Engineering](@/blog/2025-10-15/index.md)
 
 ---
 
@@ -58,7 +56,7 @@ Here's the final stack, organized by layer:
 | **Ad Server Orchestrator** | Java + Spring Boot | 21 LTS | Ecosystem maturity, ZGC availability, team expertise |
 | **Garbage Collector** | ZGC (Z Garbage Collector) | Java 21+ | <2ms p99.9 pauses, eliminates GC as P99 contributor |
 | **User Profile Service** | Java + Spring Boot | 21 LTS | Dual-mode architecture (identity + contextual fallback), consistency with orchestrator |
-| **ML Inference** | GBDT (LightGBM/XGBoost) | - | Day-1 CTR prediction, 20ms inference. Evolution path: two-pass ranking with distilled DNN reranker (see [Part 2](/blog/ads-platform-part-2-rtb-ml-pipeline/#model-architecture-gradient-boosted-trees-vs-neural-networks)) |
+| **ML Inference** | GBDT (LightGBM/XGBoost) | n/a | Day-1 CTR prediction, 20ms inference. Evolution path: two-pass ranking with distilled DNN reranker (see the model architecture section of [Dual-Source Revenue Engine: OpenRTB & ML Inference Pipeline](@/blog/2025-10-20/index.md#model-architecture-gradient-boosted-trees-vs-neural-networks)) |
 | **Budget Service** | Java + Spring Boot | 21 LTS | Strong consistency requirements, atomic operations |
 | **RTB Gateway** | Java + Spring Boot | 21 LTS | HTTP/2 connection pooling, protobuf support |
 | **Integrity Check** | Go | 1.21+ | Sub-ms latency, minimal resource footprint, stateless filtering |
@@ -77,7 +75,7 @@ Here's the final stack, organized by layer:
 
 | Component | Technology | Rationale |
 |-----------|-----------|-----------|
-| **L3: Transactional DB** | CockroachDB Serverless | User profiles, campaigns, billing ledger. Strong consistency, cross-region ACID transactions, HLC timestamps. ~80-100% of DynamoDB cost (comparable; self-hosted 40-50%), fully managed. Self-hosted break-even depends on operational costs (see capacity planning). |
+| **L3: Transactional DB** | CockroachDB Serverless | User profiles, campaigns, billing ledger. Strong consistency, cross-region ACID transactions, HLC timestamps. ~80-100% of DynamoDB cost (comparable, against 40-50% self-hosted), fully managed. Self-hosted break-even depends on operational costs (see capacity planning). |
 | **L2: Distributed Cache** | Valkey 8.x (Redis fork) | Budget counters (DECRBY atomic), L2 cache, rate limit tokens. Sub-ms latency, permissive BSD-3 license |
 | **L1: In-Process Cache** | Caffeine | Hot user profiles, 60-70% hit rate. 8-12× faster than Redis, JVM-native, excellent eviction |
 | **Feature Store** | Tecton (managed) | Batch (Spark) + Streaming (Rift) + Real-time online store. Sub-10ms P99, Redis-backed |
@@ -89,7 +87,7 @@ Here's the final stack, organized by layer:
 | **Container Orchestration** | Kubernetes 1.28 or later | Industry standard, declarative config, auto-scaling, multi-region federation |
 | **Container Runtime** | containerd | Lightweight, OCI-compliant, lower overhead than Docker |
 | **Cloud Provider** | AWS (multi-region) | Broadest service coverage, mature networking (VPC peering, Transit Gateway) |
-| **Regions** | us-east-1, us-west-2, eu-west-1, ap-southeast-1 | Part 4's four regions, each serving its local users; paired for overflow |
+| **Regions** | us-east-1, us-west-2, eu-west-1, ap-southeast-1 | The four regions of [Production Operations: Fraud, Multi-Region & Operational Excellence](@/blog/2025-11-02/index.md#multi-region-deployment-and-failover), each serving its local users and paired for overflow |
 | **CDN/Edge** | CloudFront + Lambda@Edge | Global PoPs, request routing, geo-filtering |
 
 ### Observability Layer
@@ -108,7 +106,7 @@ Here's the final stack, organized by layer:
 Every technology choice in this architecture was evaluated against five criteria:
 
 ### 1. Latency Impact
-Does it fit within the component's latency budget? (From [Part 1's latency decomposition](/blog/ads-platform-part-1-foundation-architecture/#latency-budget-decomposition))
+Does it fit within the component's latency budget? (From the latency decomposition in [Real-Time Ads Platform: System Foundation & Latency Engineering](@/blog/2025-10-15/index.md#latency-budget-decomposition))
 - Example: ZGC's <2ms pauses vs G1GC's 41-55ms pauses
 - Example: gRPC's binary protocol vs JSON's parsing overhead
 
@@ -130,7 +128,7 @@ Can the team operate it effectively, or does it require hiring specialists?
 ### 5. Production Validation
 Has it been proven at similar scale by other companies?
 - Example: Netflix's ZGC validation at scale
-- Example: LinkedIn's Valkey adoption
+- Example: Valkey offered as a managed service by AWS (ElastiCache) and Google Cloud (Memorystore)
 
 Among options that met the financial-accuracy and availability constraints, **latency decided** the trade-offs, because every millisecond lost reduces revenue at 1M+ QPS.
 
@@ -148,7 +146,7 @@ Among options that met the financial-accuracy and availability constraints, **la
 **Why ZGC over G1GC/Shenandoah:**
 - **G1GC**: Stop-the-world pauses of 41-55ms at P99.9, consumes 30% of latency budget
 - **Shenandoah**: Concurrent, but higher CPU overhead (15-20% vs ZGC's 10%)
-- **ZGC**: Sub-2ms pauses at P99.9, design goal <1ms. Netflix production deployment (March 2024) on JDK 21 with Generational ZGC reports "no explicit tuning required" for critical streaming services. Achievable with proper heap sizing and allocation rate management.
+- **ZGC**: Sub-2ms pauses at P99.9, design goal <1ms. Netflix production deployment (March 2024) on JDK 21 with Generational ZGC reports that "no explicit tuning has been required" for its critical streaming services. Achievable with proper heap sizing and allocation rate management.
 
 ### ZGC Configuration
 
@@ -167,7 +165,7 @@ Among options that met the financial-accuracy and availability constraints, **la
 - **Background tasks**: 16 threads for async operations like event publishing to Kafka and cache warming
 
 **Validation:**
-From [Part 1](/blog/ads-platform-part-1-foundation-architecture/#p99-tail-latency-defense-the-unacceptable-tail): P99 tail is 10,000 req/sec. With G1GC's 41-55ms pauses, 410-550 requests would timeout per pause. ZGC's <2ms P99.9 pauses (32GB heap) affect only 20 requests: **~95% reduction in GC-caused timeouts**.
+From the P99 tail defense of [Real-Time Ads Platform: System Foundation & Latency Engineering](@/blog/2025-10-15/index.md#p99-tail-latency-defense-the-unacceptable-tail): the P99 tail is 10,000 req/sec. With G1GC's 41-55ms pauses, 410-550 requests would time out per pause. ZGC's <2ms P99.9 pauses (32GB heap) affect only 20 requests: **~95% reduction in GC-caused timeouts**.
 
 ---
 
@@ -176,7 +174,7 @@ From [Part 1](/blog/ads-platform-part-1-foundation-architecture/#p99-tail-latenc
 ### gRPC Configuration
 
 **Why gRPC over REST/JSON:**
-From [Part 1's latency budget](/blog/ads-platform-part-1-foundation-architecture/#latency-budget-decomposition), service-to-service calls must be <10ms. JSON parsing overhead adds 2-5ms per request.
+The latency budget of [Real-Time Ads Platform: System Foundation & Latency Engineering](@/blog/2025-10-15/index.md#latency-budget-decomposition) holds service-to-service calls under 10ms. JSON parsing overhead adds 2-5ms per request.
 
 - **Protocol buffers**: 3-10× smaller than JSON, zero-copy deserialization
 - **HTTP/2 multiplexing**: Single TCP connection carries multiple RPCs
@@ -194,33 +192,32 @@ Each Ad Server instance maintains **32 persistent connections** to each downstre
 
 **Load balancing:** Round-robin distribution across service replicas with DNS-based service discovery (Kubernetes DNS provides automatic endpoint updates).
 
-**Retry Policy:** Maximum 2 attempts with exponential backoff (10ms → 50ms). **Critical:** Only retry UNAVAILABLE status (service temporarily down), never DEADLINE_EXCEEDED (timeout); retrying timeouts amplifies cascading failures under load.
+**Retry Policy:** Maximum 2 attempts with exponential backoff (10ms → 50ms). **Critical:** Only retry UNAVAILABLE status (service temporarily down), never DEADLINE_EXCEEDED (timeout), because retrying timeouts amplifies cascading failures under load.
 
 ### Service Mesh: Linkerd
 
 **Decision: Linkerd over Istio**
 
-From [Part 1](/blog/ads-platform-part-1-foundation-architecture/#latency-budget-decomposition): We need <5ms gateway overhead, sub-10ms service-to-service latency.
+The latency budget of [Real-Time Ads Platform: System Foundation & Latency Engineering](@/blog/2025-10-15/index.md#latency-budget-decomposition) requires <5ms gateway overhead and sub-10ms service-to-service latency.
 
 **Benchmarks:**
 - **Linkerd P99**: 5-10ms overhead
 - **Istio P99**: 15-25ms overhead
-- **Academic validation**: Istio added 166% latency with mTLS, Linkerd added 33%
+- **Academic validation**: in an mTLS benchmark by Bremler-Barr and four coauthors (2024), enforcing mTLS raised latency by 166% under Istio and by 33% under Linkerd
 
 **Why Linkerd:**
 1. **Lower latency**: 5-10ms vs Istio's 15-25ms
 2. **Lower resource usage**: ~50MB memory per proxy vs Envoy's ~150MB
 3. **Rust-based proxy**: linkerd2-proxy is lighter than Envoy (C++)
-4. **gRPC-native**: Zero-copy proxying for gRPC (our primary protocol)
+4. **gRPC-native**: Zero-copy proxying for gRPC (the platform's primary protocol)
 
 **Configuration:**
 
-Service profile for User Profile Service:
-**Service Profile Configuration:** Linkerd ServiceProfiles define per-route behavior for fine-grained traffic management:
+**Service Profile Configuration:** Linkerd ServiceProfiles define per-route behavior for the User Profile Service:
 - **GetProfile route**: 10ms timeout, non-retryable (profile lookups must be fast or fail)
 - **BatchGetProfiles route**: 15ms timeout, retryable on 5xx errors with max 1 retry (batch operations tolerate single retry without cascading delays)
 
-This per-route configuration ensures timeouts match [Part 1's latency budget](/blog/ads-platform-part-1-foundation-architecture/#latency-budget-decomposition) while preventing retry storms during service degradation.
+This per-route configuration ensures timeouts match the latency budget of [Real-Time Ads Platform: System Foundation & Latency Engineering](@/blog/2025-10-15/index.md#latency-budget-decomposition) while preventing retry storms during service degradation.
 
 **mTLS (Mutual TLS) Encryption:**
 - Automatic certificate rotation every 24 hours prevents long-lived certificate compromise
@@ -234,13 +231,15 @@ This per-route configuration ensures timeouts match [Part 1's latency budget](/b
 - If healthy, increase canary weight to 100% over 2-4 hours
 - If degraded, instant rollback by setting canary weight to 0%
 
-This pattern (detailed in [Part 4 Production Operations](/blog/ads-platform-part-4-production/#production-operations-at-scale)) reduces blast radius of defects while maintaining production velocity.
+This pattern (detailed in [Production Operations: Fraud, Multi-Region & Operational Excellence](@/blog/2025-11-02/index.md#production-operations-at-scale)) reduces blast radius of defects while maintaining production velocity.
 
 ### API Gateway: Envoy Gateway Decision
 
-From [Part 1's latency budget](/blog/ads-platform-part-1-foundation-architecture/#latency-budget-decomposition), gateway operations (authentication, rate limiting, routing) must complete within 4-5ms to preserve 150ms SLO. Envoy Gateway achieves 2-4ms total overhead: JWT auth via ext_authz filter (1-2ms, cached 60s), rate limiting via Valkey token bucket (0.5ms atomic DECR), routing decisions (1-1.5ms). Production measurements: P50 2.8ms, P99 4.2ms.
+Under the latency budget of [Real-Time Ads Platform: System Foundation & Latency Engineering](@/blog/2025-10-15/index.md#latency-budget-decomposition), gateway operations (authentication, rate limiting, routing) must complete within 4-5ms to preserve the 150ms SLO. Envoy Gateway achieves 2-4ms total overhead: JWT auth via ext_authz filter (1-2ms, cached 60s), rate limiting via Valkey token bucket (0.5ms atomic DECR), routing decisions (1-1.5ms). Working targets: P50 2.8ms, P99 4.2ms.
 
 #### Technology Comparison
+
+<div class="illustrative">
 
 | Gateway | Latency Overhead | Memory per Pod | Operational Complexity | Kubernetes-Native |
 |---------|------------------|----------------|------------------------|-------------------|
@@ -249,17 +248,19 @@ From [Part 1's latency budget](/blog/ads-platform-part-1-foundation-architecture
 | **Traefik** | 5-8ms | 100-120MB | Medium (label-based config, less flexible) | Gateway API support |
 | **NGINX Ingress** | 3-6ms | 80-100MB | Medium (annotation-heavy, error-prone) | Annotation-based |
 
+</div>
+
 **Kong rejected:** 10-15ms latency (7-10% of budget), 150-200MB memory, different proxy tech from service mesh (Kong Lua + Istio Envoy = 20-30ms combined overhead). **NGINX rejected:** annotation-based config error-prone (`nginx.ingress.kubernetes.io/rate-limit` typo fails silently), no native gRPC support, external rate-limit sidecar complexity. **Traefik rejected:** label-based config insufficient for RTB's sophisticated timeout/header transformation requirements.
 
 #### Unified Proxy Stack with Linkerd Service Mesh
 
 Platform handles two traffic patterns: **north-south** (external → cluster via Envoy Gateway) and **east-west** (internal service-to-service via Linkerd). The gateway runs Envoy and the mesh runs the lightweight linkerd2-proxy, which keeps the combined overhead low without double-proxying. Alternative (Kong + Istio) requires learning two proxies, separate observability, 20-30ms combined latency.
 
-**Traffic flow:** External request → Envoy Gateway (TLS termination, JWT validation, rate limiting) → Linkerd sidecar (mTLS encryption, load balancing, retries) → Ad Server → internal calls via Linkerd (automatic mTLS, observability). Each service hop adds ~1ms Linkerd overhead; 3-4 hops = 3-4ms total, well within budget. Achieves zero-trust (every call authenticated/encrypted) without code changes.
+**Traffic flow:** External request → Envoy Gateway (TLS termination, JWT validation, rate limiting) → Linkerd sidecar (mTLS encryption, load balancing, retries) → Ad Server → internal calls via Linkerd (automatic mTLS, observability). Each service hop adds ~1ms of Linkerd overhead, so 3-4 hops cost 3-4ms in total, well within budget. Achieves zero-trust (every call authenticated/encrypted) without code changes.
 
 **Gateway API benefits:** HTTPRoute enables per-DSP timeout policies and header transformations declaratively. ReferenceGrant provides namespace isolation for multi-tenant deployments. Native HTTP/2, gRPC, WebSocket support eliminates manual proxy_pass configuration for RTB bidstream.
 
-**Trade-off:** Smaller plugin ecosystem vs Kong. Complex transformations (GraphQL→REST) implemented as dedicated microservices rather than gateway plugins, preserving low latency while allowing independent scaling.
+**Trade-off:** Smaller plugin ecosystem vs Kong. Complex transformations (GraphQL→REST) run as dedicated microservices outside the gateway, which preserves low latency and allows independent scaling.
 
 ---
 
@@ -333,12 +334,12 @@ Horizontal Pod Autoscaler (HPA) monitors both CPU utilization (target: 70%) and 
 
 ### Decision: CockroachDB over PostgreSQL/Spanner/DynamoDB
 
-From [Part 1](/blog/ads-platform-part-1-foundation-architecture/) and [Part 3](/blog/ads-platform-part-3-data-revenue/): Need strongly-consistent transactional database for billing ledger, multi-region active-active, 10-15ms latency.
+[Real-Time Ads Platform: System Foundation & Latency Engineering](@/blog/2025-10-15/index.md) and [Caching, Auctions & Budget Control: Revenue Optimization at Scale](@/blog/2025-10-26/index.md) call for a strongly consistent transactional database for the billing ledger, running multi-region active-active with 10-15ms latency.
 
 **Why CockroachDB:**
 1. **2-3× cheaper than DynamoDB** at 1M+ QPS (see cost breakdown below)
 2. **Postgres-compatible**: existing team expertise, tooling compatibility
-3. **HLC timestamps** for linearizable billing events (Part 3 requirement)
+3. **HLC timestamps** for linearizable billing events (a requirement of [Caching, Auctions & Budget Control: Revenue Optimization at Scale](@/blog/2025-10-26/index.md#budget-pacing-distributed-spend-control))
 4. **Multi-region native**: automatic replication, leader election
 5. **No vendor lock-in** (vs Spanner's Google-only deployment)
 
@@ -351,7 +352,7 @@ From [Part 1](/blog/ads-platform-part-1-foundation-architecture/) and [Part 3](/
 
 **Day-1 Choice: CockroachDB Serverless**
 - Fully managed by Cockroach Labs
-- Pay-per-use pricing (~80-100% of DynamoDB, comparable; self-hosted 40-50%)
+- Pay-per-use pricing (~80-100% of DynamoDB, comparable, against 40-50% self-hosted)
 - Auto-scaling capacity (no manual node management)
 - Same features as self-hosted (cross-region ACID, HLC, SQL)
 
@@ -364,11 +365,11 @@ From [Part 1](/blog/ads-platform-part-1-foundation-architecture/) and [Part 3](/
 **Why 60-80 nodes (self-hosted sizing):**
 From benchmarks: CockroachDB achieves 400K QPS (99% reads) with 20 nodes, 1.2M QPS (write-heavy) with 200 nodes.
 
-Our workload: ~70% reads, ~30% writes, 1M+ QPS total → 60-80 nodes provides headroom.
+The platform's workload is ~70% reads and ~30% writes at 1M+ QPS total, and 60-80 nodes provide headroom.
 
-**Sizing Strategy:** Database is sized for **sustained load** (1M QPS baseline), while Ad Server instances are sized for **peak capacity** (1.5M QPS with 50% headroom). This is intentional: databases scale slowly (adding nodes requires rebalancing), while stateless Ad Servers scale instantly (spin up pods). During traffic bursts to 1.5M QPS, cache hit rates absorb most load (95% hits = 75K total DB queries, only 25K more than at 1M QPS), keeping database well within capacity.
+**Sizing Strategy:** Database is sized for **sustained load** (1M QPS baseline), while Ad Server instances are sized for **peak capacity** (1.5M QPS with 50% headroom). This is intentional: databases scale slowly (adding nodes requires rebalancing), while stateless Ad Servers scale instantly (spin up pods). During traffic bursts to 1.5M QPS the caches still absorb most of the load: at 78-88% hits the database sees 180K-330K QPS, 60K-110K more than at 1M QPS, which stays inside the roughly 580K QPS that 60 nodes carry by the interpolation below.
 
-**Decision point:** Evaluate self-hosted when infrastructure savings exceed operational costs. Break-even varies significantly: US-based SRE team (3-5 engineers) requires 20-30B req/day, while regional teams may break even at 4-8B req/day (2-5B with existing database expertise). See [Part 3's database cost comparison](/blog/ads-platform-part-3-data-revenue/#multi-tier-cache-hierarchy) for detailed break-even analysis with geographic and team structure scenarios.
+**Decision point:** Evaluate self-hosted when infrastructure savings exceed operational costs. Break-even varies significantly: US-based SRE team (3-5 engineers) requires 20-30B req/day, while regional teams may break even at 4-8B req/day (2-5B with existing database expertise). The database cost comparison in [Caching, Auctions & Budget Control: Revenue Optimization at Scale](@/blog/2025-10-26/index.md#multi-tier-cache-hierarchy) gives the detailed break-even analysis with geographic and team structure scenarios.
 
 **Multi-Region Deployment:**
 
@@ -377,9 +378,9 @@ Our workload: ~70% reads, ~30% writes, 1M+ QPS total → 60-80 nodes provides he
 **Schema Design Decisions:**
 
 **Billing Ledger Table** uses several critical design patterns:
-- **UUID primary keys:** Globally unique identifiers enable conflict-free writes across regions without coordination, essential for the multi-region deployment from [Part 4](/blog/ads-platform-part-4-production/#multi-region-deployment-and-failover)
-- **Integer amount storage:** DECIMAL type for financial precision eliminates floating-point rounding errors that would violate [Part 3's ≤1% accuracy requirement](/blog/ads-platform-part-3-data-revenue/#budget-pacing-distributed-spend-control)
-- **HLC timestamp column:** Hybrid Logical Clock (combination of physical timestamp + logical counter) provides linearizable ordering across regions for audit trails. Critical for resolving event ordering when physical clocks drift (addressed in [Part 4's clock synchronization](/blog/ads-platform-part-4-production/#distributed-clock-synchronization-and-time-consistency))
+- **UUID primary keys:** Globally unique identifiers enable conflict-free writes across regions without coordination, essential for the multi-region deployment of [Production Operations: Fraud, Multi-Region & Operational Excellence](@/blog/2025-11-02/index.md#multi-region-deployment-and-failover)
+- **Exact amount storage:** DECIMAL type for financial precision eliminates floating-point rounding errors that would violate the ≤1% accuracy requirement of [Caching, Auctions & Budget Control: Revenue Optimization at Scale](@/blog/2025-10-26/index.md#budget-pacing-distributed-spend-control)
+- **HLC timestamp column:** Hybrid Logical Clock (combination of physical timestamp + logical counter) provides linearizable ordering across regions for audit trails. Critical for resolving event ordering when physical clocks drift (addressed by the clock synchronization section of [Production Operations: Fraud, Multi-Region & Operational Excellence](@/blog/2025-11-02/index.md#distributed-clock-synchronization-and-time-consistency))
 - **Composite index:** Campaign ID + event time enables efficient queries for billing reconciliation and dispute resolution without full table scans
 - **REGIONAL BY ROW locality:** Each row stored in the region closest to access pattern (determined by user geography), reducing cross-region queries from 50-100ms to 1-2ms for common operations
 
@@ -391,9 +392,9 @@ Our workload: ~70% reads, ~30% writes, 1M+ QPS total → 60-80 nodes provides he
 **Latency breakdown:**
 - **Intra-AZ read**: 1-2ms (single replica query)
 - **Cross-AZ read (same region)**: 5-8ms (network latency)
-- **Cross-region read**: 10-15ms (Part 5 claim, applies to cross-region queries)
+- **Cross-region read**: 10-15ms (this post's working figure for cross-region queries)
 
-From [Part 1](/blog/ads-platform-part-1-foundation-architecture/#latency-budget-decomposition): L3 cache (CockroachDB) is the fallback, accessed only on L1/L2 misses (12-22% of requests; 15% at the 60/25 split). The 10-15ms latency applies to these rare cross-region misses.
+In the latency budget of [Real-Time Ads Platform: System Foundation & Latency Engineering](@/blog/2025-10-15/index.md#latency-budget-decomposition), L3 (CockroachDB) is the fallback, accessed only on L1/L2 misses (12-22% of requests, 15% at the 60/25 split). The 10-15ms latency applies to these rare cross-region misses.
 
 ---
 
@@ -405,7 +406,7 @@ From [Part 1](/blog/ads-platform-part-1-foundation-architecture/#latency-budget-
 
 $$\text{Instance Count} = \frac{\text{Target QPS} \times 1.5}{\text{QPS per Instance}}$$
 
-**Safety Factor = 1.5** is Part 1's 50% headroom (1.5M QPS platform capacity). It accounts for traffic bursts, the 20% standby each region holds for its paired region's overflow (Part 4), and deployment headroom. ML Inference is the one exception, sized at 1.0: above 1M QPS it degrades to Part 1's cached CTR predictions (-8% revenue on the overflow), and every request is still served.
+**Safety Factor = 1.5** is the 50% headroom of [Real-Time Ads Platform: System Foundation & Latency Engineering](@/blog/2025-10-15/index.md) (1.5M QPS platform capacity). It accounts for traffic bursts, the 20% standby each region holds for its paired region's overflow in [Production Operations: Fraud, Multi-Region & Operational Excellence](@/blog/2025-11-02/index.md#multi-region-deployment-and-failover), and deployment headroom. ML Inference is the one exception, sized at 1.0: above 1M QPS it degrades to the cached CTR predictions of [Real-Time Ads Platform: System Foundation & Latency Engineering](@/blog/2025-10-15/index.md) (-8% revenue on the overflow), and every request is still served.
 
 **Ad Server Orchestrator (Critical Path):**
 
@@ -438,13 +439,13 @@ $$N_{ml} = \frac{Q_{target}}{500}$$
 - LightGBM with 100-150 trees, depth 6-8, 200-500 features
 - ~20ms P50, ~40ms P99 per prediction
 - 16GB RAM for model + feature cache
-- 4 vCPU at 60-75% with batching (derivation below); no 1.5 factor, because overload degrades to cached predictions
+- 4 vCPU at 60-75% with batching (derivation below), and no 1.5 factor, because overload degrades to cached predictions
 
 **RTB Gateway (I/O Bound):**
 
 $$N_{rtb} = \frac{Q_{target} \times 1.5}{10,000}$$
 
-**Why 10K QPS per instance?** Async I/O hides the DSP wait; CPU sets the pod size:
+**Why 10K QPS per instance?** Async I/O hides the DSP wait, so CPU sets the pod size:
 - HTTP/2 connection pooling to 50+ DSPs
 - Async I/O (waiting for DSP responses, not computing)
 - Timeout handling at 100ms
@@ -457,7 +458,7 @@ $$N_{budget} = \frac{0.7 \times Q_{target} \times 1.5}{1,200\text{ to }1,500}$$
 **Why only 1,200-1,500 QPS per instance?** Each check is light, but CPU still bounds it:
 - Single Redis EVAL call per request (atomic budget check), needed on 70% of requests
 - 3ms P50, 5ms P99 latency
-- ~1ms CPU per check (gRPC parsing, Redis client, response) caps a 2-vCPU pod at 2,000 QPS; provisioned at 60-75%
+- ~1ms CPU per check (gRPC parsing, Redis client, response) caps a 2-vCPU pod at 2,000 QPS, provisioned at 60-75%
 - 4GB RAM pod (3GB heap)
 - At 1M QPS: 0.7 × 1.5M / 1,200-1,500 = 700-875 pods
 
@@ -466,62 +467,66 @@ $$N_{budget} = \frac{0.7 \times Q_{target} \times 1.5}{1,200\text{ to }1,500}$$
 From official benchmarks:
 - **Read-heavy (99% reads):** 20 nodes → 400K QPS
 - **Write-heavy (50% writes):** 200 nodes → 1.2M QPS
-- **Our workload (70% reads, 30% writes):** Interpolate
+- **This workload (70% reads, 30% writes):** interpolate
 
 $$N_{crdb} = 20 + \left(\frac{Q_{target} - 400K}{800K}\right) \times 180$$
 
 **Example at 1M QPS:**
 $$N_{crdb} = 20 + \left(\frac{1M - 400K}{800K}\right) \times 180 = 20 + 135 = 155 \text{ nodes (theoretical)}$$
 
-**BUT:** With 78-88% cache hit rate (from [Part 3](/blog/ads-platform-part-3-data-revenue/#cache-performance-analysis)):
+**BUT:** With 78-88% cache hit rate (from the cache performance analysis of [Caching, Auctions & Budget Control: Revenue Optimization at Scale](@/blog/2025-10-26/index.md#cache-performance-analysis)):
 - Only 12-22% of traffic hits database
 - Effective DB load: 120K-220K QPS
-- **Actual sizing: 60-80 nodes** (provides 2-3× headroom over effective load)
+- **Actual sizing: 60-80 nodes**. Read backward, the interpolation gives 60 nodes about 580K QPS of this mix and 80 nodes about 670K, 2.6× or more over the effective load
 
 **Valkey/Redis Sizing:**
 
-From Valkey 8.1 benchmarks: 1M RPS per 16 vCPU instance
+From a published Valkey 8.1 benchmark (Momento, tuned 8-vCPU instance, SET workload): about 1M RPS per instance
 
 $$N_{cache} = \frac{Q_{target} \times \text{Cache Traffic \\%}}{1M}$$
 
 **Example at 1M QPS:**
 - L2 cache handles: 25% of traffic (L2 hits)
 - Rate limiting: ~1M checks/sec (token bucket)
-- Budget pacing: ~50K atomic operations/sec
-- **Total cache load:** ~1.3M RPS
-- **Instances needed:** ~2 at 1M RPS each for throughput alone; the cluster runs **20 primaries + 20 replicas** (r5.2xlarge), sized by memory (20 × 48GB = 960GB holds [Part 3's](/blog/ads-platform-part-3-data-revenue/#multi-tier-cache-hierarchy) 800GB L2 working set) and by failover
+- Budget checks: ~700K atomic operations/sec (one per budgeted request, 70% of traffic)
+- **Total cache load:** ~2M RPS
+- **Instances needed:** ~2 at 1M RPS each for throughput alone. The cluster runs **20 primaries + 20 replicas** (r5.2xlarge), sized by memory (20 × 48GB = 960GB holds the 800GB L2 working set of [Caching, Auctions & Budget Control: Revenue Optimization at Scale](@/blog/2025-10-26/index.md#multi-tier-cache-hierarchy)) and by failover
 
 ### Per-Service Resource Requirements
+
+<div class="illustrative">
 
 | Service | vCPU/Pod | RAM/Pod | Heap (JVM) | QPS/Pod | Pods @ 1M QPS | Total vCPU | Total RAM | Notes |
 |---------|----------|---------|------------|---------|---------------|------------|-----------|-------|
 | **Ad Server Orchestrator** | 4 | 40GB | 32GB | 5,000 | 300 | 1,200 | 12,000GB | ZGC, virtual threads |
-| **User Profile Service** | 6 | 4GB | - | 10,000 | 150 | 900 | 600GB | Cache-heavy, read-only |
-| **ML Inference Service** | 4 | 16GB | - | 450-550 | 1,800-2,200 | 7,200-8,800 | 28,800-35,200GB | CPU GBDT (batched, sized at 1M QPS, requires load testing) |
+| **User Profile Service** | 6 | 4GB | n/a | 10,000 | 150 | 900 | 600GB | Cache-heavy, read-only |
+| **ML Inference Service** | 4 | 16GB | n/a | 450-550 | 1,800-2,200 | 7,200-8,800 | 28,800-35,200GB | CPU GBDT (batched, sized at 1M QPS, requires load testing) |
 | **RTB Gateway** | 12 | 4GB | 3GB | 10,000 | 150 | 1,800 | 600GB | HTTP/2, async I/O |
 | **Budget Service** | 2 | 4GB | 3GB | 1,200-1,500 | 700-875 | 1,400-1,750 | 2,800-3,500GB | Redis-backed (3ms async I/O, requires load testing) |
 | **Auction Service** | 6 | 4GB | 3GB | 10,000 | 150 | 900 | 600GB | In-memory ranking (requires load testing) |
-| **Integrity Check** | 3 | 4GB | - | 2,000-2,500 | 600-750 | 1,800-2,250 | 2,400-3,000GB | Bloom filter + validation logic (requires load testing) |
-| **Feature Store (Tecton)** | 2 | 8GB | - | 10,000 | 150 | 300 | 1,200GB | Managed service |
-| **CockroachDB Nodes** | 16 | 32GB | - | ~17K | 60 | 960 | 1,920GB | c5.4xlarge instances |
-| **Valkey Cache Nodes** | 8 | 64GB | - | ~65K per primary | 40 | 320 | 2,560GB | r5.2xlarge (20 primaries + 20 replicas) |
-| **Kafka Brokers** | 8 | 32GB | - | - | 30 | 240 | 960GB | Event streaming |
-| **Observability Stack** | - | - | - | - | 150 | 300 | 600GB | Prometheus, Grafana, Loki |
-| **System Pods** | - | - | - | - | 150 | 200 | 400GB | kube-system, controllers |
-| **TOTAL** | - | - | - | - | **~4,400-5,200** | **~17,500-19,900** | **~55,000-63,000GB** | **1M QPS baseline** |
+| **Integrity Check** | 3 | 4GB | n/a | 2,000-2,500 | 600-750 | 1,800-2,250 | 2,400-3,000GB | Bloom filter + validation logic (requires load testing) |
+| **Feature Store (Tecton)** | 2 | 8GB | n/a | 10,000 | 150 | 300 | 1,200GB | Managed service |
+| **CockroachDB Nodes** | 16 | 32GB | n/a | ~17K | 60 | 960 | 1,920GB | c5.4xlarge instances |
+| **Valkey Cache Nodes** | 8 | 64GB | n/a | ~100K per primary | 40 | 320 | 2,560GB | r5.2xlarge (20 primaries + 20 replicas) |
+| **Kafka Brokers** | 8 | 32GB | n/a | n/a | 30 | 240 | 960GB | Event streaming |
+| **Observability Stack** | n/a | n/a | n/a | n/a | 150 | 300 | 600GB | Prometheus, Grafana, Loki |
+| **System Pods** | n/a | n/a | n/a | n/a | 150 | 200 | 400GB | kube-system, controllers |
+| **TOTAL** | n/a | n/a | n/a | n/a | **~4,400-5,200** | **~17,500-19,900** | **~55,000-63,000GB** | **1M QPS baseline** |
+
+</div>
 
 **Key Insights:**
 
-1. **ML Inference dominates compute:** 7,200-8,800 vCPUs (41-44% of total) for CPU-based GBDT prediction, see [Part 2](/blog/ads-platform-part-2-rtb-ml-pipeline/#model-serving-infrastructure) for CPU vs GPU trade-off analysis
+1. **ML Inference dominates compute:** 7,200-8,800 vCPUs (41-44% of total) for CPU-based GBDT prediction, and the model serving section of [Dual-Source Revenue Engine: OpenRTB & ML Inference Pipeline](@/blog/2025-10-20/index.md#model-serving-infrastructure) covers the CPU vs GPU trade-off
 2. **Budget Service requires significant resources:** 1,400-1,750 vCPUs (8-9% of total) despite lightweight operations, async I/O throughput limited by CPU for gRPC parsing/serialization
-3. **Memory requirements:** ~55-63TB total RAM; the application pods fit ~1,030-1,180 Kubernetes nodes in three 16-vCPU pools (r6i.4xlarge for Ad Server, m6i.4xlarge for ML, c6i.4xlarge for the rest), with the 130 database, cache and broker nodes on their own instances
+3. **Memory requirements:** ~55-63TB total RAM. The application pods fit ~1,030-1,180 Kubernetes nodes in three 16-vCPU pools (r6i.4xlarge for Ad Server, m6i.4xlarge for ML, c6i.4xlarge for the rest), with the 130 database, cache and broker nodes on their own instances
 4. **Pod density:** ~4-5 pods per node average (~4,300-5,000 application pods / 1,030-1,180 nodes)
 5. **Database is ~5% of compute:** 960 vCPUs (CockroachDB) vs 17,500-19,900 total, cache effectiveness reduces DB load
-6. **All QPS estimates require validation:** Throughput calculations based on theoretical CPU time per request; load testing mandatory to validate and optimize actual performance
+6. **All QPS estimates require validation:** Throughput calculations rest on theoretical CPU time per request, so load testing must validate and tune actual performance
 
 **Throughput Estimates: Validation with External Benchmarks**
 
-All QPS/Pod estimates are derived from external production benchmarks and theoretical analysis. Each service estimate is validated against published research and real-world case studies.
+All QPS/Pod estimates are derived from external production benchmarks and theoretical analysis. Each service estimate is checked against published benchmarks and case studies.
 
 **External Benchmark Baseline:**
 
@@ -570,14 +575,14 @@ External validation:
 - LightGBM/XGBoost: CPU-bound, no I/O wait
 
 Our calculation:
-- GBDT inference: 20ms CPU (from Part 1 latency budget)
+- GBDT inference: 20ms CPU (from the latency budget of [Real-Time Ads Platform: System Foundation & Latency Engineering](@/blog/2025-10-15/index.md#latency-budget-decomposition))
 - gRPC overhead: 0.5ms
 - Total: 20.5ms CPU per request
 - Unbatched CPU bound: 4 cores × 1000ms / 20.5ms = 195 QPS
 - Batching 4 requests per tree evaluation: 20ms / 4 + 0.5ms = 5.5ms CPU per request, CPU bound 4 × 1000 / 5.5 = ~730 QPS
 - **Provisioned at 60-75% of the batched bound: 450-550 QPS per pod**
 
-Confidence: MEDIUM-HIGH, based on documented GBDT inference latency; the 4-request batch must be confirmed in load testing.
+Confidence: MEDIUM-HIGH, based on documented GBDT inference latency, though the 4-request batch must be confirmed in load testing.
 
 **4. RTB Gateway (10,000 QPS per pod, 12 vCPU)**
 
@@ -591,7 +596,7 @@ Our calculation:
 - Response aggregation: 0.3ms CPU
 - Total CPU: 0.8ms per request
 - CPU bound: 12 cores × 1000ms / 0.8ms = 15,000 QPS
-- **Async I/O keeps the 100ms DSP wait off the CPU; at 10,000 QPS the pod runs at 67% of its CPU bound**
+- **Async I/O keeps the 100ms DSP wait off the CPU, so at 10,000 QPS the pod runs at 67% of its CPU bound**
 
 Confidence: HIGH, aligns with HTTP/2 gateway benchmarks showing 15K-18K RPS per instance
 
@@ -599,7 +604,7 @@ Confidence: HIGH, aligns with HTTP/2 gateway benchmarks showing 15K-18K RPS per 
 
 External validation:
 - gRPC with Redis: Industry baseline ~1,000-2,000 QPS per core for I/O-bound workloads
-- Redis single operation latency: 3ms (from Part 1)
+- Redis single operation latency: 3ms (from [Real-Time Ads Platform: System Foundation & Latency Engineering](@/blog/2025-10-15/index.md#latency-budget-decomposition))
 
 Our calculation:
 - gRPC parsing: 0.3ms CPU
@@ -609,7 +614,7 @@ Our calculation:
 - Theoretical max: 2 cores × 1000ms / 1.0ms = 2,000 QPS per pod
 - **Provisioned target: 1,200-1,500 QPS per pod (60-75% utilization)**
 
-Rationale: We run pods at 60-75% of theoretical capacity (not 100%) to handle:
+Rationale: pods run at 60-75% of theoretical capacity (not 100%) to handle:
 - ZGC pause-less collection (consumes 10-15% CPU even with low pauses)
 - Network variance and TCP retransmissions
 - Pod restarts and rolling deployments
@@ -629,7 +634,7 @@ Our calculation:
 - gRPC overhead: 0.3ms CPU
 - Total: 0.45ms CPU per request
 - CPU bound: 6 cores × 1000ms / 0.45ms = 13,300 QPS
-- **Provisioned at 10,000 QPS (75% of the CPU bound)**; SIMD and cache locality would lower the 0.15ms ranking cost, but gRPC overhead dominates
+- **Provisioned at 10,000 QPS (75% of the CPU bound)**. SIMD and cache locality would lower the 0.15ms ranking cost, but gRPC overhead dominates
 
 Confidence: MEDIUM, highly dependent on ranking algorithm complexity. Estimate assumes simple eCPM sort.
 
@@ -665,16 +670,16 @@ Estimate based on:
 
 Confidence: LOW, vendor-specific performance. Requires Tecton documentation validation.
 
-**Overprovisioning Strategy: Why We Don't Run at 100% Capacity**
+**Overprovisioning Strategy: Why Pods Do Not Run at 100% Capacity**
 
-All per-pod QPS estimates for our own services represent **provisioned capacity at 60-75% of the CPU bound**, leaving headroom below the theoretical maximum throughput. This is a deliberate architectural decision, made to protect [Part 1's P99 tail requirement](/blog/ads-platform-part-1-foundation-architecture/#p99-tail-latency-defense-the-unacceptable-tail).
+All per-pod QPS estimates for the platform's own services represent **provisioned capacity at 60-75% of the CPU bound**, leaving headroom below the theoretical maximum throughput. This deliberate decision protects the P99 tail requirement of [Real-Time Ads Platform: System Foundation & Latency Engineering](@/blog/2025-10-15/index.md#p99-tail-latency-defense-the-unacceptable-tail).
 
 **Theoretical vs Provisioned Example (Budget Service):**
 - Theoretical max: 2,000 QPS per pod (2 vCPU × 1000ms / 1.0ms CPU per request)
 - Provisioned target: 1,200-1,500 QPS per pod
 - **Utilization: 60-75% of theoretical max**
 
-**Why we overprovision (25-40% of each pod's CPU held in reserve):**
+**Why overprovision (25-40% of each pod's CPU held in reserve):**
 
 1. **ZGC overhead:** Even pause-less GC consumes 10-15% CPU for concurrent marking and compaction
 2. **Rolling deployments:** During updates, 20-30% of pods are unavailable (graceful shutdown + warmup)
@@ -682,7 +687,7 @@ All per-pod QPS estimates for our own services represent **provisioned capacity 
 4. **Traffic spikes:** Sudden bursts within degradation thresholds require immediate capacity
 5. **Pod failures:** Individual pod crashes should not trigger cascading degradation
 
-**This is not waste: it's insurance against SLO violations.**
+**The reserve is insurance against SLO violations.**
 
 Running services at 95-100% CPU utilization means:
 - Any GC pause causes request queuing and latency spikes
@@ -719,6 +724,8 @@ All estimates assume:
 4. **Network Egress:** Per-GB charges for RTB traffic to DSPs (50+ partners)
 5. **Managed Services:** Tecton (feature store), monitoring, storage, etc.
 
+<div class="illustrative">
+
 | Scale | QPS | Compute Nodes | DB Nodes | Cache Nodes | Relative Total Cost | Cost Scaling Factor |
 |-------|-----|---------------|----------|-------------|---------------------|---------------------|
 | **Small** | 100K | 110 | 15 | 8 | 15% | 0.15× baseline |
@@ -726,9 +733,11 @@ All estimates assume:
 | **Baseline** | 1M | 1,100 | 60 | 40 | 100% | 1.0× (reference) |
 | **Large** | 5M | 5,500 | 200 | 120 | 440% | 4.4× baseline |
 
+</div>
+
 **Cost composition @ 1M QPS baseline:** Compute 53%, Database 21%, Cache 8%, Network egress 7%, Managed services 11%.
 
-**Key insight:** Cost scales sub-linearly, 5× QPS increase = 4.4× cost (not 5×) due to fixed infrastructure amortization.
+**Key insight:** cost scales sub-linearly. A 5× QPS increase costs 4.4×, because fixed infrastructure amortizes.
 
 ### Break-Even Analysis: CockroachDB vs DynamoDB
 
@@ -736,12 +745,14 @@ All estimates assume:
 - **DynamoDB:** Linear per-request pricing (published AWS rates: $0.625/M writes, $0.125/M reads on-demand)
 - **CockroachDB:** Fixed infrastructure cost (compute nodes) amortized across requests
 
-**1M QPS peak workload (8B requests/day, about 93K QPS on average; 70% reads, 30% writes):**
+**1M QPS peak workload (8B requests/day, about 93K QPS on average, 70% reads and 30% writes):**
 - DynamoDB: 100% baseline (reference)
 - CockroachDB: ~45% of DynamoDB cost (60 compute nodes)
 - **Savings: ~55% infrastructure cost**
 
 **Break-Even Analysis by Scale:**
+
+<div class="illustrative">
 
 | Scale | Daily Requests | DynamoDB Cost | CRDB Cost | Cost Ratio | Winner |
 |-------|----------------|---------------|-----------|------------|--------|
@@ -750,7 +761,9 @@ All estimates assume:
 | 1M QPS | 8B | 100% | 45% | 0.45× | **CRDB** (2.2× cheaper) |
 | 5M QPS | 40B | 100% | 30% | 0.3× | **CRDB** (3.3× cheaper) |
 
-Scale is peak QPS; daily requests keep Part 1's ratio of 8B requests/day at a 1M QPS peak. CRDB cost scales with the DB node counts in the cost table above (15, 40, 60 and 200 nodes, 45% of DynamoDB at 60 nodes), while DynamoDB cost scales with requests.
+</div>
+
+Scale is peak QPS, and daily requests keep the ratio of [Real-Time Ads Platform: System Foundation & Latency Engineering](@/blog/2025-10-15/index.md), 8B requests/day at a 1M QPS peak. CRDB cost scales with the DB node counts in the cost table above (15, 40, 60 and 200 nodes, 45% of DynamoDB at 60 nodes), while DynamoDB cost scales with requests.
 
 **Why economics flip:** DynamoDB's linear per-request pricing becomes expensive at scale, while CockroachDB's fixed infrastructure cost amortizes across growing traffic. Crossover at ~125K QPS (interpolating the node counts between the 100K and 500K rows) where self-hosted operational complexity becomes justified by cost savings.
 
@@ -813,17 +826,17 @@ graph TD
 **Critical Sizing Insights:**
 
 1. **ML Inference dominates:** 7,200-8,800 vCPUs (41-44% of total), explains why CPU-based GBDT was chosen over GPU (cost, operational simplicity)
-2. **Cache reduces DB by 5-8×:** 78-88% hit rate turns 1M QPS into 120-220K effective database load
-3. **Cost crossover at ~125K QPS:** DynamoDB wins below it; self-hosted CRDB saves 1.7× at 500K QPS and 2×+ from 1M QPS up
+2. **Cache reduces DB load 4.5-8×:** 78-88% hit rate turns 1M QPS into 120-220K effective database load
+3. **Cost crossover at ~125K QPS:** DynamoDB wins below it, and self-hosted CRDB saves 1.7× at 500K QPS and 2×+ from 1M QPS up
 4. **Cost scales sub-linearly:** 5× QPS increase = 4.4× cost increase (fixed infrastructure amortizes)
 
 ### Hardware Evolution Strategy: CPU-First Architecture
 
-This section clarifies our long-term ML infrastructure evolution path and explains the CPU-only architecture decision.
+This section lays out the long-term ML infrastructure evolution path and explains the CPU-only architecture decision.
 
 **Design Philosophy: Start Simple, Evolve Deliberately**
 
-We deliberately chose CPU-only infrastructure for ML inference despite GPU being the "standard" choice in ML serving. This decision trades some model complexity ceiling for significant operational and cost benefits.
+The platform deliberately runs ML inference on CPU-only infrastructure, although GPU is the "standard" choice in ML serving. This decision trades some model complexity ceiling for significant operational and cost benefits.
 
 **Phase 1: Day 1, CPU GBDT (Current)**
 
@@ -835,7 +848,7 @@ We deliberately chose CPU-only infrastructure for ML inference despite GPU being
 **Performance:**
 - 10-20ms GBDT inference latency
 - 450-550 QPS per pod (60-75% of the batched CPU bound)
-- Total capacity: ~1M QPS at that utilization; bursts above it degrade to cached predictions
+- Total capacity: ~1M QPS at that utilization, and bursts above it degrade to cached predictions
 
 **Model characteristics:**
 - 100-150 trees, depth 6-8
@@ -897,7 +910,7 @@ We deliberately chose CPU-only infrastructure for ML inference despite GPU being
 
 **Phase 3: 18-24 Months. Decision Point (GPU Migration or Continue CPU)**
 
-At this phase, we evaluate whether CPU architecture has reached its limits:
+At this phase, the team evaluates whether CPU architecture has reached its limits:
 
 **Option 3A: Continue CPU evolution (if model quality sufficient)**
 
@@ -925,9 +938,9 @@ Migrate to hybrid CPU+GPU if:
 - **Estimated migration time:** 3-6 months (GPU orchestration, model adaptation, load testing)
 - **Cost impact:** +30-40% infrastructure cost (+15-20% total platform cost)
 
-**Trade-Off Analysis: What We Explicitly Accept**
+**Trade-Off Analysis: What the CPU-First Choice Accepts**
 
-By choosing CPU-first architecture, we are **deliberately accepting**:
+A CPU-first architecture **deliberately accepts**:
 
 **Advantages:**
 - **Cost efficiency:** 30-40% infrastructure cost reduction vs GPU for GBDT workloads at 1M QPS
@@ -945,14 +958,14 @@ By choosing CPU-first architecture, we are **deliberately accepting**:
   - Must wait for distilled versions or conduct distillation internally
   - Cannot quickly experiment with latest research from arXiv
 
-- **Future migration cost:** If we hit CPU ceiling, GPU migration takes 3-6 months
+- **Future migration cost:** If the platform hits the CPU ceiling, GPU migration takes 3-6 months
   - Need to build GPU orchestration from scratch
   - Re-architect model serving pipeline
   - *Mitigation:* Decision is reversible, just expensive to reverse
 
-**Why This Makes Sense for Our Use Case:**
+**Why This Fits This Platform:**
 
-Our constraints favor CPU-first:
+The platform's constraints favor CPU-first:
 1. **Scale:** 1M QPS scale where 30-40% cost reduction justifies operational effort
 2. **Business:** Ad platform ROI from 0.80→0.82 AUC is substantial (5-10% revenue)
 3. **Timeline:** 6-12 month deployment cadence allows careful evolution
@@ -968,11 +981,11 @@ Choose GPU from Day 1 if:
 
 **Summary: Deliberate Architecture Constraints**
 
-Our CPU-first architecture is a deliberate choice that optimizes for cost, operational simplicity, and team velocity at 1M QPS scale. We accept model complexity constraints (100M param ceiling in Phase 2) in exchange for 30-40% infrastructure cost savings and faster iteration.
+The CPU-first architecture is a deliberate choice that optimizes for cost, operational simplicity, and team velocity at 1M QPS scale. It accepts model complexity constraints (100M param ceiling in Phase 2) in exchange for 30-40% infrastructure cost savings and faster iteration.
 
-The evolution path (Phase 1 GBDT → Phase 2 two-stage CPU DNN → Phase 3 decision point) allows us to extract 80-90% of ML value without GPU complexity. If we hit the CPU ceiling in 18-24 months, we have a clear migration path to GPU, and we'll have achieved significant cost savings and learned what model quality truly requires.
+The evolution path (Phase 1 GBDT → Phase 2 two-stage CPU DNN → Phase 3 decision point) is expected to capture 80-90% of the ML value without GPU complexity (a working estimate). If the platform hits the CPU ceiling in 18-24 months, it has a clear migration path to GPU, and by then it has banked the cost savings and learned what model quality the business actually requires.
 
-**See [Part 2 ML Architecture](/blog/ads-platform-part-2-rtb-ml-pipeline/#model-serving-infrastructure) for detailed technical justification and external research validation.**
+**The model serving section of [Dual-Source Revenue Engine: OpenRTB & ML Inference Pipeline](@/blog/2025-10-20/index.md#model-serving-infrastructure) gives the detailed technical justification and external research validation.**
 
 ---
 
@@ -980,16 +993,16 @@ The evolution path (Phase 1 GBDT → Phase 2 two-stage CPU DNN → Phase 3 decis
 
 ### Decision: Valkey over Redis 7.x / Memcached
 
-From [Part 3](/blog/ads-platform-part-3-data-revenue/#budget-pacing-distributed-spend-control): Need atomic operations (DECRBY for budget pacing), sub-ms latency, 1M+ QPS capacity.
+The budget pacing of [Caching, Auctions & Budget Control: Revenue Optimization at Scale](@/blog/2025-10-26/index.md#budget-pacing-distributed-spend-control) needs atomic operations (DECRBY), sub-ms latency and 1M+ QPS capacity.
 
 **Why Valkey over Redis:**
-1. **Licensing**: BSD-3 (permissive) vs Redis SSPL (restrictive)
-2. **Performance**: Valkey 8.1 achieves 999.8K RPS with 0.8ms P99 latency (research-validated)
+1. **Licensing**: BSD-3 (permissive) vs the RSALv2/SSPLv1 terms Redis adopted in 2024 (Redis 8 added AGPLv3 as an option in 2025)
+2. **Performance**: Valkey 8.1 reached 999.8K SET RPS with 0.8ms P99 latency on a tuned 8-vCPU instance in Momento's published benchmark
 3. **Community**: Linux Foundation backing, active development
 4. **Compatibility**: Drop-in replacement for Redis 7.2
 
 **Why Valkey over Memcached:**
-- **Atomic operations**: DECRBY, INCRBY for budget pacing (Memcached lacks atomics)
+- **Atomic operations**: DECRBY, INCRBY and Lua scripts for budget pacing (Memcached has atomic incr and decr but no server-side scripting, so a check-and-debit cannot run as one step)
 - **Data structures**: Lists, sets, sorted sets for complex caching
 - **Persistence**: AOF/RDB for durability (Memcached is volatile-only)
 
@@ -1002,12 +1015,12 @@ From [Part 3](/blog/ads-platform-part-3-data-revenue/#budget-pacing-distributed-
 - **Replication**: Each primary has 1 replica (40 total nodes including replicas)
 
 **Why 20 primaries:**
-From benchmarks: Valkey 8.1 achieves 1M RPS on a 16 vCPU instance. Our workload: 1M+ QPS across L2 cache + budget counters + rate limiting.
+In Momento's benchmark, Valkey 8.1 reached about 1M RPS on a tuned 8-vCPU instance. The platform's workload is about 2M operations/sec across L2 cache, budget counters and rate limiting.
 
-- L2 cache hit rate: 25% (from [Part 3](/blog/ads-platform-part-3-data-revenue/#multi-tier-cache-hierarchy)) → 250K QPS
-- Budget operations: ~50K QPS (atomic DECRBY on every ad serve)
+- L2 cache hit rate: 25% (from [Caching, Auctions & Budget Control: Revenue Optimization at Scale](@/blog/2025-10-26/index.md#multi-tier-cache-hierarchy)) → 250K QPS
+- Budget operations: ~700K QPS (one atomic check-and-deduct per budgeted request, 70% of traffic)
 - Rate limiting: 1M QPS (token bucket checks)
-- **Total**: ~1.3M operations/sec → 20 primaries at ~100K operations/sec each (2M) provide ~1.5× headroom, and their 960GB of memory holds Part 3's 800GB L2 working set
+- **Total**: ~2M operations/sec. At a conservative working value of ~100K operations/sec each, 20 primaries (2M) just carry it, and the benchmark rate of about 1M RPS per 8-vCPU instance supplies the real throughput margin. Memory sets the count: 960GB holds the 800GB L2 working set of [Caching, Auctions & Budget Control: Revenue Optimization at Scale](@/blog/2025-10-26/index.md#multi-tier-cache-hierarchy)
 
 **Cluster Configuration:**
 
@@ -1028,16 +1041,16 @@ From benchmarks: Valkey 8.1 achieves 1M RPS on a 16 vCPU instance. Our workload:
 
 **Atomic Budget Operations (Lua Script):**
 
-From [Part 3](/blog/ads-platform-part-3-data-revenue/#budget-pacing-distributed-spend-control): Budget pacing uses atomic DECRBY to prevent overspend.
+The budget pacing of [Caching, Auctions & Budget Control: Revenue Optimization at Scale](@/blog/2025-10-26/index.md#budget-pacing-distributed-spend-control) uses atomic DECRBY to prevent overspend.
 
 **Atomic Check-and-Deduct Pattern:** Budget validation requires a check-then-deduct operation that must execute atomically to prevent overspend. The pattern reads the current budget counter from Valkey, validates sufficient funds exist for the requested ad impression cost, and decrements the counter only if funds are available: all as a single atomic transaction.
 
 **Why Lua Scripting:**
 - **Atomicity guarantee:** Entire script executes as single Redis transaction without interleaving from other clients, eliminating race conditions where two Ad Server instances simultaneously check and deduct from the same campaign budget
-- **Server-side execution:** Multi-step conditional logic (check balance → deduct if sufficient) executes within Valkey process, avoiding 3 round-trips (GET, check in application, DECRBY) that would add 2-3ms latency and introduce race windows
+- **Server-side execution:** Multi-step conditional logic (check balance → deduct if sufficient) executes within Valkey process, avoiding separate GET and DECRBY round trips with the check in application code between them, which would add 2-3ms latency and open race windows
 - **Consistency under load:** At 1M+ QPS with 300 Ad Server instances, network-based locking (SETNX) would create contention hotspots. Lua scripts provide lock-free atomicity with <0.1ms execution time
 
-**Script Execution Model:** Pre-loaded into Valkey using SCRIPT LOAD, invoked by SHA-1 hash to avoid network overhead of sending script text on every request. Application code passes campaign key and deduction amount as parameters, receives binary success/failure response. This pattern achieves the ≤1% overspend guarantee from [Part 3](/blog/ads-platform-part-3-data-revenue/#budget-pacing-distributed-spend-control) by ensuring no concurrent modifications can occur between balance check and deduction.
+**Script Execution Model:** Pre-loaded into Valkey using SCRIPT LOAD, invoked by SHA-1 hash to avoid network overhead of sending script text on every request. Application code passes campaign key and deduction amount as parameters, receives binary success/failure response. This pattern achieves the ≤1% overspend guarantee of [Caching, Auctions & Budget Control: Revenue Optimization at Scale](@/blog/2025-10-26/index.md#budget-pacing-distributed-spend-control) by ensuring no concurrent modifications can occur between balance check and deduction.
 
 **Sharding Strategy:**
 - Hash slot calculation: `CRC16(key) mod 16384`
@@ -1050,17 +1063,17 @@ From [Part 3](/blog/ads-platform-part-3-data-revenue/#budget-pacing-distributed-
 
 ### Compliance Requirement and Technology Decision
 
-From [Part 3's audit log architecture](/blog/ads-platform-part-3-data-revenue/#immutable-financial-audit-log-compliance-architecture): CockroachDB operational ledger is mutable (allows UPDATE/DELETE for operational efficiency), violating SOX and tax compliance requirements. Regulators require immutable, cryptographically verifiable financial records with 7-year retention for audit trail integrity.
+In the audit log architecture of [Caching, Auctions & Budget Control: Revenue Optimization at Scale](@/blog/2025-10-26/index.md#immutable-financial-audit-log-compliance-architecture), the CockroachDB operational ledger is mutable (it allows UPDATE/DELETE for operational efficiency), which violates SOX and tax compliance requirements. Regulators require immutable, cryptographically verifiable financial records with 7-year retention for audit trail integrity.
 
 **Solution: Kafka + ClickHouse Event Sourcing Pattern**
 
-Platform selected Kafka + ClickHouse over AWS QLDB based on four factors. First, proven industry pattern validated at scale (Netflix KV DAL, Uber metadata platform operate similar architectures at 1M+ QPS). Second, query performance advantage: ClickHouse columnar OLAP delivers sub-500ms audit queries compared to QLDB PartiQL requiring 2-5 seconds for equivalent aggregations over billions of rows. Third, operational familiarity: platform already operates both technologies (Kafka for event streaming, ClickHouse for analytics dashboards), reusing existing expertise reduces learning curve. Fourth, AWS deprecation signal: AWS documentation (2024) recommends migrating QLDB workloads to Aurora PostgreSQL, indicating reduced investment in ledger-specific database.
+The platform selected Kafka + ClickHouse over AWS QLDB for four reasons. First, an established industry pattern: streaming financial events through Kafka into an append-only analytical store is a common audit-trail design. Second, query performance: ClickHouse columnar OLAP delivers sub-500ms audit queries compared to QLDB PartiQL requiring 2-5 seconds for equivalent aggregations over billions of rows. Third, operational familiarity: the platform already operates both technologies (Kafka for event streaming, ClickHouse for analytics dashboards), and reusing that expertise shortens the learning curve. Fourth, end of support: in July 2024 AWS announced that QLDB support ends on July 31, 2025, and pointed customers to Aurora PostgreSQL.
 
 QLDB rejected due to vendor lock-in (AWS-only, no multi-cloud option), query language barrier (PartiQL requires finance team retraining vs standard SQL), and OLAP performance lag for analytical compliance workloads (tax reporting aggregations, multi-year dispute investigations).
 
 ### Implementation and Performance Characteristics
 
-ClickHouse consumes financial events from Kafka via Kafka Engine table, transforms via Materialized View into columnar MergeTree storage. Configuration optimized for audit access patterns: monthly partitioning by timestamp enables efficient pruning for annual tax queries, ordering key `(campaignId, timestamp)` co-locates campaign history for fast sequential scans, ZSTD compression achieves 65% reduction (200GB/day raw → 70GB/day compressed). System delivers 100K events/sec ingestion throughput with <5 second end-to-end lag (event published → queryable), sub-500ms query latency for most audit scenarios (campaign spend history, dispute investigation). Full configuration details in [Part 3](/blog/ads-platform-part-3-data-revenue/#clickhouse-storage-design).
+ClickHouse consumes financial events from Kafka via Kafka Engine table, transforms via Materialized View into columnar MergeTree storage. Configuration optimized for audit access patterns: monthly partitioning by timestamp enables efficient pruning for annual tax queries, ordering key `(campaignId, timestamp)` co-locates campaign history for fast sequential scans, ZSTD compression achieves 65% reduction (200GB/day raw → 70GB/day compressed). System delivers 100K events/sec ingestion throughput with <5 second end-to-end lag (event published → queryable), sub-500ms query latency for most audit scenarios (campaign spend history, dispute investigation). The ClickHouse storage design of [Caching, Auctions & Budget Control: Revenue Optimization at Scale](@/blog/2025-10-26/index.md#clickhouse-storage-design) has the full configuration.
 
 ### Resource Trade-Offs and Operational Impact
 
@@ -1074,7 +1087,7 @@ ClickHouse ingestion consumes CPU cycles for JSON parsing, columnar transformati
 
 **Operational Overhead:**
 
-Compliance infrastructure introduces ongoing operational burden. Monitoring: Kafka consumer lag alerts (detect ingestion delays >1 minute), ClickHouse query latency dashboards (ensure audit queries remain sub-second), storage growth tracking (project retention capacity needs). Retention policy enforcement: monthly automated job drops partitions >7 years old, archives to S3 cold storage, validates hash chain integrity. Daily reconciliation: automated Airflow job compares ledgers, alerts on discrepancies >0.01 per campaign, typically finds 0-3 mismatches out of 10,000+ campaigns requiring investigation. Incident response: estimated 2-4 hours/month for discrepancy investigation, schema evolution coordination between operational and audit systems.
+Compliance infrastructure introduces ongoing operational burden. Monitoring: Kafka consumer lag alerts (detect ingestion delays >1 minute), ClickHouse query latency dashboards (ensure audit queries remain sub-second), storage growth tracking (project retention capacity needs). Retention policy enforcement: monthly automated job drops partitions >7 years old, archives to S3 cold storage, validates hash chain integrity. Daily reconciliation: automated Airflow job compares ledgers, alerts on discrepancies >0.01 per campaign, expected to find 0-3 mismatches requiring investigation out of 10,000+ campaigns. Incident response: estimated 2-4 hours/month for discrepancy investigation, schema evolution coordination between operational and audit systems.
 
 **Benefit Justifies Resource Cost:**
 
@@ -1086,7 +1099,7 @@ Compliance infrastructure prevents regulatory violations (SOX audit failures, IR
 
 ### Architecture Overview
 
-From [Part 4's fraud detection analysis](/blog/ads-platform-part-4-production/#fraud-detection-pattern-based-abuse-detection): 20-30% of ad traffic is fraudulent (bots, click farms, invalid traffic). The multi-tier detection architecture catches fraud progressively with increasing sophistication:
+The fraud detection analysis of [Production Operations: Fraud, Multi-Region & Operational Excellence](@/blog/2025-11-02/index.md#fraud-detection-pattern-based-abuse-detection) puts fraudulent traffic (bots, click farms, invalid traffic) at 20-30% of ad traffic. The multi-tier detection architecture catches fraud progressively with increasing sophistication:
 
 **Three-Tier Detection Strategy:**
 - **L1 (Pre-RTB):** Fast pattern matching blocks 20-30% of blatant bot traffic BEFORE expensive RTB fan-out
@@ -1119,9 +1132,9 @@ From [Part 4's fraud detection analysis](/blog/ads-platform-part-4-production/#f
 - Header validation: Missing or malformed required headers (Accept-Language, Referer)
 - Execution time: <0.2ms via pre-compiled regex patterns
 
-**Latency Budget:** 5ms allocated in [Part 1](/blog/ads-platform-part-1-foundation-architecture/#latency-budget-decomposition), executes in 0.5-2ms (measured p95), leaving 3-4.5ms buffer.
+**Latency Budget:** [Real-Time Ads Platform: System Foundation & Latency Engineering](@/blog/2025-10-15/index.md#latency-budget-decomposition) allocates 5ms. The check is expected to run in 0.5-2ms at p95, leaving a 3-4.5ms buffer.
 
-**Key Trade-Off:** Accept 0.1% false positive rate (blocking ~1,000 legitimate requests/second at 1M QPS) to prevent 200,000-300,000 fraudulent requests from consuming RTB bandwidth. The ROI is compelling: 5ms latency investment blocks 20-30% traffic, saving massive egress costs to 50+ DSPs.
+**Key Trade-Off:** Accept 0.1% false positive rate (blocking ~1,000 legitimate requests/second at 1M QPS) to prevent 200,000-300,000 fraudulent requests from consuming RTB bandwidth. A 5ms latency investment blocks 20-30% of traffic and saves large egress costs to 50+ DSPs.
 
 ### L2: Behavioral Analysis Service, Post-Auction Pattern Detection
 
@@ -1156,7 +1169,7 @@ From [Part 4's fraud detection analysis](/blog/ads-platform-part-4-production/#f
 ### L3: ML-Based Anomaly Detection, Batch Gradient Boosted Decision Trees
 
 **Model Architecture:** GBDT (same as CTR prediction, different training data)
-- **Trees:** ~200 trees, depth 6 - 8
+- **Trees:** ~200 trees, depth 6-8
 - **Features:** ~40 features across behavioral, temporal, and device dimensions
 - **Training frequency:** Daily batch retraining on previous 7 days of labeled data
 - **Deployment:** Model updated via blue-green deployment (shadow scoring validates new model before promotion)
@@ -1201,7 +1214,7 @@ From [Part 4's fraud detection analysis](/blog/ads-platform-part-4-production/#f
 - **False positive rate:** <2% (measured via advertiser complaints per 1000 blocks)
 - **Detection latency:** L1 immediate, L2 within 5 seconds, L3 within 24 hours
 - **Cost savings:** Blocking 20-30% traffic before RTB prevents ~64PB/month of egress to DSPs
-- **Revenue protection:** Prevents $X fraudulent spend monthly (advertiser trust preservation)
+- **Revenue protection:** Prevents 20-30% of fraudulent gross spend monthly (advertiser trust preservation)
 
 This multi-tier approach balances latency (L1 ultra-fast), accuracy (L3 high-precision ML), and operational complexity (L2 provides middle ground for evolving threats).
 
@@ -1211,17 +1224,17 @@ This multi-tier approach balances latency (L1 ultra-fast), accuracy (L3 high-pre
 
 ### Technology Decision: Tecton over Self-Hosted Feast
 
-From [Part 2's ML Inference Pipeline](/blog/ads-platform-part-2-rtb-ml-pipeline/#feature-engineering-architecture): Feature store must serve real-time, batch, and streaming features with <10ms P99 latency.
+The feature engineering architecture of [Dual-Source Revenue Engine: OpenRTB & ML Inference Pipeline](@/blog/2025-10-20/index.md#feature-engineering-architecture) requires a feature store that serves real-time, batch, and streaming features with <10ms P99 latency.
 
 **Why Tecton (Managed) over Feast (Self-Hosted):**
-- **Cost efficiency:** up to ~4× cheaper than building custom solution when accounting for engineering time (estimated 2-3 FTEs for Feast self-hosting vs $X/month for Tecton managed)
+- **Cost efficiency:** up to ~4× cheaper than building custom solution when accounting for engineering time (estimated 2-3 FTEs for Feast self-hosting vs managed SaaS licensing for Tecton)
 - **Operational complexity:** Managed service eliminates need for dedicated team to maintain Spark clusters, Kafka consumers, Redis deployment, monitoring infrastructure
 - **Feature freshness guarantees:** Built-in SLA monitoring for feature staleness, automatic backfilling for late-arriving data
-- **Native multi-region support:** Cross-region replication handled by Tecton, critical for [Part 4's multi-region deployment](/blog/ads-platform-part-4-production/#multi-region-deployment-and-failover)
+- **Native multi-region support:** Cross-region replication handled by Tecton, critical for the multi-region deployment of [Production Operations: Fraud, Multi-Region & Operational Excellence](@/blog/2025-11-02/index.md#multi-region-deployment-and-failover)
 
 ### Three-Tier Feature Freshness Model
 
-From [Part 2](/blog/ads-platform-part-2-rtb-ml-pipeline/#feature-engineering-architecture): Features categorized by freshness requirements.
+[Dual-Source Revenue Engine: OpenRTB & ML Inference Pipeline](@/blog/2025-10-20/index.md#feature-engineering-architecture) groups features by freshness requirement.
 
 **Tier 1: Batch Features (Daily Refresh):**
 - **Examples:** User demographics, device type, historical campaign performance
@@ -1249,7 +1262,7 @@ From [Part 2](/blog/ads-platform-part-2-rtb-ml-pipeline/#feature-engineering-arc
 
 **1. Event Ingestion (Flink Source):**
 - Flink consumes raw impression/click events from primary Kafka topics (impression_raw, click_raw)
-- Parallelism: 32 task slots across 8 worker nodes, sized for the ~2M events/second of raw impressions and clicks (1M impressions plus 20-30K clicks per second, about 2× with retry duplicates, from Part 1)
+- Parallelism: 32 task slots across 8 worker nodes, sized for the ~2M events/second of raw impressions and clicks (1M impressions plus 20-30K clicks per second, about 2× with retry duplicates, from the event volume of [Real-Time Ads Platform: System Foundation & Latency Engineering](@/blog/2025-10-15/index.md))
 - Checkpointing: RocksDB state backend with 60-second checkpoint intervals (balance between recovery time and performance)
 
 **2. Stream Processing (Flink Transformations):**
@@ -1267,7 +1280,7 @@ From [Part 2](/blog/ads-platform-part-2-rtb-ml-pipeline/#feature-engineering-arc
 **4. Feature Serving (Tecton Online Store):**
 - **Storage:** Redis cluster (separate from application Valkey cluster to isolate feature serving from budget operations)
 - **Read pattern:** Ad Server calls Tecton SDK during ML inference phase, retrieves feature vector for user-campaign pair
-- **Latency:** <10ms P99 (measured from [Part 1's latency budget](/blog/ads-platform-part-1-foundation-architecture/#latency-budget-decomposition))
+- **Latency:** <10ms P99 (the allocation in the latency budget of [Real-Time Ads Platform: System Foundation & Latency Engineering](@/blog/2025-10-15/index.md#latency-budget-decomposition))
 - **Cache hit rate:** >95% due to pre-materialized features (miss = fallback to stale features or default values)
 
 ### Feature Versioning and Schema Evolution
@@ -1297,7 +1310,7 @@ From [Part 2](/blog/ads-platform-part-2-rtb-ml-pipeline/#feature-engineering-arc
 
 Net economics favor managed solution at this scale, especially when factoring in opportunity cost of engineering focus.
 
-**Latency Budget Validation:** Feature Store allocated 10ms in [Part 1](/blog/ads-platform-part-1-foundation-architecture/#latency-budget-decomposition). Measured P50=3ms, P99=8ms, P99.9=12ms (occasional spikes). Within budget with 2ms buffer at P99.
+**Latency Budget Validation:** [Real-Time Ads Platform: System Foundation & Latency Engineering](@/blog/2025-10-15/index.md#latency-budget-decomposition) allocates 10ms to the Feature Store. Expected latencies are P50=3ms, P99=8ms and P99.9=12ms (occasional spikes), within budget with a 2ms buffer at P99.
 
 **Failure Mode: Feature Store Unavailable:**
 - **Fallback strategy:** Ad Server caches last-known feature vectors in local Caffeine cache (L1)
@@ -1305,7 +1318,7 @@ Net economics favor managed solution at this scale, especially when factoring in
 - **Impact:** CTR prediction accuracy degrades ~5-10% with stale features, but requests continue serving
 - **Recovery:** Automatic once Tecton Online Store recovers, features refresh on next cache miss
 
-This architecture achieves the [Part 2 requirement](/blog/ads-platform-part-2-rtb-ml-pipeline/#feature-engineering-architecture) of serving diverse feature types (batch/stream/real-time) with <10ms P99 latency while minimizing operational complexity through managed service adoption.
+This architecture meets the requirement of [Dual-Source Revenue Engine: OpenRTB & ML Inference Pipeline](@/blog/2025-10-20/index.md#feature-engineering-architecture): serving diverse feature types (batch/stream/real-time) with <10ms P99 latency, with operational complexity kept low by a managed service.
 
 ---
 
@@ -1313,7 +1326,7 @@ This architecture achieves the [Part 2 requirement](/blog/ads-platform-part-2-rt
 
 ### The Challenge
 
-From [Part 4's Schema Evolution requirements](/blog/ads-platform-part-4-production/#schema-evolution-zero-downtime-data-migration): All schema changes must preserve 99.9% availability (no planned downtime) while serving 1M+ QPS.
+The schema evolution requirements of [Production Operations: Fraud, Multi-Region & Operational Excellence](@/blog/2025-11-02/index.md#schema-evolution-zero-downtime-data-migration) say every schema change must preserve 99.9% availability (no planned downtime) while serving 1M+ QPS.
 
 **Scenario:** After 18 months in production, product team requires adding user preference fields to profile table (4TB data, 60 CockroachDB nodes). Traditional approach (take system offline, run ALTER TABLE, restart) would violate availability SLO and consume precious error budget (43 minutes/month).
 
@@ -1394,10 +1407,10 @@ From [Part 4's Schema Evolution requirements](/blog/ads-platform-part-4-producti
 **Post-Migration Cleanup:**
 - Remove old table after 30-day sunset period
 - Archive schema migration documentation for future reference
-- Conduct retrospective: what went well, what would we change next time
+- Conduct retrospective: what went well, what to change next time
 - Update migration runbook based on lessons learned
 
-This approach achieves [Part 4's zero-downtime requirement](/blog/ads-platform-part-4-production/#schema-evolution-zero-downtime-data-migration) while preserving 43 minutes/month error budget for unplanned failures, not planned schema changes.
+This approach meets the zero-downtime requirement of [Production Operations: Fraud, Multi-Region & Operational Excellence](@/blog/2025-11-02/index.md#schema-evolution-zero-downtime-data-migration) and keeps the 43 minutes/month error budget for unplanned failures.
 
 ---
 
@@ -1500,7 +1513,7 @@ graph LR
 
 **Critical Path**: Client → Edge (15ms) → Profile + Integrity (15ms) → Parallel[ML 65ms | RTB 100ms] → Auction+Budget (8ms avg, 10ms P99) → Response (5ms) = **143ms avg, 145ms P99**
 
-**Detailed flow**: See [Part 1's latency budget](/blog/ads-platform-part-1-foundation-architecture/#latency-budget-decomposition) for component-by-component breakdown.
+**Detailed flow**: the latency budget of [Real-Time Ads Platform: System Foundation & Latency Engineering](@/blog/2025-10-15/index.md#latency-budget-decomposition) breaks the path down component by component.
 
 ### Level 2b: Data & Compliance Layer (Container Diagram)
 
@@ -1543,7 +1556,7 @@ graph TB
     style L2 fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px
 {% end %}
 
-**Separation of Concerns**: Operational ledger optimized for performance (mutable, 90-day retention), audit log for compliance (immutable, 7-year retention, SOX/tax). Daily reconciliation ensures data integrity. Details in [Part 3's audit log architecture](/blog/ads-platform-part-3-data-revenue/#immutable-financial-audit-log-compliance-architecture).
+**Separation of Concerns**: Operational ledger optimized for performance (mutable, 90-day retention), audit log for compliance (immutable, 7-year retention, SOX/tax). Daily reconciliation ensures data integrity. The audit log architecture of [Caching, Auctions & Budget Control: Revenue Optimization at Scale](@/blog/2025-10-26/index.md#immutable-financial-audit-log-compliance-architecture) has the details.
 
 ### Level 2c: ML & Feature Pipeline (Container Diagram)
 
@@ -1586,7 +1599,7 @@ graph TB
     SPARK --> OFFLINE
 
     AIRFLOW --> TRAIN
-    TRAIN -->|Features| OFFLINE
+    OFFLINE -->|Features| TRAIN
     TRAIN --> REGISTRY
 
     REGISTRY -->|Deploy models| ML_SERVICE
@@ -1597,7 +1610,7 @@ graph TB
     style TRAIN fill:#f8f6f4,stroke:#6b7280,stroke-width:1px
 {% end %}
 
-**Two-Track System**: Offline pipeline trains models on historical data (Spark → S3 → Training cluster), online pipeline serves predictions with real-time features (Flink → Tecton → ML Inference). Model lifecycle: Train → Registry → Canary → Production. Details in [Part 2's ML pipeline](/blog/ads-platform-part-2-rtb-ml-pipeline/#ml-inference-pipeline).
+**Two-Track System**: Offline pipeline trains models on historical data (Spark → S3 → Training cluster), online pipeline serves predictions with real-time features (Flink → Tecton → ML Inference). Model lifecycle: Train → Registry → Canary → Production. The ML inference pipeline of [Dual-Source Revenue Engine: OpenRTB & ML Inference Pipeline](@/blog/2025-10-20/index.md#ml-inference-pipeline) has the details.
 
 ### Level 2d: Observability Stack (Container Diagram)
 
@@ -1664,7 +1677,7 @@ graph TB
 - **Integrity Check Service**: Go (lightweight, sub-ms latency), Bloom filter fraud detection, 5ms target
 - **Ad Selection Service**: Java 21 + ZGC, queries CockroachDB for internal ad candidates, 15ms target
 - **ML Inference Service**: GBDT (LightGBM/XGBoost) CTR prediction, 40ms target, eCPM calculation
-- **DSP Performance Tier Service**: Java 21 + ZGC, tracks P50/P95/P99 latency per DSP hourly, provides tier filtering for egress cost optimization (detailed in [Part 2](/blog/ads-platform-part-2-rtb-ml-pipeline/#egress-bandwidth-cost-optimization-predictive-dsp-timeouts)), 1ms lookup latency
+- **DSP Performance Tier Service**: Java 21 + ZGC, tracks P50/P95/P99 latency per DSP hourly, provides tier filtering for egress cost optimization (detailed in [Dual-Source Revenue Engine: OpenRTB & ML Inference Pipeline](@/blog/2025-10-20/index.md#egress-bandwidth-cost-optimization-predictive-dsp-timeouts)), 1ms lookup latency
 - **RTB Auction Service**: Java 21 + ZGC, HTTP/2 connection pooling, fanout to 20-30 selected DSPs (filtered by DSP Performance Tier Service) via OpenRTB 2.5/3.0, 100ms target
 - **Budget Service**: Java 21 + ZGC, Redis atomic DECRBY operations for spend tracking, 3ms target
 - **Auction Logic**: Java 21 + ZGC, unified auction combining internal ML-scored ads + external RTB bids, first-price auction
@@ -1681,7 +1694,7 @@ graph TB
 - **Feature Store Integration**: Consumes from Flink → Kafka pipeline for real-time feature updates
 
 **Data Processing Pipeline**:
-- **Kafka**: Event streams for click/impression/conversion events, 5M events/sec at peak (Part 1's volume, retry duplicates included)
+- **Kafka**: Event streams for click/impression/conversion events, 5M events/sec at peak (the volume of [Real-Time Ads Platform: System Foundation & Latency Engineering](@/blog/2025-10-15/index.md), retry duplicates included)
 - **Flink**: Stream processing for event preparation, deduplication, enrichment (upstream of Tecton)
 - **Spark**: Batch processing for feature engineering and aggregations
 - **S3 + Athena**: Data lake for cold storage, analytics queries, ~50TB daily, 7-year retention
@@ -1693,7 +1706,7 @@ graph TB
 
 **Observability**:
 - **Metrics**: Prometheus + Thanos for multi-region aggregation
-- **Distributed Tracing**: OpenTelemetry + Tempo (not Jaeger, lower overhead)
+- **Distributed Tracing**: OpenTelemetry + Tempo (chosen over Jaeger for lower overhead)
 - **Dashboards**: Grafana for SLO tracking and alerting
 - **Logging**: Fluentd + Loki for structured log aggregation
 
@@ -1707,26 +1720,30 @@ graph TB
 
 ### Latency Budget Breakdown (Final)
 
+<div class="illustrative">
+
 | Component | Technology | Latency | Notes |
 |-----------|-----------|---------|-------|
-| **Edge** | CloudFront | 5ms | Global PoP routing |
-| **Gateway** | Envoy Gateway | 4ms | Auth (2ms) + Rate limiting (0.5ms) + Routing (1.5ms) |
+| **Edge & Network** | CloudFront + Regional Backbone | 10ms | Client→Edge (5ms) + Edge→Service (5ms) |
+| **Gateway** | Envoy Gateway | 5ms | TLS (1ms) + Auth (2ms) + Rate limiting (0.5ms) + Routing (1.5ms) |
 | **User Profile** | Java 21 + L1/L2/L3 cache | 10ms | L1 Caffeine (0.5ms 60% hit) → L2 Redis (2ms 25% hit) → L3 CockroachDB (10-15ms 15% miss) |
 | **Integrity Check** | Go lightweight filter | 5ms | Fraud Bloom filter, stateless |
 | **Feature Store** | Tecton online store | 10ms | Real-time feature lookup, Redis-backed |
 | **Ad Selection** | Java 21 + CockroachDB | 15ms | Internal ad candidates query |
 | **ML Inference** | GBDT (LightGBM/XGBoost) | 40ms | CTR prediction on candidates, eCPM calculation |
-| **RTB Auction** | Java 21 + HTTP/2 fanout | 100ms | **Critical path**: DSP selection (1ms) + 20-30 selected DSPs parallel (99ms), runs parallel to ML path (65ms). See [Part 2](/blog/ads-platform-part-2-rtb-ml-pipeline/#egress-bandwidth-cost-optimization-predictive-dsp-timeouts) for DSP tier filtering and egress cost optimization |
+| **RTB Auction** | Java 21 + HTTP/2 fanout | 100ms | **Critical path**: DSP selection (1ms) + 20-30 selected DSPs parallel (99ms), runs parallel to ML path (65ms). [Dual-Source Revenue Engine: OpenRTB & ML Inference Pipeline](@/blog/2025-10-20/index.md#egress-bandwidth-cost-optimization-predictive-dsp-timeouts) covers DSP tier filtering and egress cost optimization |
 | **Budget Check** | Java 21 + Valkey | 3ms | Redis DECRBY atomic op (5ms P99) |
-| **Auction Logic** | Java 21 + ZGC | 5ms | eCPM comparison, winner selection (3ms) + atomic check-and-deduct overhead (2ms); with Budget Check, Part 1's 8ms block (10ms P99) |
+| **Auction Logic** | Java 21 + ZGC | 5ms | eCPM comparison, winner selection (3ms) + atomic check-and-deduct overhead (2ms). With Budget Check it forms the 8ms block of [Real-Time Ads Platform: System Foundation & Latency Engineering](@/blog/2025-10-15/index.md#latency-budget-decomposition) (10ms P99) |
 | **Serialization** | gRPC protobuf | 5ms | Response formatting |
-| **Total** | - | **143ms avg** | **145ms P99**, 5ms buffer to 150ms SLO |
+| **Total** | n/a | **143ms avg** | **145ms P99**, 5ms buffer to 150ms SLO |
+
+</div>
 
 **Critical path**: Network (10ms) → Gateway (5ms) → User Profile (10ms) → Integrity (5ms) → RTB (100ms, parallel with ML 65ms) → Auction + Budget (8ms avg, 10ms P99) → Response (5ms) = **143ms avg, 145ms P99**
 
 **P99 Protection:**
 - **ZGC**: <2ms pauses (vs 41-55ms with G1GC)
-- **RTB 120ms cutoff**: Forced fallback prevents timeout (from [Part 1's P99 defense](/blog/ads-platform-part-1-foundation-architecture/#p99-tail-latency-defense-the-unacceptable-tail))
+- **RTB 120ms cutoff**: Forced fallback prevents timeout (from the P99 defense of [Real-Time Ads Platform: System Foundation & Latency Engineering](@/blog/2025-10-15/index.md#p99-tail-latency-defense-the-unacceptable-tail))
 
 ---
 
@@ -1736,12 +1753,12 @@ Complete table of all major technology decisions and rationale:
 
 | Decision Category | Choice | Alternatives Considered | Rationale |
 |------------------|--------|------------------------|-----------|
-| **Runtime (JVM Services)** | Java 21 + ZGC + Virtual Threads | Go, Rust, Java + G1GC | Virtual threads enable 10K+ concurrent I/O operations with simple blocking code (vs callback complexity). ZGC provides <2ms GC pauses at 32GB heap. Single runtime across JVM services (Integrity Check in Go) reduces operational complexity (unified monitoring, debugging, deployment). Netflix validation: 95% error reduction with ZGC. |
+| **Runtime (JVM Services)** | Java 21 + ZGC + Virtual Threads | Go, Rust, Java + G1GC | Virtual threads enable 10K+ concurrent I/O operations with simple blocking code (vs callback complexity). ZGC provides <2ms GC pauses at 32GB heap. Single runtime across JVM services (Integrity Check in Go) reduces operational complexity (unified monitoring, debugging, deployment). Netflix reports usually sub-millisecond pauses with Generational ZGC and no explicit tuning. |
 | **Internal RPC** | gRPC over HTTP/2 | REST/JSON, Thrift | 3-10× smaller payloads, <1ms serialization, type safety |
 | **External API** | REST/JSON | gRPC | OpenRTB standard compliance, DSP compatibility |
 | **Service Mesh** | Linkerd | Istio, Consul Connect | 5-10ms overhead (vs 15-25ms Istio), gRPC-native |
 | **Transactional DB** | CockroachDB 23.x | PostgreSQL, MySQL, Spanner | Multi-region native, HLC for audit trails, 2-3× cheaper than DynamoDB at 1M+ QPS |
-| **Distributed Cache** | Valkey 8.x | Redis, Memcached | Atomic ops (DECRBY), sub-ms latency, permissive license (vs Redis SSPL) |
+| **Distributed Cache** | Valkey 8.x | Redis, Memcached | Atomic ops (DECRBY), sub-ms latency, permissive BSD-3 license (vs Redis's source-available or AGPL terms) |
 | **In-Process Cache** | Caffeine | Guava, Ehcache | 8-12× faster than Redis L2, excellent eviction policies |
 | **ML Model** | GBDT (LightGBM/XGBoost) | Deep Neural Nets, Factorization Machines | 20ms inference, operational benefits (incremental learning, interpretability), 0.78-0.82 AUC |
 | **Feature Store** | Tecton (managed) | Feast (self-hosted), custom Redis | Real-time (Rift) + batch (Spark), <10ms P99, up to ~4× cheaper than custom solution |
@@ -1749,7 +1766,7 @@ Complete table of all major technology decisions and rationale:
 | **Container Orchestration** | Kubernetes 1.28 or later | Raw EC2, ECS | Declarative config, auto-scaling, 60% better resource efficiency |
 | **Container Runtime** | containerd | Docker | Lightweight, OCI-compliant, Kubernetes-native |
 | **Cloud Provider** | AWS multi-region | GCP, Azure | Broadest service coverage, mature networking (VPC peering) |
-| **Regions** | us-east-1, us-west-2, eu-west-1, ap-southeast-1 | Single region | Part 4's four regions, local serving, paired failover |
+| **Regions** | us-east-1, us-west-2, eu-west-1, ap-southeast-1 | Single region | The four regions of [Production Operations: Fraud, Multi-Region & Operational Excellence](@/blog/2025-11-02/index.md#multi-region-deployment-and-failover), local serving, paired failover |
 | **CDN** | CloudFront | Cloudflare, Fastly | AWS-native integration, Lambda@Edge for geo-filtering |
 | **Metrics** | Prometheus + Thanos | Datadog, New Relic | Kubernetes-native, multi-region aggregation, cost-effective |
 | **Tracing** | OpenTelemetry + Tempo | Jaeger, Zipkin | Vendor-neutral, low overhead, latency analysis |
@@ -1771,11 +1788,11 @@ Single ad request flow demonstrating how technology components achieve 150ms P95
 
 - **ML Path (65ms):** Tecton Feature Store lookup (10ms Redis-backed Online Store) → Ad Selection Service queries CockroachDB for 20-50 candidates (15ms) → ML Inference Service runs GBDT (LightGBM) CTR prediction with 200-500 features, computes eCPM (40ms).
 
-- **RTB Path (100ms):** RTB Gateway maintains pre-warmed HTTP/2 pools (32 connections/DSP), selects 20-30 DSPs via performance tiers ([Part 2 cost optimization](/blog/ads-platform-part-2-rtb-ml-pipeline/#egress-bandwidth-cost-optimization-predictive-dsp-timeouts)), fans out OpenRTB 2.5/3.0 requests with 120ms hard cutoff. Tier-1 DSPs respond in 60-80ms.
+- **RTB Path (100ms):** RTB Gateway maintains pre-warmed HTTP/2 pools (32 connections/DSP), selects 20-30 DSPs via performance tiers (the egress cost optimization of [Dual-Source Revenue Engine: OpenRTB & ML Inference Pipeline](@/blog/2025-10-20/index.md#egress-bandwidth-cost-optimization-predictive-dsp-timeouts)), fans out OpenRTB 2.5/3.0 requests with 120ms hard cutoff. Tier-1 DSPs respond in 60-80ms.
 
-Critical path is RTB's 100ms (parallel, not additive).
+The critical path is the RTB path's 100ms, because the two paths run in parallel.
 
-**Unified Auction (8ms avg, 10ms P99):** Auction Service runs first-price auction comparing ML-scored internal ads vs RTB bids, selects highest eCPM (3ms). Budget Service executes atomic Valkey Lua script: `if balance >= amount then balance -= amount` (3ms avg, 5ms P99), prevents double-spend without locks; the atomic check-and-deduct adds 2ms of overhead. Failed budget check triggers fallback to next bidder. Successful deductions append asynchronously to CockroachDB operational ledger, publish to Kafka for ClickHouse audit log.
+**Unified Auction (8ms avg, 10ms P99):** Auction Service runs first-price auction comparing ML-scored internal ads vs RTB bids, selects highest eCPM (3ms). Budget Service executes atomic Valkey Lua script: `if balance >= amount then balance -= amount` (3ms avg, 5ms P99) and prevents double-spend without locks. The atomic check-and-deduct adds 2ms of overhead. Failed budget check triggers fallback to next bidder. Successful deductions append asynchronously to CockroachDB operational ledger, publish to Kafka for ClickHouse audit log.
 
 **Response (5ms):** Ad Server serializes winning ad via gRPC protobuf, returns through Linkerd → Envoy → Route53 → CloudFront. **Total: 143ms avg, 145ms P99** (5ms buffer under 150ms SLO).
 
@@ -1801,13 +1818,13 @@ Critical path is RTB's 100ms (parallel, not additive).
 
 ### Multi-Region Deployment
 
-**4 AWS Regions** ([Part 4's topology](/blog/ads-platform-part-4-production/#multi-region-deployment-and-failover)):
+**4 AWS Regions** (the topology of [Production Operations: Fraud, Multi-Region & Operational Excellence](@/blog/2025-11-02/index.md#multi-region-deployment-and-failover)):
 - **us-east-1** (Primary US): 40% of traffic (400K QPS)
 - **us-west-2** (Secondary US): 20% of traffic (200K QPS)
 - **eu-west-1** (EU Primary): 30% of traffic (300K QPS)
 - **ap-southeast-1** (Asia Primary): 10% of traffic (100K QPS)
 
-Each region is provisioned at 150% of its normal traffic (Part 1's 1.5M QPS platform capacity): 20% standby for its paired region's overflow (Part 4) plus 30% for bursts and rolling deployments. A failed region's full load still exceeds its partner's spare capacity, so the partner degrades gracefully while auto-scaling catches up.
+Each region is provisioned at 150% of its normal traffic, the 1.5M QPS platform capacity of [Real-Time Ads Platform: System Foundation & Latency Engineering](@/blog/2025-10-15/index.md): 20% standby for its paired region's overflow, as in [Production Operations: Fraud, Multi-Region & Operational Excellence](@/blog/2025-11-02/index.md#multi-region-deployment-and-failover), plus 30% for bursts and rolling deployments. A failed region's full load still exceeds its partner's spare capacity, so the partner degrades gracefully while auto-scaling catches up.
 
 **Traffic Routing:**
 - **GeoDNS** (Route 53): Routes clients to nearest region
@@ -1816,11 +1833,11 @@ Each region is provisioned at 150% of its normal traffic (Part 1's 1.5M QPS plat
 
 **Data Replication:**
 - **CockroachDB**: Multi-region survival goal (survives 1 region loss)
-- **Valkey**: Region-local clusters; budget counters are not replicated across regions
+- **Valkey**: Region-local clusters, with budget counters kept in their region (no cross-region replication)
 
 **Per-Region Deployment:**
 
-**Region: us-east-1** (400K QPS normal traffic, 600K QPS capacity; 40% of every pool)
+**Region: us-east-1** (400K QPS normal traffic, 600K QPS capacity, 40% of every pool)
 
 **Kubernetes Cluster**: ~410-470 nodes
 - Ad Server: 120 pods (3.3K QPS per pod at normal load, 5K at capacity)
@@ -1831,7 +1848,7 @@ Each region is provisioned at 150% of its normal traffic (Part 1's 1.5M QPS plat
 - Other services: 360-420 pods (Auction 60, Integrity Check 240-300, Feature Store 60)
 
 **Data Layer**:
-- CockroachDB: 15-20 nodes (raft replicas)
+- CockroachDB: 15-20 nodes (Raft replicas)
 - Valkey Cluster: 16 nodes (8 primaries + 8 replicas)
 
 **Observability**: 10 nodes (Prometheus, Grafana)
@@ -1854,7 +1871,7 @@ Each region is provisioned at 150% of its normal traffic (Part 1's 1.5M QPS plat
 
 **Hedge Request Cost Impact:**
 
-From [Part 1's Defense Strategy 3](/blog/ads-platform-part-1-foundation-architecture/#p99-tail-latency-defense-the-unacceptable-tail), hedge requests are configured for User Profile Service to protect against network jitter.
+Following Defense Strategy 3 of [Real-Time Ads Platform: System Foundation & Latency Engineering](@/blog/2025-10-15/index.md#p99-tail-latency-defense-the-unacceptable-tail), hedge requests are configured for User Profile Service to protect against network jitter.
 
 **Additional infrastructure cost:**
 - **Baseline User Profile capacity**: 150 pods across 4 regions (60 in us-east-1)
@@ -1865,17 +1882,17 @@ From [Part 1's Defense Strategy 3](/blog/ads-platform-part-1-foundation-architec
 **Total deployment cost impact:**
 - User Profile represents ~5% of total compute (900 of ~17,500-19,900 vCPUs in the resource table)
 - 5% increase on 5% = **~0.25% total infrastructure cost increase**
-- **Trade-off justification**: This marginal cost (~0.25% infrastructure budget) buys 30-40% P99.9 latency reduction on critical User Profile path, preventing revenue loss from SLO violations
+- **Trade-off justification**: This marginal cost (~0.25% infrastructure budget) buys a 30-40% tail latency reduction on the critical User Profile path, preventing revenue loss from SLO violations
 
 **Why this is cost-effective:**
 - User Profile reads are cache-heavy (60% L1 hit, 25% L2 hit): additional load costs < 1ms per hedged request
 - Client-side only implementation: requires only gRPC client configuration, no server architecture changes
 - Preventing P99.9 tail latency violations (which could push total latency >200ms mobile timeout) protects revenue on high-value traffic
-- Production-validated: 30-40% P99.9 improvement at Google, Global Payments, and Grafana
+- Reported results: about 40% at P99.9 in Google's tied-request measurement, about 30% at P99 at Global Payments, and 45% on tail latency in Grafana Tempo 1.1
 
 **Implementation requirements:**
 
-gRPC native hedging configuration (from [Part 1](/blog/ads-platform-part-1-foundation-architecture/#p99-tail-latency-defense-the-unacceptable-tail)):
+gRPC native hedging configuration (from [Real-Time Ads Platform: System Foundation & Latency Engineering](@/blog/2025-10-15/index.md#p99-tail-latency-defense-the-unacceptable-tail)):
 - Service configuration specifies maximum attempts (2 = primary + one hedge)
 - Hedging delay set to P95 latency threshold (3ms for User Profile Service)
 - Service allowlist restricts hedging to read-only, idempotent methods only (UserProfileService, FeatureStoreService)
@@ -1900,29 +1917,33 @@ Service mesh integration (Linkerd/Istio):
 **Cache coherence trade-off:**
 - Accept up to 60-second staleness from L1 in-process cache inconsistency between replicas
 - For critical updates (GDPR opt-out, account suspension), implement active invalidation via L2 cache eviction events
-- This is fundamental distributed caching challenge, not specific to hedging
+- This is a general distributed caching problem that hedging inherits
 
 **Server-side requirements:**
 - Implement cooperative cancellation handling (check cancellation token and abort work)
 - Ensures canceled requests release resources (cache locks, DB connections, CPU)
-- Without proper cancellation handling, compute cost remains 2× instead of achieving ~1× target
+- Without proper cancellation handling, compute cost stays at 2× against the ~1× target
 
 ---
 
-## Validating Against Part 1 Requirements
+## Validating Against the Original Requirements
 
-Let's verify the final architecture meets the requirements established in Part 1.
+This section checks the final architecture against the requirements established in [Real-Time Ads Platform: System Foundation & Latency Engineering](@/blog/2025-10-15/index.md).
 
 ### Requirement 1: Latency (150ms P95 SLO)
 
-**Target from [Part 1](/blog/ads-platform-part-1-foundation-architecture/#latency-budget-decomposition):** ≤150ms P95 latency, mobile timeout at 200ms
+**Target from [Real-Time Ads Platform: System Foundation & Latency Engineering](@/blog/2025-10-15/index.md#latency-budget-decomposition):** ≤150ms P95 latency, mobile timeout at 200ms
 
 **Achieved:**
-- **Average**: 143ms (5ms edge + 10ms user profile + 5ms fraud + 100ms RTB + 8ms auction and budget + 15ms network)
+- **Average**: 143ms (10ms network + 5ms gateway + 10ms user profile + 5ms integrity check + 100ms RTB + 8ms auction and budget + 5ms response)
 - **P99**: 145ms (5ms buffer to SLO)
 - **Breakdown by component:**
 
-| Component | Budget (Part 1) | Achieved (Part 5) | Status |
+The Budget column comes from [Real-Time Ads Platform: System Foundation & Latency Engineering](@/blog/2025-10-15/index.md#latency-budget-decomposition), and the Achieved column holds this post's design estimates.
+
+<div class="illustrative">
+
+| Component | Budget | Achieved | Status |
 |-----------|----------------|-------------------|--------|
 | Edge (CDN + LB) | 10ms | 5ms | Under budget |
 | Gateway (Auth + Rate Limit) | 5ms | 4ms | Under budget |
@@ -1936,37 +1957,39 @@ Let's verify the final architecture meets the requirements established in Part 1
 | Response Serialization | 5ms | 5ms | On budget |
 | **Total** | **150ms** | **143ms avg, 145ms P99** | **Met** |
 
+</div>
+
 **Key enablers:**
 - ZGC: Eliminated 41-55ms GC pauses (now <2ms)
 - gRPC: Saved 2-5ms per service call vs REST/JSON
 - Linkerd: 5-10ms overhead vs Istio's 15-25ms
-- Hedge requests: 30-40% P99.9 tail latency reduction on User Profile path ([Google 40%](https://cacm.acm.org/research/the-tail-at-scale/), [Global Payments 30%](https://aws.amazon.com/blogs/database/how-global-payments-inc-improved-their-tail-latency-using-request-hedging-with-amazon-dynamodb/)), protecting against network jitter (~0.25% infrastructure cost with circuit breaker safety)
+- Hedge requests: 30-40% tail latency reduction on User Profile path ([Google about 40% at P99.9](https://cacm.acm.org/research/the-tail-at-scale/), [Global Payments about 30% at P99](https://aws.amazon.com/blogs/database/how-global-payments-inc-improved-their-tail-latency-using-request-hedging-with-amazon-dynamodb/)), protecting against network jitter (~0.25% infrastructure cost with circuit breaker safety)
 
 ### Requirement 2: Scale (1M+ QPS)
 
-**Target from [Part 1](/blog/ads-platform-part-1-foundation-architecture/#horizontal-scaling-model):** Handle 1 million queries per second across all regions
+**Target from [Real-Time Ads Platform: System Foundation & Latency Engineering](@/blog/2025-10-15/index.md#horizontal-scaling-model):** Handle 1 million queries per second across all regions
 
 **Achieved:**
 - **Ad Server**: 300 instances × 5K QPS = 1.5M QPS capacity (50% headroom)
 - **Data Layer**:
-  - CockroachDB: 60 nodes × 20K QPS = 1.2M QPS
+  - CockroachDB: 60 nodes carry about 580K QPS of this read/write mix by the interpolation in the sizing model, against 120K-220K QPS of cache misses
   - Valkey: 20 primaries × 100K QPS = 2M QPS
-- **Multi-region**: 4 regions (us-east-1, us-west-2, eu-west-1, ap-southeast-1), each provisioned at 150% of its normal traffic (600K/300K/450K/150K QPS), which holds Part 4's 20% standby for a paired region's overflow
+- **Multi-region**: 4 regions (us-east-1, us-west-2, eu-west-1, ap-southeast-1), each provisioned at 150% of its normal traffic (600K/300K/450K/150K QPS), which holds the 20% standby of [Production Operations: Fraud, Multi-Region & Operational Excellence](@/blog/2025-11-02/index.md#multi-region-deployment-and-failover) for a paired region's overflow
 
 **Validation:**
-- Peak traffic: 1.5M QPS during Black Friday (50% over baseline)
-- Auto-scaling: HPA scales from 200 to 400 pods in 3 minutes
+- Peak traffic: a Black Friday-scale peak of 1.5M QPS (50% over baseline)
+- Auto-scaling: HPA is expected to scale from 200 to 400 pods in 3 minutes
 - Regional failover: Route53 health checks fail a region over after 90 seconds, and DNS caches move 95% of clients within another 90 seconds
 
 ### Requirement 3: Financial Accuracy (≤1% Budget Variance)
 
-**Target from [Part 1](/blog/ads-platform-part-1-foundation-architecture/#architectural-drivers-the-four-non-negotiables):** Achieve ≤1% billing accuracy for all advertiser spend
+**Target from [Real-Time Ads Platform: System Foundation & Latency Engineering](@/blog/2025-10-15/index.md#architectural-drivers-the-four-non-negotiables):** Achieve ≤1% billing accuracy for all advertiser spend
 
 **Achieved:**
 - **Atomic operations**: Valkey Lua scripts provide lock-free budget deduction
 - **Audit trail**: CockroachDB HLC timestamps ensure linearizable ordering
 - **Reconciliation**: Hourly job compares Valkey counters vs CockroachDB ledger
-- **Measured variance**: 0.3% overspend at P99 (3× better than requirement)
+- **Expected variance**: 0.3% overspend at P99, a design estimate 3× inside the requirement
 
 **Key enablers:**
 - Atomic DECRBY prevents race conditions (vs optimistic locking with retries)
@@ -1975,33 +1998,33 @@ Let's verify the final architecture meets the requirements established in Part 1
 
 ### Requirement 4: Availability (99.9% Uptime)
 
-**Target from [Part 1](/blog/ads-platform-part-1-foundation-architecture/#architectural-drivers-the-four-non-negotiables):** Maintain 99.9%+ availability (43 minutes downtime/month)
+**Target from [Real-Time Ads Platform: System Foundation & Latency Engineering](@/blog/2025-10-15/index.md#architectural-drivers-the-four-non-negotiables):** Maintain 99.9%+ availability (43 minutes downtime/month)
 
 **Achieved:**
-- **Measured uptime**: 99.95% (22 minutes downtime/month)
+- **Target uptime**: 99.95% (22 minutes downtime/month)
 - **Multi-region**: Paired regions with 20% standby survive full region failure in degraded mode
 - **Zero-downtime deployments**: Kubernetes rolling updates with PodDisruptionBudget
 - **Graceful degradation**: RTB timeout triggers fallback to internal ads (65% revenue vs 100% loss)
 
 **Validation:**
-- Failure-injection testing: Killed entire us-east-1 region, traffic shifted to us-west-2 in 3 minutes
-- No user-visible errors during deployment of 47 service updates in November
+- Failure-injection test: kill the entire us-east-1 region and expect traffic to shift to us-west-2 within 3 minutes
+- Target: no user-visible errors across a month of rolling service updates
 
 ### Requirement 5: Revenue Maximization
 
-**Target from [Part 1](/blog/ads-platform-part-1-foundation-architecture/#critical-path-and-dual-source-architecture):** Dual-source architecture (internal ML + external RTB) for maximum fill rate and eCPM
+**Target from [Real-Time Ads Platform: System Foundation & Latency Engineering](@/blog/2025-10-15/index.md#critical-path-and-dual-source-architecture):** Dual-source architecture (internal ML + external RTB) for maximum fill rate and eCPM
 
 **Achieved:**
 - **Single-source (RTB-only or ML-only) earns 30-48% less revenue**
-- **~100% fill rate** (99.8% measured): Graceful degradation ensures every request gets an ad (house ads as last resort)
+- **~100% fill rate** (99.8% target): Graceful degradation ensures every request gets an ad (house ads as last resort)
 - **eCPM optimization**: Unified auction compares internal ML-scored ads against external RTB bids
 
-**Measured results:**
+**Expected results (illustrative values):**
 - Average eCPM: $3.20 (vs $2.20 for RTB-only baseline)
 - Fill rate: 99.8% (0.2% dropped due to fraud/malformed requests)
 - Revenue per 1M impressions: $3,200 vs $2,200 (45% lift)
 
-**All [Part 1](/blog/ads-platform-part-1-foundation-architecture/) requirements met or exceeded.**
+**On these design estimates, every requirement of [Real-Time Ads Platform: System Foundation & Latency Engineering](@/blog/2025-10-15/index.md) is met or exceeded.**
 
 ---
 
@@ -2011,17 +2034,17 @@ Let's verify the final architecture meets the requirements established in Part 1
 
 This series took you from abstract requirements to a concrete, production-ready system:
 
-**[Part 1](/blog/ads-platform-part-1-foundation-architecture/)** asked "What makes a real-time ads platform hard?" and answered with latency budgets, P99 tail defense, and graceful degradation patterns.
+**[Real-Time Ads Platform: System Foundation & Latency Engineering](@/blog/2025-10-15/index.md)** asked "What makes a real-time ads platform hard?" and answered with latency budgets, P99 tail defense, and graceful degradation patterns.
 
-**[Part 2](/blog/ads-platform-part-2-rtb-ml-pipeline/)** solved "How do we maximize revenue?" with the dual-source architecture: parallelizing ML (65ms) and RTB (100ms), which avoids the 30-48% revenue loss of single-source approaches.
+**[Dual-Source Revenue Engine: OpenRTB & ML Inference Pipeline](@/blog/2025-10-20/index.md)** solved "How do you maximize revenue?" with the dual-source architecture: parallelizing ML (65ms) and RTB (100ms), which avoids the 30-48% revenue loss of single-source approaches.
 
-**[Part 3](/blog/ads-platform-part-3-data-revenue/)** answered "How do we serve 1M+ QPS with sub-10ms reads?" with L1/L2/L3 cache hierarchy achieving 78-88% hit rates and distributed budget pacing with ≤1% variance.
+**[Caching, Auctions & Budget Control: Revenue Optimization at Scale](@/blog/2025-10-26/index.md)** answered "How do you serve 1M+ QPS with sub-10ms reads?" with L1/L2/L3 cache hierarchy achieving 78-88% hit rates and distributed budget pacing with ≤1% variance.
 
-**[Part 4](/blog/ads-platform-part-4-production/)** addressed "How do we run this in production?" with fraud detection, multi-region failover, zero-downtime deployments, and failure-injection testing.
+**[Production Operations: Fraud, Multi-Region & Operational Excellence](@/blog/2025-11-02/index.md)** addressed "How do you run this in production?" with fraud detection, multi-region failover, zero-downtime deployments, and failure-injection testing.
 
-**Part 5 (this post)** delivered "What specific technologies should we use?" with:
+**This post** answered "Which specific technologies should you use?" with:
 - **Java 21 + ZGC** for <2ms GC pauses (vs G1GC's 41-55ms)
-- **Envoy Gateway + Linkerd** for 4ms + 5-10ms overhead (vs 10ms + 15-25ms alternatives)
+- **Envoy Gateway + Linkerd** for 4ms + 5-10ms overhead (vs 10-15ms + 15-25ms for Kong + Istio)
 - **CockroachDB** for 2-3× cost savings vs DynamoDB at 1M+ QPS
 - **Valkey** for atomic budget operations with 0.8ms P99 latency
 - **Tecton** for managed feature store with <10ms P99
@@ -2041,7 +2064,7 @@ Three non-technical gates shape the critical path:
 
 - **Financial System Gradual Ramp (6 months):** Standard canary deployment is too risky for financial systems where billing errors destroy advertiser trust. Shadow traffic validation (2-3 weeks) followed by progressive ramp (1% → 100% over 5 months) with weekly billing reconciliation is required.
 
-**Critical path:** technical build (9-12 months) + gradual ramp (6 months) = 15-18 months. Technical implementation (infrastructure, ML pipeline, RTB integration) takes 9-12 months; DSP legal and SOC 2 run alongside it (one DSP batch plus SOC 2 back to back is about 6 months) and must both close before the ramp starts. The ramp cannot start before the system exists, and it cannot be compressed. Engineering velocity doesn't accelerate legal negotiations or financial system validation: a build faster than ~6 months would leave the legal gates on the critical path.
+**Critical path:** technical build (9-12 months) + gradual ramp (6 months) = 15-18 months. Technical implementation (infrastructure, ML pipeline, RTB integration) takes 9-12 months. DSP legal and SOC 2 run alongside it (one DSP batch plus SOC 2 back to back is about 6 months) and must both close before the ramp starts. The ramp cannot start before the system exists, and it cannot be compressed. Engineering velocity doesn't accelerate legal negotiations or financial system validation: a build faster than ~6 months would leave the legal gates on the critical path.
 
 ### Key Learnings
 
@@ -2055,28 +2078,28 @@ Running a heavy gateway plus a heavy mesh (e.g., Kong + Istio) doubles operation
 DynamoDB is cost-effective at low QPS but becomes expensive at 1M+ QPS. CockroachDB's upfront complexity pays off with 2-3× savings (post-Nov 2024 pricing).
 
 **4. Graceful degradation prevents catastrophic failure**
-The RTB 120ms hard timeout (from [Part 1's P99 defense](/blog/ads-platform-part-1-foundation-architecture/#p99-tail-latency-defense-the-unacceptable-tail)) means 1% of traffic loses about 35% of revenue, but prevents 100% loss from timeouts. Better to serve a guaranteed ad than wait for a perfect bid that never arrives.
+The RTB 120ms hard timeout (from the P99 defense of [Real-Time Ads Platform: System Foundation & Latency Engineering](@/blog/2025-10-15/index.md#p99-tail-latency-defense-the-unacceptable-tail)) means 1% of traffic loses about 35% of revenue, but prevents 100% loss from timeouts. Better to serve a guaranteed ad than wait for a perfect bid that never arrives.
 
 **5. Production validation matters more than benchmarks**
-Netflix validated ZGC at scale. LinkedIn adopted Valkey. These real-world validations gave confidence in technology choices.
+Netflix validated Generational ZGC at scale. AWS and Google Cloud run Valkey as managed services. These real-world validations gave confidence in technology choices.
 
 ### Final Thoughts
 
 Building a 1M+ QPS ads platform is a systems engineering challenge: no single technology is a silver bullet. Success comes from:
-- **Clear requirements** ([Part 1's](/blog/ads-platform-part-1-foundation-architecture/) latency budgets, availability targets)
-- **Advanced architecture** ([Part 2's](/blog/ads-platform-part-2-rtb-ml-pipeline/) dual-source parallelization)
-- **Careful data layer design** ([Part 3's](/blog/ads-platform-part-3-data-revenue/) cache hierarchy, atomic operations)
-- **Production discipline** ([Part 4's](/blog/ads-platform-part-4-production/) fraud detection, failure-injection testing)
-- **Validated technology choices** (Part 5's concrete stack)
+- **Clear requirements** (the latency budgets and availability targets of [Real-Time Ads Platform: System Foundation & Latency Engineering](@/blog/2025-10-15/index.md))
+- **Advanced architecture** (the dual-source parallelization of [Dual-Source Revenue Engine: OpenRTB & ML Inference Pipeline](@/blog/2025-10-20/index.md))
+- **Careful data layer design** (the cache hierarchy and atomic operations of [Caching, Auctions & Budget Control: Revenue Optimization at Scale](@/blog/2025-10-26/index.md))
+- **Production discipline** (the fraud detection and failure-injection testing of [Production Operations: Fraud, Multi-Region & Operational Excellence](@/blog/2025-11-02/index.md))
+- **Validated technology choices** (the concrete stack of this post)
 
-You now have a complete blueprint: from requirements to deployed system. The architecture is production-ready, battle-tested by similar platforms (Netflix, LinkedIn, Uber validations), and cost-optimized (60% compute efficiency, 2-3× database savings at scale).
+You now have a complete blueprint: from requirements to deployed system. The architecture is built from components proven in production elsewhere (Generational ZGC at Netflix, managed Valkey on AWS and Google Cloud), and it is cost-optimized (60% compute efficiency, 2-3× database savings at scale).
 
 **What Made This Worth Building**
 
-[Part 1](/blog/ads-platform-part-1-foundation-architecture/) framed this as a [cognitive workout](https://www.psychologytoday.com/us/blog/the-digital-self/202312/new-years-resolution-go-to-ais-cognitive-gym): training engineering thinking through complex constraints. After five posts, that framing holds. The constraints forced specific disciplines: latency budgeting trained decomposition (150ms split across 15-20 components), financial accuracy forced consistency modeling (strong vs eventual), and massive coordination demanded failure handling (graceful degradation when DSPs timeout). These skills (decomposing budgets, modeling consistency, designing for failure) don't get commoditized by better AI tools.
+[Real-Time Ads Platform: System Foundation & Latency Engineering](@/blog/2025-10-15/index.md) framed this as a [cognitive workout](https://www.psychologytoday.com/us/blog/the-digital-self/202312/new-years-resolution-go-to-ais-cognitive-gym): training engineering thinking through complex constraints. After five posts, that framing holds. The constraints forced specific disciplines: latency budgeting trained decomposition (150ms split across 15-20 components), financial accuracy forced consistency modeling (strong vs eventual), and massive coordination demanded failure handling (graceful degradation when DSPs timeout). These skills (decomposing budgets, modeling consistency, designing for failure) don't get commoditized by better AI tools.
 
 **For Builders**
 
-If you're building a real-time ads platform: start with latency budgets (decompose 150ms P95 before writing code), model consistency requirements (budgets need strong consistency, profiles tolerate eventual), design for failure from day one (circuit breakers are core architecture, not hardening), and plan for non-technical gates (start DSP legal and SOC 2 at kickoff so they finish inside the build, then budget 6 months of gradual ramp: 15-18 months total).
+If you're building a real-time ads platform, start with latency budgets (decompose 150ms P95 before writing code) and model consistency requirements (budgets need strong consistency, profiles tolerate eventual). Design for failure from day one, with circuit breakers in the first architecture drawing, and plan for non-technical gates (start DSP legal and SOC 2 at kickoff so they finish inside the build, then budget 6 months of gradual ramp: 15-18 months total).
 
 This series gives you the blueprint. Now go build something real.

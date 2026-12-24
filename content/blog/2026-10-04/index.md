@@ -1,9 +1,9 @@
 +++
 authors = ["Yuriy Polyulya"]
 title = "One Bit per Dead Time"
-description = "A CPU metric cannot report more load than the pods can carry, so a twofold overload and a thirtyfold one draw the same first request for capacity. The Kubernetes autoscaler's source shows what it computes, and the arithmetic follows: it sizes an overload at most one multiplication per provisioning delay. At a 50% target that is one bit per dead time. At the API's default of 80%, a thirtyfold overload takes fifteen rounds."
+description = "A CPU metric cannot report more load than the pods can carry, so a twofold overload and a thirtyfold one draw the same first request for capacity. Write out what the Kubernetes autoscaler actually computes, and the arithmetic follows: it sizes an overload at most one multiplication per provisioning delay. At a target of half the request that is one bit per dead time. At the API's default target, a thirtyfold overload takes fifteen rounds."
 date = 2026-10-04
-updated = 2026-12-13
+updated = 2026-12-22
 slug = "capacity-in-arrears-part1-one-bit-per-dead-time"
 
 [taxonomies]
@@ -16,14 +16,14 @@ series_order = 1
 series_title = "Capacity in Arrears: Autoscaling Under Dead Time, Saturated Metrics, and Retry Debt"
 series_repo = "https://github.com/immediatus/experiments/tree/main/capacity-in-arrears"
 repo = "https://github.com/immediatus/experiments/blob/main/capacity-in-arrears/docs/part1-one-bit-per-dead-time.md"
-series_description = """<div class="series-lede">Once a service is overloaded, its CPU metric stops rising, and the autoscaler can no longer see how much capacity is missing.</div>A utilization metric is bounded by the capacity it reports on, so it reads the same at twice the load and at thirty times. This series follows one widely deployed autoscaler from its source code to its limits, and uses it to test four things engineers reasonably believe about a control loop. Each part works out what one belief leaves out. The results come from the controller's arithmetic and from simulations whose assumptions each part states."""
+series_description = """<div class="series-lede">Once a service is overloaded, its CPU metric stops rising, and the autoscaler can no longer see how much capacity is missing.</div>A utilization metric is bounded by the capacity it reports on, so it reads the same at twice the load and at thirty times. This series follows one widely deployed autoscaler from what it actually computes to its limits, and uses it to test four things engineers reasonably believe about a control loop. Each part works out what one belief leaves out. The results come from the controller's arithmetic and from simulations whose assumptions each part states."""
 +++
 
-Every pod on the dashboard reads 100% CPU. The replica count says 20 and holds, says 40 two minutes later and holds again, and two minutes after that says 80. Nobody has touched the autoscaler, and nothing is broken; it is doing what it was built to do, one step at a time. The engineer on call needs one number the dashboard cannot give: how much load is actually arriving.
+Every pod on the dashboard reads 100% CPU. The replica count says 20 and holds, says 40 two minutes later and holds again, and two minutes after that says 80. Nobody has touched the autoscaler, and nothing is broken. It is doing what it was built to do, one step at a time. The engineer on call needs one number the dashboard cannot give: how much load is actually arriving.
 
 The autoscaler cannot answer it either. That inability is the subject of this post.
 
-The numbers above come from a model of an ordinary service, which this series calls the specimen and uses in all four parts. Ten pods sit behind the Kubernetes Horizontal Pod Autoscaler, scaling on CPU at a 50% target. Each pod may use one core and serves a hundred requests a second at full use. A new pod takes 90 seconds from the order to its first served request, the provisioning window [The Phase MAPE-K Usually Skips](@/blog/2026-08-05/index.md) used for the time from a scaling decision to a new instance being live, kept here so the two results can be compared. Then traffic jumps to ten times its usual rate.
+The numbers above come from a model of an ordinary service, which this series calls the specimen and uses in all four parts. Ten pods sit behind the Kubernetes Horizontal Pod Autoscaler, scaling on CPU at a 50% target. Each pod may use one core and serves a hundred requests a second at full use. A new pod takes 90 seconds from the order to its first served request. [The Phase MAPE-K Usually Skips](@/blog/2026-08-05/index.md) used the same 90 seconds for the time from a scaling decision to a new instance being live, and the value is kept here so the two results can be compared. Then traffic jumps to ten times its usual rate.
 
 In that model the replica count roughly doubles every two minutes, from 20 to more than 300. Capacity catches up with demand after 345 seconds, and the count keeps climbing anyway, because a backlog piled up while capacity was short. It peaks at 317 pods, where 100 would have done the job.
 
@@ -46,24 +46,24 @@ The same pattern shows up in ordinary operations. A launch, a retry storm after 
 
 where:
 
-- {% katex() %}\tau{% end %} - the dead time, from ordering a pod to its first served request; 90 seconds in the specimen
-- {% katex() %}k{% end %} - the size of an overload, as a multiple of the load before it; {% katex() %}K{% end %} when it is drawn at random
-- {% katex() %}u^\ast{% end %} and {% katex() %}\rho{% end %} - the utilization target and the utilization a service actually runs at
-- {% katex() %}\ell{% end %} and {% katex() %}r{% end %} - a pod's CPU limit and CPU request
-- {% katex() %}g = \ell/(r\,u^\ast){% end %} - the growth factor: the most the controller can multiply its ready pods by in one round
-- {% katex() %}W{% end %} and {% katex() %}w = W/\tau{% end %} - the downscale stabilization window, and the same window measured in dead times
-- {% katex() %}T{% end %}, {% katex() %}c{% end %} and {% katex() %}D = T/c{% end %} - a backlog threshold in messages per pod, the rate of one pod, and the standing delay every message waits at rest
-- {% katex() %}\Phi(w){% end %} - the standing delay, in dead times, a backlog loop with window {% katex() %}w{% end %} needs to rest
-- {% katex() %}A{% end %} and {% katex() %}A_{\text{fail}}{% end %} - the retry amplification: units of work per first attempt once every attempt fails, and the same quantity whatever sets it, retry counts, budgets or limiters
-- {% katex() %}\lambda{% end %}, {% katex() %}C{% end %}, {% katex() %}\tau_{\text{out}}{% end %} and {% katex() %}\Delta{% end %} - demand, capacity, the client timeout and the length of a spike
-- {% katex() %}M{% end %} and {% katex() %}b{% end %} - a replica ceiling and an admission bound in seconds of capacity
-- L1 · Bound, L2 · Fit and L3 · Estimate - the tag on each claim: a proof or a cited fact, a judgment or approximation the text argues for, and a worked example computed from the model; each part's ledger names the layer of every law it records
+- {% katex() %}\tau{% end %}: the dead time, from ordering a pod to its first served request, 90 seconds in the specimen
+- {% katex() %}k{% end %}: the size of an overload, as a multiple of the load before it, written {% katex() %}K{% end %} when it is drawn at random
+- {% katex() %}u^\ast{% end %} and {% katex() %}\rho{% end %}: the utilization target and the utilization a service actually runs at
+- {% katex() %}\ell{% end %} and {% katex() %}r{% end %}: a pod's CPU limit and CPU request
+- {% katex() %}g = \ell/(r\,u^\ast){% end %}: the growth factor, the most the controller can multiply its ready pods by in one round
+- {% katex() %}W{% end %} and {% katex() %}w = W/\tau{% end %}: the downscale stabilization window, and the same window measured in dead times
+- {% katex() %}T{% end %}, {% katex() %}c{% end %} and {% katex() %}D = T/c{% end %}: a backlog threshold in messages per pod, the rate of one pod, and the standing delay every message waits at rest
+- {% katex() %}\Phi(w){% end %}: the standing delay, in dead times, a backlog loop with window {% katex() %}w{% end %} needs to rest
+- {% katex() %}A{% end %} and {% katex() %}A_{\text{fail}}{% end %}: the retry amplification, in units of work per first attempt once every attempt fails, and the same quantity whatever sets it, whether retry counts, budgets or limiters
+- {% katex() %}\lambda{% end %}, {% katex() %}C{% end %}, {% katex() %}\tau_{\text{out}}{% end %} and {% katex() %}\Delta{% end %}: demand, capacity, the client timeout and the length of a spike
+- {% katex() %}M{% end %} and {% katex() %}b{% end %}: a replica ceiling and an admission bound in seconds of capacity
+- B · Bound, F · Fit and E · Estimate: the tag on each claim, meaning a proof or a cited fact, a judgment or approximation the text argues for, and a worked example computed from the model. Each part's ledger names the layer of every law it records
 
 </details>
 
 ## What a Loop Cannot Know
 
-This series takes one widely deployed autoscaler and asks four questions about it, one per part. Each question names something the loop cannot know from its own signal, and the part that asks it prices the belief that lets engineers forget it. This post answers the first question; the other three are still open when it ends.
+This series takes one widely deployed autoscaler and asks four questions about it, one per part. Each question names something the loop cannot know from the signal it reads, and the part that asks it works out what the belief hiding that gap costs. This post answers the first question, and the other three are still open when it ends.
 
 1. **Size.** A utilization metric cannot report more load than the pods can carry. What does the loop do when the load it must size exceeds anything its metric can show?
 2. **Time.** A loop driven by a backlog reacts to work that has already waited. What does a stabilization window, added to stop flapping, do to such a loop?
@@ -92,15 +92,20 @@ flowchart LR
 
 <figcaption>Where each question reads the loop. Three questions read a different signal into the same controller: utilization from the pods, the backlog from the queue, and first attempts from the clients. The fourth follows the work the loop cannot serve while new pods are on order, and the dashed edge is the path by which that work returns as more demand.</figcaption>
 
-Each part has four beats: a belief an engineer can reasonably hold, with evidence that the belief is held; the mechanism as it actually runs, read from source; a law and the range where it holds; and the bill: what the law costs, when the advice reverses, and which observation on a real cluster would prove it wrong.
+Each part has four beats:
+
+1. a belief an engineer can reasonably hold, with evidence that the belief is held,
+2. the mechanism as it actually runs, past any summary of it,
+3. a law and the range where it holds,
+4. the bill: what the law costs, when the advice reverses, and which observation on a real cluster would prove it wrong.
 
 The specimen, Kubernetes at tag v1.34.0, supplies the evidence for the argument. Every result is stated for the class of controller it belongs to: a sampled, quantized ratio controller acting through a provisioning delay. Each result is then shown on the controller most engineers already run.
 
-Every number in this post comes from executed code. A plain port of the controller's calculation, read from the v1.34.0 source and checked against eight test cases from the upstream Kubernetes test suite, drives a fluid model of the service. Each figure states the assumptions that produce it. The times, counts and ratios the model prints belong to this specimen and illustrate the laws, and no cluster was measured to get them. What carries over is the laws themselves, and the direction in which each assumption moves the numbers.
+Every number in this post comes from executed code. A plain port of the controller's calculation in Kubernetes 1.34, checked against eight test cases from the Kubernetes test suite, drives a fluid model of the service. Each figure states the assumptions that produce it. The times, counts and ratios the model prints belong to this specimen and illustrate the laws, and no cluster was measured to get them. What carries over is the laws themselves, and the direction in which each assumption moves the numbers.
 
 ## The Belief: the Metric Measures Load
 
-{{ layer(n=1, type="Bound", id="the-api-default-is-eighty") }}When a HorizontalPodAutoscaler is created without naming a metric, the API fills one in. It picks CPU utilization with a target of 80%. The constant is `DefaultCPUUtilization = 80`, in `pkg/apis/autoscaling/annotations.go`. The comment beside it says it applies "provided no other metrics are present"{{ cite(ref="1", title="The Kubernetes Authors (2025). kubernetes/kubernetes v1.34.0, pkg/apis/autoscaling and pkg/controller/podautoscaler") }}. A default records what the designers expect most users to want. This one says: watch how busy the pods are, and keep them about four-fifths busy.
+{{ layer(n=1, type="Bound", id="the-api-default-is-eighty") }}When a HorizontalPodAutoscaler is created without naming a metric, the API fills one in. It picks CPU utilization with a target of 80%, a default that Kubernetes 1.34 applies "provided no other metrics are present"{{ cite(ref="1", title="The Kubernetes Authors (2025). Kubernetes, release 1.34") }}. A default applies to every autoscaler created without a metric, and this one says: watch how busy the pods are, and keep them about four-fifths busy.
 
 That choice rests on a reasonable belief. A busier pod means more work is arriving. If utilization doubles, roughly twice the work is arriving, so roughly twice the pods are needed. The metric is read as a measurement of load. The target is read as a cost setting: run hotter to pay for fewer pods, or run cooler to keep headroom.
 
@@ -112,17 +117,17 @@ The documentation states the rule in the same spirit. Its algorithm section open
 
 {{ layer(n=1, type="Bound", id="rolik-volkov-read-it-as") }}Published work reads the controller the same way. Rolik and Volkov study the over-regulation seen in horizontal pod autoscaling. They model it as a proportional regulator in a feedback loop with delay, and test proportional-integral-derivative designs against it{{ cite(ref="3", title="Rolik, O. & Volkov, V. (2024). Method of horizontal pod scaling in Kubernetes to omit overregulation, Information, Computing and Intelligent Systems, No. 5, 55-67") }}. Their abstract names the problem as "the over-regulation effect that occurs under certain conditions by horizontal pod autoscaling".
 
-Below saturation the belief holds well. If the metric can report the load, the ratio rule computes the right count in one step: a service at 100% of a 50% target on ten pods needs twenty, and the rule asks for twenty. The model confirms it. With the CPU limit set a hundred times above the request, so that the metric never saturates, a twofold, tenfold and thirtyfold step each peak at exactly the pods needed. The proportional reading of the controller is accurate in that regime.
+Below saturation the belief holds well. If the metric can report the load, the ratio rule computes the right count in one step: ten pods reading 100% against a 50% target need twenty, and the rule asks for twenty. The model confirms it. With the CPU limit set a hundred times above the request, so that the metric never saturates, a twofold, tenfold and thirtyfold step each peak at exactly the pods needed. The proportional reading of the controller is accurate in that regime.
 
 Two things are left out. The one-line formula is not the calculation the controller runs, and the metric it divides by has a ceiling. The first bears on stability, and the second on everything else in this post.
 
 ## The Rule Everyone Quotes and the Rule That Runs
 
-The documentation does not hide the difference. Below the formula, in prose, it describes how pods that are not yet ready are set aside before the ratio is computed, and how pods whose metrics are missing are handled. The one-line rule is a summary. What follows is the calculation itself, read from `replica_calculator.go` and `horizontal.go` at v1.34.0{{ cite(ref="1", title="The Kubernetes Authors (2025). kubernetes/kubernetes v1.34.0, pkg/apis/autoscaling and pkg/controller/podautoscaler") }}.
+The documentation does not hide the difference. Below the formula, in prose, it describes how pods that are not yet ready are set aside before the ratio is computed, and how pods whose metrics are missing are handled. The one-line rule is a summary. What follows is the calculation itself, as Kubernetes 1.34 runs it{{ cite(ref="1", title="The Kubernetes Authors (2025). Kubernetes, release 1.34") }}.
 
 - {{ layer(n=1, type="Bound", id="pods-are-sorted-into-groups") }}**Grouping.** Every pod the autoscaler targets is sorted into a group before any arithmetic happens. Pods being deleted and failed pods are ignored, pending pods count as unready, and pods with no metric count as missing. For CPU, a running pod also counts as unready while it is inside its initialization period and either reports not-ready or has not yet produced a full metric window since it became ready.
-- {{ layer(n=1, type="Bound", id="the-ratio-uses-ready-pods") }}**The ratio.** The usage ratio comes from the ready pods only: their summed usage over their summed requests, truncated to a whole percentage, divided by the target. With no unready or missing pods, the answer is `ceil(usageRatio × readyPodCount)`. The `currentReplicas` of the documentation is, in this branch of the code, the number of ready pods.
-- {{ layer(n=1, type="Bound", id="unready-pods-count-as-zero") }}**Unready pods on a scale-up.** If the ratio says scale up and some pods are not yet ready, those pods are added back with a usage of zero. The ratio is recomputed over all of them, and the new count is `ceil(newRatio × podsInTheCalculation)`. Missing metrics are treated the same way on a scale-up. On a scale-down they count as full use of their request.
+- {{ layer(n=1, type="Bound", id="the-ratio-uses-ready-pods") }}**The ratio.** The usage ratio comes from the ready pods only: their summed usage over their summed requests, truncated to a whole percentage, divided by the target. With no unready or missing pods, the answer is the usage ratio times the number of ready pods, rounded up. The current replica count in the documentation's formula is, on this path, the number of ready pods.
+- {{ layer(n=1, type="Bound", id="unready-pods-count-as-zero") }}**Unready pods on a scale-up.** If the ratio says scale up and some pods are not yet ready, those pods are added back with a usage of zero. The ratio is recomputed over all of them, and the new count is the new ratio times the number of pods in the calculation, rounded up. Missing metrics are treated the same way on a scale-up. On a scale-down they count as full use of their request.
 - {{ layer(n=1, type="Bound", id="direction-reversal-holds") }}**The hold.** If the recomputed ratio falls inside the tolerance, or points the other way from the first ratio, the controller keeps the current count. The default tolerance is 10% either side of the target.
 - {{ layer(n=1, type="Bound", id="limits-and-stabilization") }}**Limits.** Two limits apply afterwards on the default path. A scale-up in one sync may not exceed `max(2 × current, 4)` replicas. A scale-down is held to the highest recommendation of the last five minutes. The controller syncs every 15 seconds.
 
@@ -164,7 +169,7 @@ draw();window.addEventListener('resize',draw);var mq=window.matchMedia&&window.m
 </script>
 </div>
 
-{{ layer(n=1, type="Bound", id="walked-sync-reading") }}The ratio over the ready pods is 2 at every point of the sweep, and what the sync orders changes only through the pods not yet ready. With ten pods ready and nothing on order, the sync orders ten more and the count doubles. With six already on order, sixteen replicas in all, the ordered pods dilute the utilization over all pods to 62%, the recomputed count is 20, and the sync orders four. At eighteen replicas the dilution brings the ratio inside the tolerance band and the controller holds, two short of twice the ready pods. Beyond that, the recomputed ratio points downward while the first one points upward, and the direction rule holds as well: at forty replicas with ten ready the utilization over all pods is 25%, and nothing is ordered. Every pod on order reduces what the sync orders by one, so no sync ever takes the total past twice the ready pods.
+{{ layer(n=1, type="Bound", id="walked-sync-reading") }}The ratio over the ready pods is 2 at every point of the sweep, and what the sync orders changes only through the pods not yet ready. With ten pods ready and nothing on order, the sync orders ten more and the count doubles. With six already on order, sixteen replicas in all, the ordered pods dilute the utilization over all pods to 62%, the recomputed count is 20, and the sync orders four. At eighteen replicas the dilution brings the ratio inside the tolerance band and the controller holds, two short of twice the ready pods. Beyond that, the recomputed ratio points downward while the first one points upward, and the direction rule holds as well: at forty replicas with ten ready the utilization over all pods is 25%, and nothing is ordered. Since each ordered pod lowers the order by one, no sync can take the total past twice the ready pods.
 
 {{ layer(n=1, type="Bound", id="status-shows-the-original") }}The status reports a different number from the one the controller acts on. The documentation states that "the original value for the average utilization is reported back via the HorizontalPodAutoscaler status, without factoring in the not-yet-ready pods or missing metrics, even when the new usage ratio is used"{{ cite(ref="2", title="The Kubernetes Authors (2026). Horizontal Pod Autoscaling, Algorithm details, kubernetes.io documentation") }}. The number on the status is not the number the decision used. During the first round of an overload the status reads 100% while the decision runs on 62%, then 50%. An engineer reading the status sees a controller that ignores a saturated metric. The controller is in fact acting on a diluted one.
 
@@ -172,9 +177,9 @@ draw();window.addEventListener('resize',draw);var mq=window.matchMedia&&window.m
 
 ### What the Pull Requests Say It Was For
 
-{{ layer(n=1, type="Bound", id="pr-33593-purpose") }}The rule that unready pods count as zero arrived in 2016, in a change titled "HPA: Consider unready pods separately"{{ cite(ref="4", title="kubernetes/kubernetes pull request #33593 (2016). HPA: Consider unready pods separately") }}. Its description gives two reasons in its own words. Pods "frequently use extra CPU during initialization, so we want to consider them separately." The effect is that "unready pods cause the autoscaler to be a bit more conservative" in "anticipation of the new pods later becoming ready and handling load." The same description states the hold: a recomputation "cannot change the direction of the scale."
+{{ layer(n=1, type="Bound", id="pr-33593-purpose") }}The rule that unready pods count as zero arrived in 2016, in a change titled "HPA: Consider unready pods separately"{{ cite(ref="1", title="Kubernetes pull request #33593 (2016). HPA: Consider unready pods separately") }}. Its description gives two reasons. Pods "frequently use extra CPU during initialization, so we want to consider them separately." The effect is that "unready pods cause the autoscaler to be a bit more conservative" in "anticipation of the new pods later becoming ready and handling load." The same description states the hold: a recomputation "cannot change the direction of the scale."
 
-{{ layer(n=1, type="Bound", id="prs-2018-window") }}The rule about a full metric window came two years later, in two changes merged a week apart{{ cite(ref="5", title="kubernetes/kubernetes pull request #67252 (2018). Fix HPA sample sanitization") }}{{ cite(ref="6", title="kubernetes/kubernetes pull request #68068 (2018). Change CPU sample sanitization in HPA") }}. The first describes the failure it fixed. Pods that burn CPU while starting trigger a scale-up. When they become ready, their start-up usage triggers another one, "even though existing pods can handle work, no problem."
+{{ layer(n=1, type="Bound", id="prs-2018-window") }}The rule about a full metric window came two years later, in two changes merged a week apart{{ cite(ref="1", title="Kubernetes pull request #67252 (2018). Fix HPA sample sanitization") }}{{ cite(ref="1", title="Kubernetes pull request #68068 (2018). Change CPU sample sanitization in HPA") }}. The first describes the failure it fixed. Pods that burn CPU while starting trigger a scale-up. When they become ready, their start-up usage triggers another one, "even though existing pods can handle work, no problem."
 
 {{ layer(n=2, type="Fit", id="anticipating-capacity-ordered") }}Read together, these describe a controller designed to account for capacity it has already ordered. A pod that has been requested but is not yet serving is counted at zero usage, so the controller does not order it twice, a deliberate departure from the one-line rule. Neither description claims the design was meant to prevent instability under delay, and this post does not claim it either. The descriptions do say enough to explain why the instability of the next section never appears in the deployed controller.
 
@@ -190,10 +195,10 @@ N_{t+1} = N_t \cdot \frac{u_t}{u^\ast}, \qquad u_t = \frac{\lambda}{c\, N_{t-d}}
 
 where:
 
-- {% katex() %}\lambda{% end %} - the arriving load, in requests per second
-- {% katex() %}c{% end %} - the rate one pod serves at full use
-- {% katex() %}u^\ast{% end %} - the target utilization
-- {% katex() %}d{% end %} - how many sync periods old the serving count behind the metric is
+- {% katex() %}\lambda{% end %}: the arriving load, in requests per second
+- {% katex() %}c{% end %}: the rate one pod serves at full use
+- {% katex() %}u^\ast{% end %}: the target utilization
+- {% katex() %}d{% end %}: how many sync periods old the serving count behind the metric is
 
 Taking logarithms turns the product into a sum with no approximation. Let {% katex() %}x_t = \ln N_t - \ln N^\ast{% end %} be the deviation from the steady count {% katex() %}N^\ast = \lambda / (c\, u^\ast){% end %}. Then:
 
@@ -219,7 +224,7 @@ For d of 2 or more, the polynomial is monic with constant term 1, so the product
 
 </details>
 
-{{ layer(n=1, type="Bound", id="levin-may-condition") }}The general form of this equation carries a gain, {% katex() %}x_{t+1} = x_t - a\, x_{t-d}{% end %}. Levin and May gave the condition for its equilibrium to be asymptotically stable{{ cite(ref="7", title="Levin, S.A. & May, R.M. (1976). A note on difference-delay equations, Theoretical Population Biology 9, 178-187") }}. Liz and two coauthors restate it as a bound on the gain that shrinks with the delay{{ cite(ref="8", title="Liz, E., Tkachenko, V. & Trofimchuk, S. (2006). Global stability in discrete population models with delayed-density dependence, Mathematical Biosciences 199, 26-37") }}:
+{{ layer(n=1, type="Bound", id="levin-may-condition") }}The general form of this equation carries a gain, {% katex() %}x_{t+1} = x_t - a\, x_{t-d}{% end %}. Levin and May gave the condition for its equilibrium to be asymptotically stable{{ cite(ref="4", title="Levin, S.A. & May, R.M. (1976). A note on difference-delay equations, Theoretical Population Biology 9, 178-187") }}. Liz and two coauthors restate it as a bound on the gain that shrinks with the delay{{ cite(ref="5", title="Liz, E., Tkachenko, V. & Trofimchuk, S. (2006). Global stability in discrete population models with delayed-density dependence, Mathematical Biosciences 199, 26-37") }}:
 
 {% katex(block=true) %}
 a < 2\cos\!\left(\frac{d\,\pi}{2d+1}\right) = 2\sin\!\left(\frac{\pi}{2(2d+1)}\right)
@@ -231,7 +236,7 @@ The one-line rule has a gain of exactly 1. The bound is 2 at d = 0, 1 at d = 1, 
 
 <div style="margin:1.5em 0;">
 <canvas id="chart-stale" role="img" aria-label="Largest stable gain against staleness in sync periods. The exact bound falls from 2.000 at zero periods to 1.000 at one, 0.618 at two, 0.445 at three and 0.347 at four. The sufficient bound one over one plus d lies below it. The one-line rule has gain 1, which touches the exact bound at one period and lies above it from two periods on." style="width:100%;height:300px;display:block;"></canvas>
-<figcaption>The largest gain at which the stale ratio rule still settles, against how many sync periods old its replica count is. The rule's gain of 1 meets the exact bound at one stale period, where it oscillates forever, and exceeds it from two periods on, where it diverges. The sufficient bound, Proposition 22 of Self-Healing Without Connectivity, sits well inside the exact one.</figcaption>
+<figcaption>The largest gain at which the stale ratio rule still settles, against how many sync periods old its replica count is. The rule's gain of 1 meets the exact bound at one stale period, where it oscillates forever, and exceeds it from two periods on, where it diverges. The sufficient bound, Proposition 10 of Self-Healing Without Connectivity, sits well inside the exact one.</figcaption>
 <script>
 (function(){var S={"id":"chart-stale","h":300,"ml":[40,50],"mr":[14,16],"mt":24,"mb":42,"els":[{"t":"hline","y":1,"c":"a","w":2},{"t":"txt","x":4.3,"y":1,"s":"the one-line rule: gain 1","n":"rule: gain 1","al":"right","bl":"bottom","dy":-3,"c":"a","b":true},{"t":"line","pts":[[0,2.0],[1,1.0],[2,0.618],[3,0.445],[4,0.347]],"c":"b","mk":4},{"t":"line","pts":[[0,1.0],[1,0.5],[2,0.333],[3,0.25],[4,0.2]],"c":"g","dash":true,"mk":3,"open":true},{"t":"txt","x":0,"y":2.0,"s":"2.000","al":"left","bl":"bottom","dx":6,"dy":-2,"c":"b"},{"t":"txt","x":1,"y":1.0,"s":"1.000","al":"left","bl":"bottom","dx":6,"dy":-2,"c":"b"},{"t":"txt","x":2,"y":0.618,"s":"0.618","al":"left","bl":"bottom","dx":6,"dy":-2,"c":"b"},{"t":"txt","x":3,"y":0.445,"s":"0.445","al":"left","bl":"bottom","dx":6,"dy":-2,"c":"b"},{"t":"txt","x":4,"y":0.347,"s":"0.347","al":"left","bl":"bottom","dx":6,"dy":-2,"c":"b"},{"t":"txt","x":0.55,"y":1.62,"s":"exact bound, Levin and May","n":"exact bound","c":"b","bl":"bottom"},{"t":"txt","x":2.0,"y":0.05,"s":"sufficient bound 1/(1+d)","n":"sufficient 1/(1+d)","c":"g","bl":"bottom"},{"t":"txt","x":1.4,"y":1,"s":"on the edge: period 6","n":"","al":"left","bl":"bottom","dy":-5,"c":"ink"},{"t":"txt","x":3,"y":0.445,"s":"beyond it: diverges","n":"diverges","al":"center","bl":"bottom","dy":-26,"c":"ink"}],"X":{"lo":-0.2,"hi":4.3,"ticks":[[0,"0"],[1,"1"],[2,"2"],[3,"3"],[4,"4"]],"title":"sync periods of staleness, d","ntitle":"staleness d (syncs)"},"Y":{"lo":0,"hi":2.2,"ticks":[[0,"0"],[0.5,"0.5"],[1,"1.0"],[1.5,"1.5"],[2,"2.0"]],"title":"largest stable gain","ntitle":"stable gain"}};var cv=document.getElementById(S.id);if(!cv)return;var ctx=cv.getContext('2d');
 function draw(){var W=cv.clientWidth,H=S.h;var dpr=window.devicePixelRatio||1;cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);ctx.setTransform(cv.width/W,0,0,cv.height/H,0,0);ctx.clearRect(0,0,W,H);
@@ -263,13 +268,13 @@ draw();window.addEventListener('resize',draw);var mq=window.matchMedia&&window.m
 </script>
 </div>
 
-{{ layer(n=1, type="Bound", id="prop-22-sufficient") }}The same equation appeared in this blog before, as Proposition 22 of [Self-Healing Without Connectivity](@/blog/2026-01-29/index.md). That proposition bounded the gain of a delayed healing loop by {% katex() %}K < 1/(1+d){% end %}. The bound is sufficient and conservative: at d = 1 it allows a gain of 0.5 where the exact bound allows 1. The healing loop wanted that margin, and here the exact bound is needed, because the ratio rule sits on its edge. Delay in a feedback loop is a known source of oscillation in computing systems{{ cite(ref="9", title="Hellerstein, J.L., Diao, Y., Parekh, S. & Tilbury, D.M. (2004). Feedback Control of Computing Systems, Wiley-IEEE Press") }}. The one-line rule is a feedback loop with a gain of one, which leaves no room for any delay at all.
+{{ layer(n=1, type="Bound", id="prop-22-sufficient") }}The same equation appeared in this blog before, as Proposition 10 of [Self-Healing Without Connectivity](@/blog/2026-01-29/index.md). That proposition bounded the gain of a delayed healing loop by {% katex() %}K < 1/(1+d){% end %}. The bound is sufficient and conservative: at d = 1 it allows a gain of 0.5 where the exact bound allows 1. The healing loop wanted that margin, and here the exact bound is needed, because the ratio rule sits on its edge. Delay in a feedback loop is a known source of oscillation in computing systems{{ cite(ref="6", title="Hellerstein, J.L., Diao, Y., Parekh, S. & Tilbury, D.M. (2004). Feedback Control of Computing Systems, Wiley-IEEE Press") }}. The one-line rule is a feedback loop with a gain of one, which leaves no room for any delay at all.
 
 {{ layer(n=2, type="Fit", id="why-deployed-escapes") }}The deployed controller avoids this trap, since it never multiplies by a stale count: each sync it recomputes from the usage of the ready pods and counts ordered pods at zero. In effect it computes the total demand the ready pods report and divides by the target, and the walked-through sync shows the effect. An engineer who reasons from the one-line rule therefore predicts an oscillation the controller does not have, and misses the weakness it does have.
 
-{{ layer(n=2, type="Fit", id="what-the-engineer-gets-wrong") }}That substitution is the first lesson about how the loop is understood. The quoted rule is a model of the controller, and engineers use the model to reason about stability, tuning and incidents. Its errors are systematic. It sees a danger that the code removed in 2016, and it gives no hint of the price the code pays for removing it.
+{{ layer(n=2, type="Fit", id="what-the-engineer-gets-wrong") }}That substitution is the first lesson about how the loop is understood. The quoted rule is a model of the controller, and engineers use the model to reason about stability, tuning and incidents. Its errors are systematic. It sees a danger that a 2016 change removed, and it gives no hint of what removing it costs.
 
-{{ layer(n=2, type="Fit", id="stale-abstraction") }}[Sufficient Abstraction and the Cost of Asking the Wrong Question Twice](@/blog/2026-08-30/index.md) gave this kind of error its general form. An abstraction can be sufficient for one question and silent about another, and the information it discarded cannot be recovered by reasoning from the abstraction itself. The one-line rule is sufficient for "how many pods does this load need?" when the metric can see the load. It discarded the unready-pod rule, and with it every question about what the controller does while capacity is on its way. The only way back to that information is the raw source, which is why this post reads the code before it derives anything.
+{{ layer(n=2, type="Fit", id="stale-abstraction") }}[Sufficient Abstraction and the Cost of Asking the Wrong Question Twice](@/blog/2026-08-30/index.md) gave this kind of error its general form. An abstraction can be sufficient for one question and silent about another, and the information it discarded cannot be recovered by reasoning from the abstraction itself. The one-line rule is sufficient for "how many pods does this load need?" when the metric can see the load. It discarded the unready-pod rule, and with it every question about what the controller does while capacity is on its way. The only way back to that information is the calculation the controller actually runs, which is why this post works through it before it derives anything.
 
 ## A Metric With a Ceiling
 
@@ -287,8 +292,8 @@ The weakness sits in the numerator. CPU utilization is usage divided by request,
 
 where:
 
-- {% katex() %}\ell{% end %} - the CPU limit of a pod
-- {% katex() %}r{% end %} - its CPU request, the denominator of utilization
+- {% katex() %}\ell{% end %}: the CPU limit of a pod
+- {% katex() %}r{% end %}: its CPU request, the denominator of utilization
 
 *While the metric is saturated, every arriving load above the pods' combined capacity produces the same reading.*
 
@@ -298,7 +303,7 @@ where:
 
 {{ layer(n=2, type="Fit", id="ceiling-is-general") }}CPU is the familiar case, but the ceiling belongs to the form of the metric. Any signal defined as a fraction of a pod's capacity has one. Connections in use over the pool size behave the same way, and so do worker threads busy over threads available, or memory in use over a container limit. Each measures how full a pod is. None can say how much more is waiting to get in, because the excess never reaches the pod to be counted. Every signal of this form saturates at the point where the autoscaler is needed most.
 
-{{ layer(n=2, type="Fit", id="ashby-variety") }}Ashby's law of requisite variety says a regulator can only counter as many distinct disturbances as its channel can distinguish{{ cite(ref="10", title="Ashby, W.R. (1956). An Introduction to Cybernetics, Chapman and Hall, Chapter 11, The Law of Requisite Variety") }}. A saturated utilization metric distinguishes every load below capacity and collapses every load above it into one value. The disturbances an autoscaler exists for are the ones larger than current capacity, and those are the ones its default channel cannot tell apart. This is an analogy, tagged as one, and the arithmetic below does not depend on it.
+{{ layer(n=2, type="Fit", id="ashby-variety") }}Ashby's law of requisite variety says a regulator can only counter as many distinct disturbances as its channel can distinguish{{ cite(ref="7", title="Ashby, W.R. (1956). An Introduction to Cybernetics, Chapman and Hall, Chapter 11, The Law of Requisite Variety") }}. A saturated utilization metric distinguishes every load below capacity and collapses every load above it into one value. The disturbances an autoscaler exists for are the ones larger than current capacity, and those are the ones its default channel cannot tell apart. This is an analogy, tagged as one, and the arithmetic below does not depend on it.
 
 {{ layer(n=1, type="Bound", id="integer-channel") }}The channel is also coarse below the ceiling. The calculation truncates utilization to a whole percentage before dividing, so at a 50% target the controller distinguishes about a hundred levels of load per pod up to capacity. Above capacity it distinguishes one. The truncation returns later in this post as a source of lost rounds.
 
@@ -312,7 +317,7 @@ When the metric is saturated, the ratio the controller computes over its ready p
 g = \frac{\ell}{r \cdot u^\ast}
 {% end %}
 
-{{ layer(n=1, type="Bound", id="reach-per-sync") }}While pods are being added the new count is `ceil(newRatio × podsInTheCalculation)`, with ordered pods at zero usage. That product equals the summed usage of the ready pods over the request and the target. It can never exceed g times the ready pods, rounded up to a whole pod, and the whole-percent truncation only lowers it. A hold can leave the count above that product, as the sweep in the walked-through sync shows, but a hold orders nothing. Ordering more pods does not raise it, because ordered pods contribute zero. The count rises again only when new pods become ready and start reporting usage of their own.
+{{ layer(n=1, type="Bound", id="reach-per-sync") }}While pods are being added the new count is `ceil(newRatio × podsInTheCalculation)`, with ordered pods at zero usage. That product equals the summed usage of the ready pods over the request and the target. It can never exceed g times the ready pods, rounded up to a whole pod, and the whole-percent truncation only lowers it. A hold can leave the count above that product, as the sweep in the walked-through sync shows, but a hold orders nothing. Ordering more pods does not raise it, because ordered pods contribute zero. The count rises again only when new pods become ready and start reporting usage.
 
 <span id="def-2"></span>
 <details>
@@ -326,8 +331,8 @@ T_{\text{round}} \approx \tau + w_{\text{metric}}
 
 where:
 
-- {% katex() %}\tau{% end %} - the dead time: from the order until the pod serves traffic, including scheduling, image pull and start-up
-- {% katex() %}w_{\text{metric}}{% end %} - the metric window reported with each CPU sample, because during the initialization period a pod's sample is ignored until a full window has been collected since it became ready; the model uses 30 seconds
+- {% katex() %}\tau{% end %}: the dead time, from the order until the pod serves traffic, including scheduling, image pull and start-up
+- {% katex() %}w_{\text{metric}}{% end %}: the metric window reported with each CPU sample, because during the initialization period a pod's sample is ignored until a full window has been collected since it became ready. The model uses 30 seconds
 
 *Alignment with the 15-second sync adds up to one sync to each round.*
 
@@ -382,26 +387,20 @@ At a 50% target with the limit equal to the request, g is 2. Each round can at m
 {{ layer(n=2, type="Fit", id="dead-band-reading") }}The dead band is the extreme case of the same mechanism, and a configuration someone could choose for good reasons. A team that pays for every idle core might push the target toward 95% to cut cost. The cost setting works as intended while load stays below capacity. Above capacity the loop goes silent, and the status reports 100% utilization against a 95% target, close enough to look like a controller near its goal.
 
 <span id="cor-2"></span>
-<details>
-<summary>Corollary 2 (Hottest Target): sizing a k-fold overload within R rounds requires a target no hotter than (l/r) k^(-1/(R+1))</summary>
 
-**Corollary 2** (Hottest Target). *For a service to reach capacity under a k-fold overload within R rounds, its target must satisfy*
+{{ layer(n=1, type="Bound", id="hottest-target-bound") }}**The hottest target.** Proposition 2 read backward fixes how hot a target can run. For a service to reach capacity under a k-fold overload within R rounds, its target must satisfy
 
 {% katex(block=true) %}
 u^\ast \le \frac{\ell}{r}\, k^{-1/(R+1)}
 {% end %}
 
-*The condition is necessary, up to the rounding of Proposition 2, and not sufficient: at or below this target, the tolerance band or the whole-percent truncation can still cost a round.*
-
-*Proof.* Write a for {% katex() %}\ell / r{% end %}. Proposition 2 requires {% katex() %}g^R \ge k u^\ast / a{% end %}, with {% katex() %}g = a / u^\ast{% end %}. Substituting gives {% katex() %}a^{R+1} \ge k\, (u^\ast)^{R+1}{% end %}, which rearranges to the stated bound. {% katex() %}\square{% end %}
-
-</details>
+The step is algebra. Write a for {% katex() %}\ell / r{% end %}. Proposition 2 requires {% katex() %}g^R \ge k u^\ast / a{% end %}, and with {% katex() %}g = a / u^\ast{% end %} that is {% katex() %}a^{R+1} \ge k\, (u^\ast)^{R+1}{% end %}. The condition is necessary, up to the rounding of Proposition 2, and not sufficient: at or below this target, the tolerance band or the whole-percent truncation can still cost a round.
 
 The model computes the hottest whole-percent target for each case and then runs the simulation at that target, with the limit equal to the request.
 
 <div style="margin:1.5em 0;">
-<canvas id="chart-hottest" role="img" aria-label="Hottest target allowed by Corollary 2 against the round budget, one curve per overload. 3x: 57, 69, 80, 85 and 93% for budgets of 1, 2, 4, 6 and 15 rounds. 10x: 31, 46, 63, 71, 86%. 30x: 18, 32, 50, 61, 80%. 100x: 10, 21, 39, 51, 74%. Targets of 91% and above fall in a shaded dead band. Three simulated cells miss their budget and are circled: 3x at 93% never scales, 10x at 63% takes 585 s, 100x at 10% takes 210 s." style="width:100%;height:340px;display:block;"></canvas>
-<figcaption>The hottest whole-percent target Corollary 2 allows for each overload and round budget, with the limit equal to the request. Each point was then simulated at that target. Circled points missed their budget: the 93% target sits in the dead band of Corollary 1, the tolerance band ends a round early at 63%, and truncation leaves the 10% order one pod short. A round costs about 120 s in the specimen; a point counts as late only beyond R rounds plus one 15-second sync of alignment.</figcaption>
+<canvas id="chart-hottest" role="img" aria-label="Hottest target that the hottest-target condition allows, against the round budget, one curve per overload. 3x: 57, 69, 80, 85 and 93% for budgets of 1, 2, 4, 6 and 15 rounds. 10x: 31, 46, 63, 71, 86%. 30x: 18, 32, 50, 61, 80%. 100x: 10, 21, 39, 51, 74%. Targets of 91% and above fall in a shaded dead band. Three simulated cells miss their budget and are circled: 3x at 93% never scales, 10x at 63% takes 585 s, 100x at 10% takes 210 s." style="width:100%;height:340px;display:block;"></canvas>
+<figcaption>The hottest whole-percent target for each overload and round budget, from the hottest-target condition with the limit equal to the request. Each point was then simulated at that target. Circled points missed their budget: the 93% target sits in the dead band of Corollary 1, the tolerance band ends a round early at 63%, and truncation leaves the 10% order one pod short. A round costs about 120 s in the specimen, and a point counts as late only beyond R rounds plus one 15-second sync of alignment.</figcaption>
 <script>
 (function(){var S={"id":"chart-hottest","h":340,"ml":[36,44],"mr":[34,40],"mt":24,"mb":42,"els":[{"t":"hband","y0":91,"y1":100,"c":"a","al":0.14},{"t":"txt","x":0.9,"y":95.5,"s":"dead band: a saturated metric never scales","n":"dead band","al":"left","c":"a","dx":4},{"t":"line","pts":[[1,57],[2,69],[4,80],[6,85],[15,93]],"c":"c","mk":3.5},{"t":"txt","x":15,"y":93,"s":"3x","al":"left","dx":9,"c":"c","b":true},{"t":"pt","x":15,"y":93,"c":"a","r":8,"open":true},{"t":"txt","x":15,"y":93,"s":"93%: never scales","n":"93%","al":"right","bl":"bottom","dx":-10,"dy":-4,"c":"a"},{"t":"line","pts":[[1,31],[2,46],[4,63],[6,71],[15,86]],"c":"b","mk":3.5},{"t":"txt","x":15,"y":86,"s":"10x","al":"left","dx":9,"c":"b","b":true},{"t":"pt","x":4,"y":63,"c":"a","r":8,"open":true},{"t":"txt","x":0.95,"y":84,"s":"circled: 10x at 63%, 585 s, a round late","n":"","al":"left","bl":"middle","c":"a"},{"t":"txt","x":4,"y":63,"s":"","n":"63%","al":"right","bl":"bottom","dx":-10,"dy":-6,"c":"a"},{"t":"line","pts":[[1,18],[2,32],[4,50],[6,61],[15,80]],"c":"e","mk":3.5},{"t":"txt","x":15,"y":80,"s":"30x","al":"left","dx":9,"c":"e","b":true},{"t":"line","pts":[[1,10],[2,21],[4,39],[6,51],[15,74]],"c":"d","mk":3.5},{"t":"txt","x":15,"y":74,"s":"100x","al":"left","dx":9,"c":"d","b":true},{"t":"pt","x":1,"y":10,"c":"a","r":8,"open":true},{"t":"txt","x":1,"y":10,"s":"10%: 210 s, a round late","n":"10%","al":"left","bl":"top","dx":8,"dy":6,"c":"a"}],"X":{"lo":0.85,"hi":18,"log":true,"ticks":[[1,"1"],[2,"2"],[4,"4"],[6,"6"],[15,"15"]],"title":"round budget R, log scale","ntitle":"round budget R (log)"},"Y":{"lo":0,"hi":100,"ticks":[[0,"0%"],[20,"20%"],[40,"40%"],[60,"60%"],[80,"80%"],[100,"100%"]],"title":"hottest target allowed","ntitle":"hottest target"}};var cv=document.getElementById(S.id);if(!cv)return;var ctx=cv.getContext('2d');
 function draw(){var W=cv.clientWidth,H=S.h;var dpr=window.devicePixelRatio||1;cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);ctx.setTransform(cv.width/W,0,0,cv.height/H,0,0);ctx.clearRect(0,0,W,H);
@@ -433,9 +432,9 @@ draw();window.addEventListener('resize',draw);var mq=window.matchMedia&&window.m
 </script>
 </div>
 
-{{ layer(n=3, type="Estimate", id="hottest-target-reading") }}Most points land within their round budget. Three do not, and each one is instructive. At 3x and 93% the target falls in the dead band of Corollary 1, so the controller never scales; at 10x and 63% the tolerance band ends a round early, the case traced above; and with 100x and 10% the controller's order lands one pod short after truncation, and it needs a second round to make up for it. A target set at the edge of the bound has no margin, and the corollary tells an engineer where the edge is.
+{{ layer(n=3, type="Estimate", id="hottest-target-reading") }}Most points land within their round budget, and three do not. The 93% point at 3x falls in the dead band of Corollary 1, so the controller never scales. At 10x the 63% target loses a round to the tolerance band, the case traced above, and at 100x the order at a 10% target lands one pod short after truncation and needs a second round to make up for it. A target set at the edge of the bound has no margin, and the condition tells an engineer where the edge is.
 
-{{ layer(n=2, type="Fit", id="hottest-target-use") }}The corollary turns the target into a design calculation. Start from the largest overload the service must survive and the time it may take, and divide that time by the round to get R. The hottest target that can meet the overload follows, with no simulation and no tuning. A target chosen as a cost setting, without that calculation, has fixed the recovery time as a side effect.
+{{ layer(n=2, type="Fit", id="hottest-target-use") }}The condition turns the target into a design calculation. Start from the largest overload the service must survive and the time it may take, and divide that time by the round to get R. The hottest target that can meet the overload follows, with no simulation and no tuning. A target chosen as a cost setting, without that calculation, has fixed the recovery time as a side effect.
 
 ## The Staircase
 
@@ -478,7 +477,7 @@ draw();window.addEventListener('resize',draw);var mq=window.matchMedia&&window.m
 {{ layer(n=3, type="Estimate", id="staircase-reading") }}Time to capacity grows with the logarithm of the overload. A hundredfold overload takes about twice as long to meet as a tenfold one. At g = 2 the controller attains the bound at every overload in the figure, from one round at 3x to eight at 300x, and each time is the round count times two minutes, less up to one sync of alignment. On time alone the figure reassures: the time to meet an overload is gentle in the size of the shock.
 
 <div style="margin:1.5em 0;">
-<canvas id="chart-staircase-backlog" role="img" aria-label="Peak backlog in seconds of the original load against overload, both on log scales: 105 at 3x, 447 at 5x, 1,836 at 10x, 10,530 at 30x, 55,869 at 100x and 224,841 at 300x. A dashed line shows growth in proportion to the overload from the 3x point, reaching 10,500 at 300x; the measured backlog rises above it more steeply." style="width:100%;height:280px;display:block;"></canvas>
+<canvas id="chart-staircase-backlog" role="img" aria-label="Peak backlog in seconds of the original load against overload, both on log scales: 105 at 3x, 447 at 5x, 1,836 at 10x, 10,530 at 30x, 55,869 at 100x and 224,841 at 300x. A dashed line shows growth in proportion to the overload from the 3x point, reaching 10,500 at 300x. The measured backlog rises above it more steeply." style="width:100%;height:280px;display:block;"></canvas>
 <figcaption>Peak backlog against the size of the overload, both on log scales. The dashed line is what growth in proportion to the overload would look like. The backlog climbs more steeply than that, because every round is paid in full at the new rate. Model: as in the figure above.</figcaption>
 <script>
 (function(){var S={"id":"chart-staircase-backlog","h":280,"ml":[44,54],"mr":[14,16],"mt":24,"mb":42,"els":[{"t":"line","pts":[[3,105.0],[300,10500.0]],"c":"g","w":1.2,"dash":true},{"t":"txt","x":30,"y":1050.0,"s":"growth in proportion to the overload","n":"proportional","al":"left","bl":"top","dx":4,"dy":8,"c":"g"},{"t":"line","pts":[[3.0,105.0],[5.0,447.0],[10.0,1836.0],[30.0,10530.0],[100.0,55869.0],[300.0,224841.0]],"c":"a","mk":4},{"t":"txt","x":3.0,"y":105.0,"s":"105","n":"105","al":"left","bl":"top","dx":6,"dy":8,"c":"a"},{"t":"txt","x":5.0,"y":447.0,"s":"447","n":"","al":"right","bl":"bottom","dx":-6,"dy":-6,"c":"a"},{"t":"txt","x":10.0,"y":1836.0,"s":"1,836","n":"","al":"right","bl":"bottom","dx":-6,"dy":-6,"c":"a"},{"t":"txt","x":30.0,"y":10530.0,"s":"10,530","n":"10,530","al":"right","bl":"bottom","dx":-6,"dy":-6,"c":"a"},{"t":"txt","x":100.0,"y":55869.0,"s":"55,869","n":"","al":"right","bl":"bottom","dx":-6,"dy":-6,"c":"a"},{"t":"txt","x":300.0,"y":224841.0,"s":"224,841","n":"224,841","al":"right","bl":"bottom","dx":-6,"dy":-6,"c":"a"}],"X":{"lo":2.5,"hi":380,"log":true,"ticks":[[3,"3x"],[5,"5x"],[10,"10x"],[30,"30x"],[100,"100x"],[300,"300x"]],"title":"overload, log scale","ntitle":"overload (log)"},"Y":{"lo":50,"hi":500000,"log":true,"ticks":[[100,"100"],[1000,"1k"],[10000,"10k"],[100000,"100k"]],"title":"peak backlog, seconds of the original load (log)","ntitle":"peak backlog (log)"}};var cv=document.getElementById(S.id);if(!cv)return;var ctx=cv.getContext('2d');
@@ -553,13 +552,13 @@ draw();window.addEventListener('resize',draw);var mq=window.matchMedia&&window.m
 
 {{ layer(n=3, type="Estimate", id="figure-repeats") }}The figure repeats the times above and adds two things they cannot show. The first is the shared trunk: for 150 seconds the three runs are one line. The second is how far each run climbs past its dashed line. The 30x run meets its load once 159 pods are serving, above its need of 150, and has ordered 1,250 by 750 seconds, because pods ordered during the backlog keep arriving after the need has passed.
 
-## The Price of a Target
+## What a Target Costs
 
 The target is usually chosen as a cost setting. Proposition 2 says it is also an information rate. The growth factor is the limit over the request over the target, so a hotter target means a smaller g and more rounds to size the same overload. A trade-off of that kind needs its achievable region stated before anything is chosen from it.
 
 <span id="def-3"></span>
 <details>
-<summary>Definition 3 (Target Achievable Region): each choice of target and limit is a point in steady-state pods against rounds to size an overload; the frontier is the set no other choice beats on both</summary>
+<summary>Definition 3 (Target Achievable Region): each choice of target and limit is a point in steady-state pods against rounds to size an overload, and the frontier is the set no other choice beats on both</summary>
 
 **Definition 3** (Target Achievable Region). *For a design overload k, each choice of target {% katex() %}u^\ast{% end %} and allowance {% katex() %}\ell / r{% end %} maps to the point*
 
@@ -611,19 +610,19 @@ draw();window.addEventListener('resize',draw);var mq=window.matchMedia&&window.m
 
 {{ layer(n=3, type="Estimate", id="dominated-point") }}Once the limit can vary, the frontier changes shape. A 25% target with the limit at the request and a 50% target with the limit at twice the request have the same growth factor of 4. They take the same two rounds and the same 225 seconds. The first holds four pods per pod of demand and the second holds two. The 25% point is dominated. Headroom bought by lowering the target costs twice what the same information rate costs when bought through the limit.
 
-{{ layer(n=2, type="Fit", id="limit-moves-frontier") }}The raised limit is paid for on the node. CPU above the request is borrowed from the node, which has it only if the scheduler left it free. The lever trades this loop's information rate for headroom on the node. That trade belongs in the node's capacity plan, where the risk of several services borrowing at once can be priced. A limit raised in one service's configuration, with no such plan, moves the risk to whichever service is scheduled next to it.
+{{ layer(n=2, type="Fit", id="limit-moves-frontier") }}The raised limit is paid for on the node. CPU above the request is borrowed from the node, which has it only if the scheduler left it free. The lever trades this loop's information rate for headroom on the node. That trade belongs in the node's capacity plan, where the risk of several services borrowing at once can be accounted for. A limit raised in one service's configuration, with no such plan, moves the risk to whichever service is scheduled next to it.
 
 {{ layer(n=2, type="Fit", id="what-the-default-says") }}Read through Definition 3, the API default makes a choice on the user's behalf. Eighty percent sits at the cheap end of the frontier: few idle pods, slow sizing. That suits a service whose load changes gradually, where the metric rarely saturates. It suits badly a service whose worst day is a step. Nothing in the default is wrong. It answers a question about cost, and the question about recovery time was never asked.
 
 ## Scaling as Probing
 
-{{ layer(n=2, type="Fit", id="dual-control-reading") }}[Dual Control and the Weaponized Probe](@/blog/2026-09-20/index.md) took from Feldbaum the idea of an action that both regulates a system and tests the controller's estimate of it{{ cite(ref="11", title="Feldbaum, A.A. (1960-61). Theory of Dual Control, I-IV, Avtomatika i Telemekhanika") }}. A saturated autoscaler is such a controller without having been designed as one. Every scale-up regulates, by adding capacity. It also probes, by revealing whether capacity is now enough. The probe has a fixed resolution of one factor of g and a fixed price of one round of provisioning delay.
+{{ layer(n=2, type="Fit", id="dual-control-reading") }}[Dual Control and the Weaponized Probe](@/blog/2026-09-20/index.md) took from Feldbaum the idea of an action that both regulates a system and tests the controller's estimate of it{{ cite(ref="8", title="Feldbaum, A.A. (1960-61). Theory of Dual Control, I-IV, Avtomatika i Telemekhanika") }}. A saturated autoscaler is such a controller without having been designed as one. Every scale-up regulates, by adding capacity. It also probes, by revealing whether capacity is now enough. The probe has a fixed resolution of one factor of g and a fixed cost of one round of provisioning delay.
 
 {{ layer(n=2, type="Fit", id="probe-cannot-be-skipped") }}This reading explains why the probe cannot be skipped. The controller has no other way to learn the size of an overload its metric cannot show. It also explains why a faster provisioning path helps more than any tuning of the controller's policy. A shorter dead time leaves the amount learned per round unchanged and lowers what each round costs.
 
 {{ layer(n=3, type="Estimate", id="bits-per-round") }}At g = 2, sizing a thirtyfold overload means learning, round by round, that 2, 4 and 8 times the starting capacity are too little and 16 times is enough. That takes four rounds, four bits and about eight minutes in the specimen. At g = 1.25 each round learns about a third of a bit, since the base-2 logarithm of 1.25 is 0.32, so the default target needs fifteen rounds.
 
-{{ layer(n=2, type="Fit", id="probe-overshoots") }}A probe that multiplies also overshoots, by construction. The last round that crosses the need can land anywhere up to g times past it, because the controller cannot stop between factors. At g = 2 the round that crosses the need can order up to twice the capacity required. At g = 1.25 the overshoot from the probe itself is small, and the price is paid in rounds instead. The target sets an exchange rate between two errors: time spent short and capacity bought in excess.
+{{ layer(n=2, type="Fit", id="probe-overshoots") }}A probe that multiplies also overshoots, by construction. The last round that crosses the need can land anywhere up to g times past it, because the controller cannot stop between factors. At g = 2 the round that crosses the need can order up to twice the capacity required. At g = 1.25 the overshoot from the probe itself is small, and the cost falls on rounds. The target sets an exchange rate between two errors: time spent short and capacity bought in excess.
 
 {{ layer(n=2, type="Fit", id="information-reading-limits") }}The information reading has a stated limit: it describes what the controller can learn from its own signal and says nothing about information the controller is never given. An operator who knows a launch is coming knows the overload's size before the first round, and can set the replica count directly. The bound in this post applies to a loop left alone with a saturated metric, which is the loop on duty at three in the morning.
 
@@ -713,9 +712,9 @@ draw();window.addEventListener('resize',draw);var mq=window.matchMedia&&window.m
 
 ## Where This Sits Among Known Results
 
-{{ layer(n=1, type="Bound", id="knative-unbounded") }}The handling of unready pods is documented. A common alternative is to scale on request rate, concurrency or queue depth, the route Knative's autoscaler takes. Its default metric is concurrency, which counts requests in flight and waiting, so it keeps rising where utilization saturates. It also enters a panic mode with a window one-tenth of its 60-second stable window. The documentation explains the default threshold: "panic mode will be started if traffic is twice as high as the current replica population can handle"{{ cite(ref="12", title="Knative Authors (2026). Configuring the Knative Pod Autoscaler and Autoscaling metrics, knative.dev documentation") }}.
+{{ layer(n=1, type="Bound", id="knative-unbounded") }}The handling of unready pods is documented. A common alternative is to scale on request rate, concurrency or queue depth, the route Knative's autoscaler takes. Its default metric is concurrency, which counts requests in flight and waiting, so it keeps rising where utilization saturates. It also enters a panic mode with a window one-tenth of its 60-second stable window. The documentation explains the default threshold: "panic mode will be started if traffic is twice as high as the current replica population can handle"{{ cite(ref="9", title="Knative Authors (2026). Configuring the Knative Pod Autoscaler and Autoscaling metrics, knative.dev documentation") }}.
 
-{{ layer(n=1, type="Bound", id="setup-time-known") }}The dead time itself is well documented outside Kubernetes. Gandhi and three coauthors measured a setup time of 260 seconds for an application server. They reported 30 seconds to a minute for a locally created virtual machine and 10 to 15 minutes for one obtained from a cloud provider, and observed that a reactive policy "lags in turning servers on" because of it{{ cite(ref="13", title="Gandhi, A., Harchol-Balter, M., Raghunathan, R. & Kozuch, M.A. (2012). AutoScale: Dynamic, Robust Capacity Management for Multi-Tier Data Centers, ACM Transactions on Computer Systems 30(4)") }}. The specimen's 90 seconds sits at the short end of that range, so every time in this post is, if anything, optimistic.
+{{ layer(n=1, type="Bound", id="setup-time-known") }}The dead time itself is well documented outside Kubernetes. Gandhi and three coauthors measured a setup time of 260 seconds for an application server. They reported 30 seconds to a minute for a locally created virtual machine and 10 to 15 minutes for one obtained from a cloud provider, and observed that a reactive policy "lags in turning servers on" because of it{{ cite(ref="10", title="Gandhi, A., Harchol-Balter, M., Raghunathan, R. & Kozuch, M.A. (2012). AutoScale: Dynamic, Robust Capacity Management for Multi-Tier Data Centers, ACM Transactions on Computer Systems 30(4)") }}. The specimen's 90 seconds sits at the short end of that range, so every time in this post is, if anything, optimistic.
 
 {{ layer(n=2, type="Fit", id="rolik-comparison") }}The proportional-regulator reading of Rolik and Volkov attributes over-regulation to the feedback loop, and their remedy changes the control law. This post locates the over-provisioning elsewhere: in a saturated signal, combined with a controller that anticipates ordered capacity and so cannot over-order within a round. The two readings are compatible. They point at different levers, and the levers have different costs.
 
@@ -725,13 +724,13 @@ draw();window.addEventListener('resize',draw);var mq=window.matchMedia&&window.m
 
 ## The Binding Constraint, in Sequence
 
-{{ layer(n=2, type="Fit", id="csf-sequence") }}[The Constraint Sequence Framework](@/blog/2025-12-27/index.md) asks which constraint binds first and insists the rest wait their turn. For a saturated autoscaler the arithmetic fixes the order. The dead time binds first, because it sets the price of every round. The metric ceiling binds second, because it sets how much each round can learn. The tolerance band and truncation bind third, and only at the edge of a round budget. The scale-up limit per sync binds last, if at all, because a round spans several syncs.
+{{ layer(n=2, type="Fit", id="csf-sequence") }}[The Constraint Sequence Framework](@/blog/2025-12-27/index.md) asks which constraint binds first and insists the rest wait their turn. For a saturated autoscaler the arithmetic fixes the order. The dead time binds first, because it sets the cost of every round. The metric ceiling binds second, because it sets how much each round can learn. The tolerance band and truncation bind third, and only at the edge of a round budget. The scale-up limit per sync binds last, if at all, because a round spans several syncs.
 
-{{ layer(n=2, type="Fit", id="csf-sequence-consequence") }}Tuning in the reverse order is common, and the sequence says why it disappoints. A scaling policy that allows more pods per sync changes the constraint that binds least. A lower target changes the second constraint at a steep price in idle pods. A faster image pull, a smaller start-up path or a warm pool changes the first one. It is also the only change that makes every round cheaper without making the steady state more expensive.
+{{ layer(n=2, type="Fit", id="csf-sequence-consequence") }}Tuning in the reverse order is common, and the sequence says why it disappoints. A scaling policy that allows more pods per sync changes the constraint that binds least. A lower target changes the second constraint at a steep cost in idle pods. A faster image pull, a smaller start-up path or a warm pool changes the first one. It is also the only change that makes every round cheaper without making the steady state more expensive.
 
 ## Falsification Criteria
 
-A claim that cannot be wrong is not a claim. Each criterion below names the observation on a real cluster that would refute this post, with the prediction the model makes for it. The runs use a 16-core node, pods requesting and limited to 250 millicores, four pods at a 50% target before the step and a replica ceiling of 50. The predictions come from the same model, sized to that cluster.
+Each criterion below names the observation on a real cluster that would refute this post, with the prediction the model makes for it. The runs use a 16-core node, pods requesting and limited to 250 millicores, four pods at a 50% target before the step and a replica ceiling of 50. The predictions come from the same model, sized to that cluster.
 
 **F1 (the same first request).**
 - *Condition:* two load steps of different size, both large enough to saturate the metric: 3x and 5x.
@@ -763,7 +762,7 @@ This series keeps one artifact across its four parts: a row per part, naming wha
 
 *Mechanism:* the controller computes from ready pods and counts ordered pods at zero, so a saturated reading caps each round at g times the ready pods.
 
-*Law:* Proposition 2, at least {% katex() %}\lceil \log_g (k u^\ast r / \ell) \rceil{% end %} rounds until capacity meets a k-fold load. Corollary 1, no scale-up at all when g lies inside the tolerance band. Corollary 2, the hottest target that can meet a k-fold load within R rounds. Layer 1 for the mechanism and the bounds; Layer 3 for the specimen's times.
+*Law:* Proposition 2, at least {% katex() %}\lceil \log_g (k u^\ast r / \ell) \rceil{% end %} rounds until capacity meets a k-fold load. Corollary 1, no scale-up at all when g lies inside the tolerance band. The hottest-target condition, Proposition 2 solved for the target that can meet a k-fold load within R rounds. The Bound layer covers the mechanism and the bounds, and the Estimate layer the specimen's times.
 
 *Bill:* about two minutes per round in the specimen. Fifteen rounds for a thirtyfold overload at the API's default target. Overshoot of 1.3 to 6.5 times the needed pods. All of it worse when saturated pods degrade.
 
@@ -792,28 +791,28 @@ This series keeps one artifact across its four parts: a row per part, naming wha
 
 ### What Is Not Claimed
 
-Every number in this post comes from a model of one specimen, run against a port of the controller's arithmetic. The staircase, the overshoot ratios, the hottest-target sweep and the dead band's edge make the bounds checkable in one concrete case. Change the dead time, the metric window or the efficiency of a saturated pod and the numbers move. The bound of Proposition 2 and the conditions of its two corollaries do not.
+Every number in this post comes from a model of one specimen, run against a port of the controller's arithmetic. The staircase, the overshoot ratios, the hottest-target sweep and the dead band's edge make the bounds checkable in one concrete case. Change the dead time, the metric window or the efficiency of a saturated pod and the numbers move. The bound of Proposition 2, its corollary and the hottest-target condition do not.
 
-It has not been claimed that the Kubernetes autoscaler is badly designed. Counting ordered pods at zero removes a real instability, although the pull requests that introduced it gave other reasons, and the slow learning this post prices is the cost of that choice. Nor has it been claimed that CPU is the wrong metric for every service. Below saturation it measures load well, and a service whose worst day arrives gradually may never meet the bound at all.
+It has not been claimed that the Kubernetes autoscaler is badly designed. Counting ordered pods at zero removes a real instability, although the pull requests that introduced it gave other reasons, and the slow learning this post measures is the cost of that choice. Nor has it been claimed that CPU is the wrong metric for every service. Below saturation it measures load well, and a service whose worst day arrives gradually may never meet the bound at all.
 
-Two open questions are named on purpose. The reading of scaling as probing, one bit per round at a growth factor of two, is an interpretation and is tagged as one. And how close the controller comes to the bound when the growth factor sits near the tolerance band is shown here only in simulation; the band can cost a round, and this post has not derived how often it does.
+Two open questions are named on purpose. The reading of scaling as probing, one bit per round at a growth factor of two, is an interpretation and is tagged as one. And how close the controller comes to the bound when the growth factor sits near the tolerance band is shown here only in simulation. The band can cost a round, and this post has not derived how often it does.
 
-One correction is made on purpose. Proposition 22 of [Self-Healing Without Connectivity](@/blog/2026-01-29/index.md) bounded the gain of a delayed loop by a sufficient, conservative condition, the right choice for a healing loop that wanted a margin, and the exact bound is used here only because the one-line rule sits precisely on its edge.
+One correction is made on purpose. Proposition 10 of [Self-Healing Without Connectivity](@/blog/2026-01-29/index.md) bounded the gain of a delayed loop by a sufficient, conservative condition, the right choice for a healing loop that wanted a margin, and the exact bound is used here only because the one-line rule sits precisely on its edge.
 
 ### What Is Left Open
 
 The deployed controller avoids the instability that the one-line rule predicts. It pays for that with a slow, fixed rate of learning when its metric saturates. Two ways out suggest themselves, and both lead to new questions.
 
-A signal that does not saturate sees the size of an overload. A signal that counts waiting work, though, is driven by a backlog, and a backlog responds to delay in its own way. A signal that counts only what clients ask for sees demand cleanly, though a struggling service has more work to do than its demand, and this post answers neither question.
+A signal that does not saturate sees the size of an overload. A signal that counts waiting work, though, is driven by a backlog, and how a backlog responds to delay is a separate question. A signal that counts only what clients ask for sees demand cleanly, though a struggling service has more work to do than its demand, and this post answers neither question.
 
-A third question sits underneath both. The bound of this post assumes the controller is the only thing deciding how much work the service accepts. During every round the service is short of capacity, and the excess goes somewhere: into a queue, into timeouts, into retries. This post priced the rounds and left the excess to the fluid queue, which holds everything and loses nothing, where real services lose things.
+A third question sits underneath both. The bound of this post assumes the controller is the only thing deciding how much work the service accepts. During every round the service is short of capacity, and the excess goes somewhere: into a queue, into timeouts, into retries. This post counted the rounds and left the excess to the fluid queue, which holds everything and loses nothing, where real services lose things.
 
 {% cognitive_map(root="One Bit per Dead Time") %}
 {
   "groups": [
   {"theme": "The Rule as It Runs", "c": "mint", "points": [
     [1, "The Quoted Rule Is a Summary", "The documentation opens with ceil(currentReplicas x current / desired) and then describes, in prose, how unready pods and missing metrics are set aside. The calculation as run divides the usage of ready pods by the target and counts ordered pods at zero."],
-    [2, "Stale Data Breaks the Quoted Rule", "Fed a replica count one sync period old, the one-line rule oscillates forever with period 6; two or more periods old, it diverges. In logarithms it is x[t+1] = x[t] - x[t-d], and its gain of 1 sits on the Levin-May stability bound at one period and beyond it at two."],
+    [2, "Stale Data Breaks the Quoted Rule", "Fed a replica count one sync period old, the one-line rule oscillates forever with period 6, and two or more periods old it diverges. In logarithms it is x[t+1] = x[t] - x[t-d], and its gain of 1 sits on the Levin-May stability bound at one period and beyond it at two."],
     [3, "The Deployed Rule Anticipates Ordered Capacity", "The 2016 change that counts unready pods at zero gives its purpose as start-up CPU noise and anticipation of new pods becoming ready. That design removes the instability of the quoted rule."]
   ]},
   {"theme": "A Metric With a Ceiling", "c": "sky", "points": [
@@ -823,7 +822,7 @@ A third question sits underneath both. The bound of this post assumes the contro
   ]},
   {"theme": "The Bill", "c": "peach", "points": [
     [7, "The Target Is an Information Rate", "A hotter target saves pods and costs rounds: for a thirtyfold overload, 4 rounds at 50% and 15 at the API default of 80%. Meeting a k-fold load within R rounds requires a target no hotter than (limit / request) x k^(-1/(R+1))."],
-    [8, "Scaling Is Probing", "Each scale-up both adds capacity and reveals whether it is enough. At g = 2 each round learns at most one binary digit of the overload's size; a shorter dead time makes every round cheaper."],
+    [8, "Scaling Is Probing", "Each scale-up both adds capacity and reveals whether it is enough. At g = 2 each round learns at most one binary digit of the overload's size, and a shorter dead time makes every round cheaper."],
     [9, "Overshoot and an Optimistic Bound", "The backlog keeps pods saturated after capacity suffices, so the loop overshoots: 3.17 times the needed pods at 10x. With pods that degrade under load, recovery is slower and overshoot larger, so the round count is a lower bound."]
   ]}
 ]
@@ -836,7 +835,7 @@ A third question sits underneath both. The bound of this post assumes the contro
 **The Rule as It Runs**
 
 1. The documentation opens with {% katex() %}\lceil \text{currentReplicas} \times \text{current} / \text{desired} \rceil{% end %} and then describes, in prose, how unready pods and missing metrics are set aside. The calculation as run divides the usage of ready pods by the target and counts ordered pods at zero.
-2. Fed a replica count one sync period old, the one-line rule oscillates forever with period 6; two or more periods old, it diverges. In logarithms it is {% katex() %}x_{t+1} = x_t - x_{t-d}{% end %}, and its gain of 1 sits on the Levin-May stability bound at one period and beyond it at two.
+2. Fed a replica count one sync period old, the one-line rule oscillates forever with period 6, and two or more periods old it diverges. In logarithms it is {% katex() %}x_{t+1} = x_t - x_{t-d}{% end %}, and its gain of 1 sits on the Levin-May stability bound at one period and beyond it at two.
 3. The 2016 change that counts unready pods at zero gives its purpose as start-up CPU noise and anticipation of new pods becoming ready. That design removes the instability of the quoted rule.
 
 **A Metric With a Ceiling**
@@ -848,7 +847,7 @@ A third question sits underneath both. The bound of this post assumes the contro
 **The Bill**
 
 7. A hotter target saves pods and costs rounds: for a thirtyfold overload, 4 rounds at 50% and 15 at the API default of 80%. Meeting a k-fold load within R rounds requires a target no hotter than {% katex() %}(\ell / r)\, k^{-1/(R+1)}{% end %}.
-8. Each scale-up both adds capacity and reveals whether it is enough. At g = 2 each round learns at most one binary digit of the overload's size; a shorter dead time makes every round cheaper.
+8. Each scale-up both adds capacity and reveals whether it is enough. At g = 2 each round learns at most one binary digit of the overload's size, and a shorter dead time makes every round cheaper.
 9. The backlog keeps pods saturated after capacity suffices, so the loop overshoots: 3.17 times the needed pods at 10x. With pods that degrade under load, recovery is slower and overshoot larger, so the round count is a lower bound.
 
 </details>
@@ -858,28 +857,22 @@ Take your autoscaler's target and your pods' limit over request, and compute g. 
 The controller learns the size of an overload the only way its metric allows: by paying for capacity and reading what comes back. At a 50% target it learns at most one bit per dead time. At the default, about a third of one.
 
 ---
-<sup>[1]</sup> The Kubernetes Authors (2025). *kubernetes/kubernetes v1.34.0.* `pkg/apis/autoscaling/annotations.go`; `pkg/controller/podautoscaler/replica_calculator.go`, `horizontal.go` and `metrics/utilization.go`. Released 27 August 2025.
+<sup>[1]</sup> The Kubernetes Authors (2025). *Kubernetes, release 1.34.* Released 27 August 2025. Pull requests that shaped the replica calculation: #33593 (2016), *HPA: Consider unready pods separately*, #67252 (2018), *Fix HPA sample sanitization*, and #68068 (2018), *Change CPU sample sanitization in HPA.*
 
-<sup>[2]</sup> The Kubernetes Authors (2026). *Horizontal Pod Autoscaling*, section "Algorithm details." kubernetes.io documentation (kubernetes/website, main branch).
+<sup>[2]</sup> The Kubernetes Authors (2026). *Horizontal Pod Autoscaling*, section "Algorithm details." kubernetes.io documentation.
 
 <sup>[3]</sup> Rolik, O. & Volkov, V. (2024). *Method of horizontal pod scaling in Kubernetes to omit overregulation.* Information, Computing and Intelligent Systems, No. 5, 55-67. doi:10.20535/2786-8729.5.2024.315877.
 
-<sup>[4]</sup> kubernetes/kubernetes pull request #33593 (2016). *HPA: Consider unready pods separately.*
+<sup>[4]</sup> Levin, S.A. & May, R.M. (1976). *A note on difference-delay equations.* Theoretical Population Biology 9, 178-187.
 
-<sup>[5]</sup> kubernetes/kubernetes pull request #67252 (2018). *Fix HPA sample sanitization.*
+<sup>[5]</sup> Liz, E., Tkachenko, V. & Trofimchuk, S. (2006). *Global stability in discrete population models with delayed-density dependence.* Mathematical Biosciences 199, 26-37.
 
-<sup>[6]</sup> kubernetes/kubernetes pull request #68068 (2018). *Change CPU sample sanitization in HPA.*
+<sup>[6]</sup> Hellerstein, J.L., Diao, Y., Parekh, S. & Tilbury, D.M. (2004). *Feedback Control of Computing Systems.* Wiley-IEEE Press.
 
-<sup>[7]</sup> Levin, S.A. & May, R.M. (1976). *A note on difference-delay equations.* Theoretical Population Biology 9, 178-187.
+<sup>[7]</sup> Ashby, W.R. (1956). *An Introduction to Cybernetics.* Chapman and Hall (Chapter 11, The Law of Requisite Variety).
 
-<sup>[8]</sup> Liz, E., Tkachenko, V. & Trofimchuk, S. (2006). *Global stability in discrete population models with delayed-density dependence.* Mathematical Biosciences 199, 26-37.
+<sup>[8]</sup> Feldbaum, A.A. (1960-61). *Theory of Dual Control, I-IV.* Avtomatika i Telemekhanika.
 
-<sup>[9]</sup> Hellerstein, J.L., Diao, Y., Parekh, S. & Tilbury, D.M. (2004). *Feedback Control of Computing Systems.* Wiley-IEEE Press.
+<sup>[9]</sup> Knative Authors (2026). *Configuring the Knative Pod Autoscaler* and *Autoscaling metrics.* knative.dev documentation.
 
-<sup>[10]</sup> Ashby, W.R. (1956). *An Introduction to Cybernetics.* Chapman and Hall (Chapter 11, The Law of Requisite Variety).
-
-<sup>[11]</sup> Feldbaum, A.A. (1960-61). *Theory of Dual Control, I-IV.* Avtomatika i Telemekhanika.
-
-<sup>[12]</sup> Knative Authors (2026). *Configuring the Knative Pod Autoscaler* and *Autoscaling metrics.* knative.dev documentation (knative/docs, main branch).
-
-<sup>[13]</sup> Gandhi, A., Harchol-Balter, M., Raghunathan, R. & Kozuch, M.A. (2012). *AutoScale: Dynamic, Robust Capacity Management for Multi-Tier Data Centers.* ACM Transactions on Computer Systems 30(4), Article 14.
+<sup>[10]</sup> Gandhi, A., Harchol-Balter, M., Raghunathan, R. & Kozuch, M.A. (2012). *AutoScale: Dynamic, Robust Capacity Management for Multi-Tier Data Centers.* ACM Transactions on Computer Systems 30(4), Article 14.

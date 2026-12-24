@@ -1,9 +1,9 @@
 +++
 authors = [ "Yuriy Polyulya" ]
 title = "Production Operations: Fraud, Multi-Region & Operational Excellence"
-description = "What an ad platform needs between the design and production at scale: pattern-based fraud detection (20-30% bot filtering), multi-region deployment with automatic failover in about three minutes, zero-downtime schema evolution, clock synchronization for financial ledgers, observability with error budgets, zero-trust security, and failure-injection testing."
+description = "What an ad platform needs between a clean design and a production system that bots, regional outages and schema changes keep testing. Fraud filters drop bot traffic before it costs bandwidth. Regions fail over automatically while budget counters turn an outage into bounded under-delivery. Schemas change without downtime, hybrid logical clocks order the financial ledger, and error budgets decide how fast releases ship. Tests are designed to prove the overspend bound before advertisers find out."
 date = 2025-11-02
-updated = 2026-12-13
+updated = 2026-12-22
 slug = "ads-platform-part-4-production"
 draft = false
 
@@ -20,7 +20,7 @@ series_title = "Architecting Real-Time Ads Platform"
 
 ## Introduction: From Design to Production
 
-**Architecture on paper ≠ production system.** You can design the most elegant distributed architecture (perfect latency budgets, optimal caching strategies, fair auction mechanisms) and it will fail in production without addressing operational realities.
+**An architecture on paper is a different thing from a production system.** You can design the most elegant distributed architecture (perfect latency budgets, optimal caching strategies, fair auction mechanisms) and it will fail in production without addressing operational realities.
 
 **The gap between design and production:**
 
@@ -34,7 +34,7 @@ Most architecture discussions focus on the "happy path":
 Production systems face harsher realities:
 
 - **Malicious traffic**: Bot farms generate 20-30% of all ad requests, draining advertiser budgets and wasting RTB bandwidth (64.8PB/month of fraudulent DSP calls)
-- **Regional failures**: Entire AWS regions go down. It's not if, but when.
+- **Regional failures**: Entire AWS regions go down, and a platform that runs for years should expect to see it happen.
 - **Schema evolution**: Database schemas change while the system serves 1M+ QPS with zero downtime
 - **Clock drift**: Distributed timestamps diverge by milliseconds, breaking financial audit trails and causing budget discrepancies
 - **Cascading failures**: One service degrades (Feature Store at 15ms instead of 10ms), triggering circuit breakers, forcing fallbacks, and creating revenue impact
@@ -77,7 +77,7 @@ Production-grade systems require **defense in depth across all dimensions**:
 - **Operational discipline**: Observability, deployment safety, incident response, failure-injection testing
 - **Business protection**: Fraud prevention, financial accuracy, SLA compliance
 
-Each dimension reinforces the others. Fraud detection protects the business. Multi-region protects availability. Zero-downtime migrations protect error budgets. Clock synchronization protects financial integrity. Observability protects MTTR. Security protects against insider threats. Progressive rollouts protect against bad deployments. Failure-injection testing validates it all actually works.
+Each dimension reinforces the others: fraud detection protects the business, multi-region deployment protects availability, zero-downtime migrations protect error budgets, and clock synchronization protects financial integrity. Observability shortens MTTR, security limits insider threats, progressive rollouts contain bad deployments, and failure-injection testing checks that the rest works.
 
 **Broader applicability:**
 
@@ -88,15 +88,15 @@ These patterns (fraud detection, multi-region failover, zero-downtime migrations
 - Gaming (anti-cheat, regional failover)
 - SaaS platforms (zero-downtime updates, tenant isolation)
 
-A key insight: **operational excellence has to be designed into the system from the start**, because it cannot be bolted on after launch. Circuit breakers, observability hooks, audit trails and multi-region data replication are architectural requirements, deeper than implementation details.
+**Operational excellence has to be designed into the system from the start**, because it cannot be bolted on after launch. Circuit breakers, observability hooks, audit trails and multi-region data replication are architectural requirements, deeper than implementation details.
 
-Let's explore each production topic and how they integrate into a cohesive operational strategy.
+The sections below work through each production topic and how the topics fit into one operational strategy.
 
 ---
 
 ### Fraud Detection: Pattern-Based Abuse Detection
 
-> **Architectural Driver: Financial Accuracy**. While rate limiting (covered in the architecture post) controls request **volume**, fraud detection identifies **malicious patterns**. A bot clicking 5 ads/minute might pass rate limits but shows suspicious behavioral patterns. Both mechanisms work together: rate limiting stops volume abuse, fraud detection stops sophisticated attacks.
+> **Architectural Driver: Financial Accuracy**. While rate limiting (covered in [Real-Time Ads Platform: System Foundation & Latency Engineering](@/blog/2025-10-15/index.md#rate-limiting-volume-based-traffic-control)) controls request **volume**, fraud detection identifies **malicious patterns**. A bot clicking 5 ads/minute might pass rate limits but shows suspicious behavioral patterns. Both mechanisms work together: rate limiting stops volume abuse, fraud detection stops sophisticated attacks.
 
 **What Fraud Detection Does (vs Rate Limiting):**
 
@@ -104,7 +104,7 @@ Let's explore each production topic and how they integrate into a cohesive opera
 - Bot farm with 95% CTR, uniform timing, rotating IPs → blocked permanently
 - Protects advertiser budgets from wasted spend and platform from massive RTB bandwidth costs (early filtering prevents 20-30% egress waste: one of top 3 infrastructure costs at scale)
 
-**Rate limiting** answers: **"Are you requesting too much?"** (covered in the architecture post)
+**Rate limiting** answers: **"Are you requesting too much?"** (covered in [Real-Time Ads Platform: System Foundation & Latency Engineering](@/blog/2025-10-15/index.md#rate-limiting-volume-based-traffic-control))
 - Legitimate advertiser making 10K QPS (vs 1K limit) → throttled with 429
 - Protects infrastructure capacity and enforces SLA
 
@@ -118,7 +118,7 @@ The **Integrity Check Service (L1 fraud detection)** runs in the synchronous req
 **Without early filtering:** RTB requests go to 50+ DSPs for ALL traffic, including 20-30% bot traffic
 - **Bandwidth amplification:** Each RTB request = ~2-4KB payload × 50 DSPs = **100-200KB per request**
 - **Bot traffic bandwidth waste:** At 1M QPS with 25% fraud = 250K fraudulent requests/sec
-  - Wasted bandwidth: 25GB/sec = **64.8PB/month** on fraudulent RTB calls
+  - Wasted bandwidth: 25GB/sec at the low end of the payload range = **64.8PB/month** on fraudulent RTB calls
   - **Egress cost magnitude:** Cloud providers charge egress bandwidth, making this one of the largest infrastructure cost categories at scale
 - **DSP relationship cost:** 50+ DSPs waste CPU cycles processing fraudulent bid requests → strained relationships, potential rate limiting
 
@@ -128,7 +128,7 @@ The **Integrity Check Service (L1 fraud detection)** runs in the synchronous req
 - **Added latency:** 5ms per request (still within 150ms SLO with 5-7ms buffer)
 - **Bandwidth savings:** Eliminates 20-30% of total RTB egress (64.8PB/month prevented)
 - **Cost structure:** At scale, egress bandwidth is **one of top 3 infrastructure costs (alongside compute and storage)**
-- **ROI:** The 5ms latency investment (costing ~0.5-1% of impressions from slower response) saves **10,000-25,000× more** in annual egress costs than it costs in lost opportunity
+- **ROI:** The 5ms latency investment (costing ~0.5-1% of impressions from slower response) saves **10,000-25,000× more** in annual egress costs than it costs in lost opportunity, a working estimate that depends on revenue per impression and the negotiated egress price
 - **Secondary benefit:** Preserves DSP relationships by not flooding them with bot traffic
 
 **Fraud Types:**
@@ -187,8 +187,8 @@ graph TB
 
 **Bloom filter characteristics:**
 - **Size:** 10M entries, 0.1% false positive rate
-- **Memory:** ~18 MB for Bloom filter (14.378 bits per item); total fraud detection data ~120MB including reputation cache
-- **Lookup:** O(1), ~100 CPU cycles (~0.1ms)
+- **Memory:** ~18 MB for Bloom filter (14.378 bits per item), and ~120MB of fraud detection data in total including reputation cache
+- **Lookup:** O(k) hash probes, with k = 10 at this false-positive rate. That is about 100 CPU cycles in memory, well under a microsecond, and the 0.1ms in the breakdown below is a budget that covers the call
 - **Update:** Every 5 minutes from fraud database (async)
 - **Storage:** Redis cluster (replicated for high availability)
 
@@ -203,7 +203,7 @@ graph TB
 **Examples caught by L1:**
 - IP 1.2.3.4 previously flagged for 10,000 clicks/hour → BLOCKED, no RTB call made
 - Device fingerprint "iPhone_FRAUD_123" (known emulator signature) → BLOCKED immediately
-- User-agent "Mozilla/5.0 (iPhone; CPU iPhone OS 99_0)" (impossible OS version) → BLOCKED
+- User-agent `Mozilla/5.0 (iPhone; CPU iPhone OS 99_0)` (impossible OS version) → BLOCKED
 - IP making 1000 requests/sec (DDoS pattern) → BLOCKED
 
 **Critical Impact:** Blocking at L1 saves 100-200KB bandwidth per blocked request (2-4KB × 50 DSPs) + DSP processing time
@@ -276,7 +276,7 @@ graph TB
 **Examples caught by L3:**
 - Fraud score 0.87: Sophisticated bot with randomized timing but weak device fingerprint
 - Fraud score 0.82: Click farm with realistic timing but publisher reputation low
-- Fraud score 0.79: SDK spoofing with valid-looking data but statistical anomalies
+- Fraud score 0.79: SDK spoofing with valid-looking data but statistical anomalies (flagged for manual review, just below the 0.8 block threshold)
 
 **Performance Characteristics:**
 
@@ -287,6 +287,8 @@ graph TB
 #tbl_fraud_perf + table th:nth-of-type(4) { width: 24%; }
 #tbl_fraud_perf + table th:nth-of-type(5) { width: 30%; }
 </style>
+<div class="illustrative">
+
 <div id="tbl_fraud_perf"></div>
 
 | Tier | Latency | Fraud Caught | False Positive Rate | Cost |
@@ -295,6 +297,8 @@ graph TB
 | **L2** | 5ms (async) | 60-80% cumulative | 1-2% | Low (Redis lookup + compute) |
 | **L3** | 10ms (async) | 70-95% cumulative | 0.5-1% | Medium (GBDT inference) |
 | **Total** | 5ms in request path (+15ms async) | 70-95% total | ~1-2% | Acceptable |
+
+</div>
 
 The "Fraud Caught" column counts impression-level fraud, the ~3% of billable traffic used in the impact analysis below. L1's share of it comes from the Bloom filter entries that L2 and L3 feed back (repeat offenders). The obvious bot traffic that L1's static checks drop, 20-30% of raw requests, never reaches an impression and sits outside this column.
 
@@ -314,7 +318,7 @@ Fraud detection becomes harder when `user_id` is unavailable (40-60% of mobile t
 
 **Latency impact on overall SLO:**
 
-The synchronous part of fraud detection (L1, 5ms) runs in series before the parallel ML/RTB phase, as shown in the architecture post's critical path analysis; L2 and L3 score asynchronously after the click or impression:
+The synchronous part of fraud detection (L1, 5ms) runs in series before the parallel ML/RTB phase, as the critical path analysis in [Real-Time Ads Platform: System Foundation & Latency Engineering](@/blog/2025-10-15/index.md#latency-budget-decomposition) shows. L2 and L3 score asynchronously after the click or impression:
 
 **Ad serve critical path:**
 
@@ -338,12 +342,12 @@ gantt
     Auction + Budget + Response 13ms :crit, 130, 143
 {% end %}
 
-**Key insight:** Fraud detection adds 5ms to the critical path, and that 5ms is already inside the 143ms budget from the architecture post. L2 and L3 run after the click or impression, so their 15ms never touches the request.
+Fraud detection adds 5ms to the critical path, and that 5ms is already inside the 143ms budget of [Real-Time Ads Platform: System Foundation & Latency Engineering](@/blog/2025-10-15/index.md#latency-budget-decomposition). L2 and L3 run after the click or impression, so their 15ms never touches the request.
 
 **Monitoring and Alerting:**
 
 **Key metrics to track:**
-- **Latency metrics**: p50, p95, p99 latencies per tier (targets: L1 within its 5ms synchronous budget; L2 and L3 under 15ms combined, async)
+- **Latency metrics**: p50, p95, p99 latencies per tier (targets: L1 within its 5ms synchronous budget, L2 and L3 under 15ms combined, async)
 - **Block rates**: Percentage of requests blocked at each tier (L1, L2, L3)
 - **False positive rate**: Ratio of complaints to blocks (indicates legitimate users being blocked)
 - **Model quality**: AUC score for fraud detection model
@@ -362,7 +366,7 @@ gantt
 **Impact Analysis: Fraud Prevention vs False Positives**
 
 **Baseline scenario** (typical ad platform at scale):
-- Fraud rate: ~3% of billable traffic (click and impression fraud that survives to an impression; the 20-30% of raw requests that L1 drops as obvious bot traffic is never billed)
+- Fraud rate: ~3% of billable traffic (click and impression fraud that survives to an impression, while the 20-30% of raw requests that L1 drops as obvious bot traffic is never billed)
 - Without detection: All fraudulent traffic billed to advertisers → billing disputes, trust erosion, potential legal liability
 
 **Fraud detection effectiveness:**
@@ -370,7 +374,7 @@ gantt
 If catching **80% of fraud**:
 - **Fraud prevented:** 80% × 3% = **2.4% of billable traffic** protected from fraudulent billing
 - **Impact:** Prevents advertiser disputes, maintains platform trust, ensures compliance with payment processor requirements
-- **Magnitude:** At scale, prevented fraud cost represents **5-15% of gross revenue (varies by vertical)** and fraud sophistication level
+- **Magnitude:** The direct share is the 2.4% of billable traffic above. The working estimate for the full cost of that fraud, once the disputes, trust erosion and legal liability listed above are counted, is **5-15% of gross revenue**, varying by vertical and fraud sophistication
 
 **False positive trade-off:**
 
@@ -381,6 +385,8 @@ If **2% false positive rate**:
 
 **Net impact assessment:**
 
+<div class="illustrative">
+
 | Metric | Value | Notes |
 |--------|-------|-------|
 | **Fraud prevented** | ~2.4% of billable traffic | Prevents 5-15% revenue loss from fraud |
@@ -388,6 +394,8 @@ If **2% false positive rate**:
 | **Net benefit** | **3-13% gross revenue protected** | Net positive after false positive cost |
 | **Infrastructure overhead** | <0.5% of infrastructure spend | Redis, HBase, ML training: negligible vs benefit |
 | **ROI multiplier** | **50-100×** | Benefit-to-infrastructure-cost ratio |
+
+</div>
 
 **Decision:** Fraud detection is **operationally critical**. The 2% false positive rate is an acceptable trade-off to prevent fraud-induced billing disputes (which would be catastrophic for advertiser trust and payment processor relationships).
 
@@ -411,11 +419,11 @@ This section covers three specialized testing strategies required for financial 
 
 **The Challenge**
 
-[Part 1](/blog/ads-platform-part-1-foundation-architecture/)'s architecture claims ≤1% budget overspend despite distributed contention. How do we prove this claim before production deployment?
+The architecture of [Real-Time Ads Platform: System Foundation & Latency Engineering](@/blog/2025-10-15/index.md#architectural-drivers-the-four-non-negotiables) claims ≤1% budget overspend despite distributed contention. How can that claim be proven before production deployment?
 
-**The problem:** Multiple servers (300+) concurrently decrementing shared advertiser budgets at 1M QPS creates inevitable race conditions. Without proper atomic operations ([Part 3's Redis DECRBY](/blog/ads-platform-part-3-data-revenue/#budget-pacing-distributed-spend-control)), budget overspend could reach 50-200% as servers race to approve the last available impressions.
+**The problem:** Multiple servers (300+) concurrently decrementing shared advertiser budgets at 1M QPS creates inevitable race conditions. Without proper atomic operations (the Redis DECRBY of [Caching, Auctions & Budget Control: Revenue Optimization at Scale](@/blog/2025-10-26/index.md#budget-pacing-distributed-spend-control)), budget overspend could reach 50-200% as servers race to approve the last available impressions.
 
-**Claim to validate:** [Part 1](/blog/ads-platform-part-1-foundation-architecture/) guarantees ≤1% overspend through atomic distributed cache operations. This must be proven under realistic contention, not assumed.
+**Claim to validate:** [Real-Time Ads Platform: System Foundation & Latency Engineering](@/blog/2025-10-15/index.md#architectural-drivers-the-four-non-negotiables) guarantees ≤1% overspend through atomic distributed cache operations. It has to be shown under realistic contention before launch.
 
 **Testing Methodology**
 
@@ -427,7 +435,7 @@ This section covers three specialized testing strategies required for financial 
 
 **Validation:**
 1. Track approved impressions per campaign (count every impression the system serves)
-2. Calculate actual spend: `actual_spend = approved_impressions × CPM`
+2. Calculate actual spend: `actual_spend = approved_impressions × CPM / 1000`
 3. Assert: `(actual_spend - budget) / budget ≤ 1%` for 99.5%+ campaigns
 
 **Why this methodology works:**
@@ -437,13 +445,13 @@ This section covers three specialized testing strategies required for financial 
 - **Binary validation:** Either overspend ≤1% (claim proven) or >1% (architecture broken, must fix before launch)
 
 **What this validates:**
-- [Part 1's financial accuracy claim](/blog/ads-platform-part-1-foundation-architecture/#architectural-drivers-the-four-non-negotiables) (≤1% overspend guarantee)
-- [Part 3's atomic operations](/blog/ads-platform-part-3-data-revenue/#budget-pacing-distributed-spend-control) (Redis DECRBY correctness under contention)
+- The financial accuracy claim of [Real-Time Ads Platform: System Foundation & Latency Engineering](@/blog/2025-10-15/index.md#architectural-drivers-the-four-non-negotiables) (≤1% overspend guarantee)
+- The atomic operations of [Caching, Auctions & Budget Control: Revenue Optimization at Scale](@/blog/2025-10-26/index.md#budget-pacing-distributed-spend-control) (Redis DECRBY correctness under contention)
 - Race condition handling (proper distributed coordination)
 
 **Why critical:** Real advertisers will sue if systematic overspend >1%. This test detects the bug before it costs millions in refunds and destroyed trust.
 
-**Historical results from similar systems:**
+**Illustrative results (what a passing run looks like):**
 - **99.8% campaigns within 1% threshold** (target: 99.5%)
 - **Edge cases:** 1.1-1.3% overspend traced to Redis follower lag during failover (network partition delayed replication)
 - **Verdict:** Acceptable within margin (documented as known limitation: "During network partitions, overspend may reach 1.3% for <1 minute")
@@ -469,13 +477,13 @@ This section covers three specialized testing strategies required for financial 
 - **Traffic distribution:** Realistic mix (60% mobile, 30% web, 10% tablet)
 
 **Success criteria:**
-- P95 latency < 150ms (SLO from [Part 1](/blog/ads-platform-part-1-foundation-architecture/#latency-budget-decomposition))
+- P95 latency < 150ms (SLO from [Real-Time Ads Platform: System Foundation & Latency Engineering](@/blog/2025-10-15/index.md#latency-budget-decomposition))
 - Error rate < 0.5% (acceptable error budget)
 - No memory leaks (heap usage stable after 10 minutes)
 - No connection pool exhaustion (all services maintain available connections)
 
 **What this validates:**
-- Latency budget claims from [Part 1](/blog/ads-platform-part-1-foundation-architecture/#latency-budget-decomposition) (150ms P95 holds under sustained load)
+- Latency budget claims from [Real-Time Ads Platform: System Foundation & Latency Engineering](@/blog/2025-10-15/index.md#latency-budget-decomposition) (150ms P95 holds under sustained load)
 - Capacity planning (1M QPS baseline sustained without degradation)
 - Memory management (no leaks, GC stable)
 
@@ -484,7 +492,7 @@ This section covers three specialized testing strategies required for financial 
 **Configuration:**
 - **Ramp:** 1M → 1.5M QPS over 5 minutes (realistic traffic spike)
 - **Duration:** 30 minutes at 1.5M QPS
-- **Purpose:** Validate 50% headroom claim from [Part 1](/blog/ads-platform-part-1-foundation-architecture/#horizontal-scaling-model)
+- **Purpose:** Validate 50% headroom claim from [Real-Time Ads Platform: System Foundation & Latency Engineering](@/blog/2025-10-15/index.md#horizontal-scaling-model)
 
 **Success criteria:**
 - Auto-scaling triggers within 2 minutes (Kubernetes HPA detects load)
@@ -492,7 +500,7 @@ This section covers three specialized testing strategies required for financial 
 - P95 latency < 175ms (acceptable 25ms degradation during burst)
 
 **What this validates:**
-- [Part 1's 50% headroom claim](/blog/ads-platform-part-1-foundation-architecture/#horizontal-scaling-model) (1.5M QPS capacity)
+- The 50% headroom claim of [Real-Time Ads Platform: System Foundation & Latency Engineering](@/blog/2025-10-15/index.md#horizontal-scaling-model) (1.5M QPS capacity)
 - Auto-scaling responsiveness (2-minute scale-up)
 - Queue management (no request drops despite sudden spike)
 
@@ -504,16 +512,16 @@ This section covers three specialized testing strategies required for financial 
   - Feature Store: 50% error rate (simulates database outage)
   - RTB Gateway: 3 DSPs timeout (simulates external partner issues)
 - **Duration:** 15 minutes
-- **Purpose:** Validate [Part 1's graceful degradation claims](/blog/ads-platform-part-1-foundation-architecture/#resilience-graceful-degradation-and-circuit-breaking)
+- **Purpose:** Validate the graceful degradation claims of [Real-Time Ads Platform: System Foundation & Latency Engineering](@/blog/2025-10-15/index.md#resilience-graceful-degradation-and-circuit-breaking)
 
 **Success criteria:**
 - Circuit breakers trip within 60 seconds (automatic failure detection)
 - Graceful degradation activates (fallback to cached predictions, contextual ads)
 - P95 latency < 200ms (degraded but not catastrophic)
-- Revenue impact < 30% ([Part 1's composite degradation prediction](/blog/ads-platform-part-1-foundation-architecture/#resilience-graceful-degradation-and-circuit-breaking))
+- Revenue impact < 30% (the composite degradation prediction of [Real-Time Ads Platform: System Foundation & Latency Engineering](@/blog/2025-10-15/index.md#resilience-graceful-degradation-and-circuit-breaking))
 
 **What this validates:**
-- [Part 1's degradation ladder](/blog/ads-platform-part-1-foundation-architecture/#resilience-graceful-degradation-and-circuit-breaking) (circuit breakers work as designed)
+- The degradation ladder of [Real-Time Ads Platform: System Foundation & Latency Engineering](@/blog/2025-10-15/index.md#resilience-graceful-degradation-and-circuit-breaking) (circuit breakers work as designed)
 - Fallback paths functional (system doesn't crash, serves degraded ads)
 - Revenue impact matches predictions (validates degradation math)
 
@@ -634,7 +642,7 @@ graph TB
 
 **Three specialized testing strategies for financial systems:**
 
-1. **Financial accuracy testing:** Validates [Part 1's ≤1% budget overspend claim](/blog/ads-platform-part-1-foundation-architecture/#architectural-drivers-the-four-non-negotiables) under distributed contention (300 servers, 10M requests, intentional race conditions)
+1. **Financial accuracy testing:** Validates the ≤1% budget overspend claim of [Real-Time Ads Platform: System Foundation & Latency Engineering](@/blog/2025-10-15/index.md#architectural-drivers-the-four-non-negotiables) under distributed contention (300 servers, 10M requests, intentional race conditions)
 
 2. **Scale testing:** Validates performance claims at production scale (1M QPS sustained, 1.5M burst, degraded mode scenarios that only manifest at high QPS)
 
@@ -646,8 +654,8 @@ graph TB
 - Scale-specific failures (cache stampede, connection exhaustion, GC pressure) only appear at 800K-1M+ QPS
 
 **Cross-references:**
-- **[Part 1](/blog/ads-platform-part-1-foundation-architecture/):** Financial accuracy testing validates the ≤1% budget overspend claim and 1M QPS capacity claim
-- **[Part 3](/blog/ads-platform-part-3-data-revenue/):** Scale testing validates atomic Redis operations (DECRBY correctness) under 300-server contention
+- [Real-Time Ads Platform: System Foundation & Latency Engineering](@/blog/2025-10-15/index.md): financial accuracy testing validates its ≤1% budget overspend claim and its 1M QPS capacity claim
+- [Caching, Auctions & Budget Control: Revenue Optimization at Scale](@/blog/2025-10-26/index.md): financial accuracy testing validates its atomic Redis operations (DECRBY correctness) under 300-server contention
 
 **Trade-offs accepted:**
 - Shadow traffic adds 10% infrastructure cost and 2-3 weeks to deployment timeline
@@ -659,19 +667,19 @@ With fraud detection protecting against malicious traffic and critical testing v
 
 ### Multi-Region Deployment and Failover
 
-> **Architectural Driver: Availability**. Multi-region deployment with 20% standby capacity ensures we survive full regional outages without complete service loss. At scale, even 1-hour regional outage represents significant revenue impact. Auto-failover within 90 seconds (about three minutes until 95% of clients move) limits impact to about 0.1-0.2% of a day.
+> **Architectural Driver: Availability**. Multi-region deployment with 20% standby capacity lets the platform survive full regional outages without complete service loss. At scale, even 1-hour regional outage represents significant revenue impact. Auto-failover within 90 seconds (about three minutes until 95% of clients move) limits impact to about 0.1-0.2% of a day.
 
 **Why Multi-Region:**
 
 **Business drivers:**
 
-1. **Latency requirements**: Sub-100ms p95 latency is physically impossible with single region serving global traffic. Speed of light: US-East to EU = ~70ms round trip, already consuming 70% of our budget. Regional presence required.
+1. **Latency requirements**: The 150ms P95 budget cannot absorb a cross-ocean round trip on every request. US-East to EU is ~70ms round trip, 47% of the budget, and US-East to Singapore is 210-225ms (matrix below), more than the whole budget. Regional presence is required.
 
-2. **Availability**: Single-region architecture has single point of failure. AWS historical data: major regional outages occur 1-2 times per year, averaging 2-4 hours. Single outage can cause significant revenue loss proportional to platform scale and hourly revenue rate.
+2. **Availability**: Single-region architecture has single point of failure. Working estimate: major regional outages occur 1-2 times per year and last 2-4 hours on average (single incidents have run much longer). Single outage can cause significant revenue loss proportional to platform scale and hourly revenue rate.
 
-3. **Regulatory compliance**: GDPR requires EU user data stored in EU. Multi-region enables data locality compliance.
+3. **Regulatory compliance**: The design keeps EU user data in the EU (GDPR permits transfers under a transfer mechanism, but in-region storage removes the dependency on one). Multi-region makes that data locality possible.
 
-4. **User distribution**: for example 60% US, 20% Europe, 15% Asia, 5% other. Serving from nearest region reduces latency 50-100ms.
+4. **User distribution**: 60% US, 30% Europe, 10% Asia-Pacific (the split in the table below). Serving from the nearest region reduces latency 50-100ms.
 
 **Normal Multi-Region Operation:**
 
@@ -684,6 +692,8 @@ With fraud detection protecting against malicious traffic and critical testing v
 #tbl_region_capacity + table th:nth-of-type(4) { width: 18%; }
 #tbl_region_capacity + table th:nth-of-type(5) { width: 29%; }
 </style>
+<div class="illustrative">
+
 <div id="tbl_region_capacity"></div>
 
 | Region | User Base | Normal Traffic | Role | Capacity |
@@ -692,6 +702,8 @@ With fraud detection protecting against malicious traffic and critical testing v
 | US-West-2 | 20% | 200K QPS | Secondary US | 100% + 20% standby |
 | EU-West-1 | 30% | 300K QPS | EU Primary | 100% + 20% standby |
 | AP-Southeast-1 | 10% | 100K QPS | Asia Primary | 100% + 20% standby |
+
+</div>
 
 **Deployment model:** Active-passive within region pairs. Each region serves local users (lowest latency), can handle overflow from neighbor region (geographic redundancy), but cannot handle full global traffic (cost prohibitive).
 
@@ -718,11 +730,11 @@ With fraud detection protecting against malicious traffic and critical testing v
 
 **Failover trigger:** When health checks fail for 90 seconds (3 × 30s interval), Route53 marks region unhealthy and returns secondary region's IP for DNS queries.
 
-**DNS TTL impact:** Set to 60 seconds. After failover triggered, new DNS queries immediately return healthy region, existing client DNS caches expire within 60s (50% of clients fail over in 30s, 95% within 90s).
+**DNS TTL impact:** Set to 60 seconds. After failover triggers, new DNS queries immediately return the healthy region, and cached answers expire within 60s (half of them within 30s). Resolvers and clients that hold records past their TTL stretch the tail, so the working figure is 95% of clients moved within 90s.
 
 **Why 60s TTL:** Balance between fast failover and DNS query load. Lower TTL (10s) = 6× more DNS queries hitting Route53 nameservers. At high query volumes, this increases costs, but the primary concern is cache efficiency: shorter TTLs mean resolvers cache records for less time, reducing effectiveness of DNS caching infrastructure.
 
-**Health check vs TTL costs:** Note that health check intervals (10s vs 30s) have different pricing tiers. The 6× query multiplier applies to DNS resolution, not health checks.
+**Health check vs TTL costs:** Note that health check intervals (10s vs 30s) have different pricing tiers. The 6× query multiplier applies to DNS resolution only.
 
 **Data Replication Strategy:**
 
@@ -770,6 +782,8 @@ Consistency modes, read routing, and latency impacts per data type:
 #tbl_multiregion_coord + table th:nth-of-type(4) { width: 23%; }
 #tbl_multiregion_coord + table th:nth-of-type(5) { width: 23%; }
 </style>
+<div class="illustrative">
+
 <div id="tbl_multiregion_coord"></div>
 
 | Data Type | Storage | Consistency Mode | Read Routing | Write Latency Impact |
@@ -781,11 +795,13 @@ Consistency modes, read routing, and latency impacts per data type:
 | **User Sessions** | Redis (regional) | Local strong (per-region) | Local region only (no replication) | <1ms (in-region atomic ops) |
 | **ML Features** | Redis (regional) | Eventual (cache) | Local region only (rebuilt from Kafka) | <1ms (local write, eventual consistency) |
 
-**Key insights:** Financial data accepts 60-225ms writes for strong consistency. User Profiles use local replicas (5-10ms reads, seconds staleness). Budget Counters achieve <1ms via regional isolation, accepting bounded loss during failures.
+</div>
+
+Financial data accepts 60-225ms writes for strong consistency. User Profiles use local replicas (5-10ms reads, seconds staleness). Budget Counters achieve <1ms via regional isolation, accepting bounded loss during failures.
 
 **Cross-Region Write Latency Matrix**
 
-Measured round-trip time (RTT) between region pairs, showing physical network constraints:
+Typical round-trip times (RTT) between region pairs, from public inter-region latency measurements, showing physical network constraints:
 
 <style>
 #tbl_region_latency + table {
@@ -820,6 +836,8 @@ Measured round-trip time (RTT) between region pairs, showing physical network co
     font-weight: bold;
 }
 </style>
+<div class="illustrative">
+
 <div id="tbl_region_latency"></div>
 
 | From ↓ / To → | US-East-1 | US-West-2 | EU-West-1 | AP-Southeast-1 |
@@ -828,6 +846,8 @@ Measured round-trip time (RTT) between region pairs, showing physical network co
 | **US-West-2** | 60-70ms | **5-10ms** | 115-125ms | 160-170ms |
 | **EU-West-1** | 65-75ms | 115-125ms | **5-10ms** | 170-180ms |
 | **AP-Southeast-1** | 210-225ms | 160-170ms | 170-180ms | **5-10ms** |
+
+</div>
 
 Write latency = slowest region in quorum set. Strong consistency (Billing, Campaigns): 60-225ms quorum writes. Eventual consistency (Profiles): 5-10ms local write, async propagation. Redis: <1ms local-only, no cross-region sync.
 
@@ -839,6 +859,8 @@ Write latency = slowest region in quorum set. Strong consistency (Billing, Campa
 #tbl_read_routing + table th:nth-of-type(3) { width: 28%; }
 #tbl_read_routing + table th:nth-of-type(4) { width: 32%; }
 </style>
+<div class="illustrative">
+
 <div id="tbl_read_routing"></div>
 
 | Data Type | Read Type | Routing Logic | Latency (Regional / Cross-Region) |
@@ -850,6 +872,8 @@ Write latency = slowest region in quorum set. Strong consistency (Billing, Campa
 | **Budget Counters** | Atomic read | Local Redis only (no cross-region) | <1ms (local only) |
 | **ML Features** | Cache read | Local Redis only (no cross-region) | <1ms (local only) |
 
+</div>
+
 **Trade-off:** User profile updates written to US-East (5-10ms) may appear stale in EU-West for seconds due to replication lag. Acceptable for targeting (outdated interests don't impact revenue materially), but cross-region strong reads (65-75ms) would violate 10ms User Profile SLA.
 
 **Redis (Budget Pre-Allocation, User Sessions):**
@@ -857,8 +881,8 @@ Write latency = slowest region in quorum set. Strong consistency (Billing, Campa
 **CRITICAL ARCHITECTURAL DECISION:** Redis does NOT replicate across regions in this design.
 
 **Why no cross-region Redis replication:**
-1. **Latency**: Redis replication is synchronous or asynchronous. Synchronous = 50-100ms write latency (violates our <1ms budget enforcement requirement). Asynchronous = data loss during failover.
-2. **Complexity**: Redis Cluster cross-region replication requires custom solutions (RedisLabs, custom scripts).
+1. **Latency**: Redis replication is asynchronous. The WAIT command can hold a client until replicas acknowledge, but across regions that costs a 60-225ms round trip per write and violates the <1ms budget enforcement requirement. Plain asynchronous replication loses the writes still in flight during failover.
+2. **Complexity**: Redis Cluster cross-region replication requires a commercial product (Redis Enterprise Active-Active) or custom scripts.
 3. **Acceptable trade-off**: Budget pre-allocations are already bounded loss (see below).
 
 **Each region has independent Redis:**
@@ -882,7 +906,7 @@ Write latency = slowest region in quorum set. Strong consistency (Billing, Campa
 1. **Immediate impact:** Remaining allocation (0.15 × B_daily) in US-East Redis is lost (region unavailable)
 2. **US-West takes over US-East traffic:** Continues spending from its own allocation
 3. **Bounded over-delivery:** Max over-delivery = lost US-East allocation = 0.15 × B_daily
-4. **Percentage impact:** 15% over-delivery (exceeds our 1% target!)
+4. **Percentage impact:** 15% over-delivery (far above the 1% target)
 
 **Mitigation: CockroachDB-backed allocation tracking (implemented)**
 
@@ -936,21 +960,25 @@ Campaign with $10,000 daily budget:
 #tbl_7 + table th:nth-of-type(2) { width: 45%; }
 #tbl_7 + table th:nth-of-type(3) { width: 45%; }
 </style>
+<div class="illustrative">
+
 <div id="tbl_7"></div>
 
 | Time | Event | System State |
 |------|-------|--------------|
 | T+0s | US-East fails, health checks start failing | Route53 needs 3 failed checks (90s) |
 | T+90s | Route53 marks US-East unhealthy | DNS failover begins |
-| T+90-120s | 3× traffic hits US-West as client DNS caches expire | CPU: 40%→85%, standby activated |
+| T+90-120s | 3× traffic hits US-West as client DNS caches expire | Utilization ρ: 0.83→2.5 (capacity analysis below), standby activated |
 | T+120s | Auto-scaling triggered | Provisioning new capacity |
 | T+120s | Cache hit degradation | Latency p95: 100ms→150ms |
 | T+120s | Atomic Pacing Service locks US-East allocations | Under-delivery protection active |
 | T+150-160s | New instances online | Capacity restored (30-40s provisioning after T+120s trigger) |
 
+</div>
+
 **Why 20% Standby is Insufficient:**
 
-The timeline above shows a critical problem: from about T+90s to T+150-160s (60-70 seconds with modern tooling), US-West is severely overloaded. To understand why, we need queueing theory.
+The timeline above shows a critical problem: from about T+90s to T+150-160s (60-70 seconds with modern tooling), US-West is severely overloaded. Queueing theory shows why.
 
 **Capacity Analysis:**
 
@@ -1004,7 +1032,7 @@ When utilization exceeds capacity despite degradation:
 
 **Combined impact during regional failover:**
 - Service degradation: ~27% revenue reduction (from circuit breaker activations)
-- Load shedding (if needed): Reject 47.5% of lowest-value traffic (half of the 95% below P95), preserve 97.5% of remaining revenue
+- Load shedding (if needed): Reject 47.5% of lowest-value traffic (half of the 95% below P95), preserving an estimated 97.5% of remaining revenue (working estimate, which depends on how revenue concentrates in the top 5% of requests)
 - **Net result**: System stays online, handles capacity constraint within 30-40s auto-scaling window (modern tooling) or 90-120s (legacy deployments)
 
 **Failback Strategy:**
@@ -1037,6 +1065,8 @@ CockroachDB: Already consistent (Raft consensus maintained across regions). Redi
 #tbl_multiregion_cost + table th:nth-of-type(3) { width: 30%; }
 #tbl_multiregion_cost + table th:nth-of-type(4) { width: 27%; }
 </style>
+<div class="illustrative">
+
 <div id="tbl_multiregion_cost"></div>
 
 | Component | Single Region | Multi-Region (4 regions) | Multiplier |
@@ -1047,6 +1077,8 @@ CockroachDB: Already consistent (Raft consensus maintained across regions). Redi
 | Cross-region data transfer | None | 30% of baseline | Significant (new cost category) |
 | Route53 (health checks) | Baseline | 3× baseline | 3× |
 | **Total** | **Baseline** | **3.3× baseline** | **3.3×** |
+
+</div>
 
 **Cross-region data transfer breakdown:**
 - CockroachDB replication: 5 replicas × request volume × average payload size
@@ -1061,18 +1093,18 @@ CockroachDB: Already consistent (Raft consensus maintained across regions). Redi
 **Economic justification:**
 
 Single region annual risk:
-- Regional outages: 1-2 per year (AWS historical average)
+- Regional outages: 1-2 per year (working estimate)
 - Average duration: 2-4 hours
 - Infrastructure availability: about 99.91-99.98% (2-8 hours of regional outage a year)
 
 Multi-region infrastructure availability: 99.99%+ (survives full regional failures)
 
-Note: Our service SLO remains 99.9% regardless of deployment strategy. Multi-region provides availability headroom: the infrastructure supports higher uptime than we commit to users, providing buffer for application-level failures.
+Note: The service SLO remains 99.9% regardless of deployment strategy. Multi-region provides availability headroom: the infrastructure supports higher uptime than the platform commits to users, providing buffer for application-level failures.
 
 **Trade-off analysis:**
 - Multi-region additional cost: **2.3× baseline annual infrastructure cost**
 - Benefits: +0.01-0.08% infrastructure availability (2-8 hours a year of regional outage avoided), 50-100ms latency reduction for international users, GDPR compliance
-- Break-even: Multi-region pays off if single regional outage costs exceed 2.3× annual infrastructure baseline
+- Break-even: Multi-region pays off on availability alone if the outages it avoids in a year (1-2 regional outages, 2-8 hours) cost more than 2.3× the annual single-region infrastructure baseline. The latency and data-locality benefits count on top
 
 **Intangible benefits:**
 - Reputation protection (uptime matters for advertiser trust)
@@ -1088,9 +1120,9 @@ Note: Our service SLO remains 99.9% regardless of deployment strategy. Multi-reg
 - **APAC region** (10% of traffic, the smallest footprint) adds +0.2×
 - **Total: 3.3×** (range: 2.5-4× depending on active-active vs active-passive architecture)
 
-Industry validation: Dual-region setups cost 1.3-2× (not 2×) due to shared infrastructure. For 4-region deployments, the multiplier falls between 3-3.5× based on documented case studies. This estimate is order-of-magnitude accurate but workload-dependent.
+The 3.3× is a working estimate without a published case study behind it. Shared infrastructure keeps a multi-region deployment below a full multiple of its region count, so a dual-region setup lands between 1.3× and 2×. The estimate is order-of-magnitude accurate but workload-dependent.
 
-**Capacity conclusion:** 20% standby insufficient for immediate regional takeover, but combined with auto-scaling (30-40s with modern tooling, 90-120s legacy) and graceful degradation, provides cost-effective resilience. Alternative (200% over-provisioning per region) would reach about 5.4× baseline costs. Trade-off: Accept degraded performance and bounded under-delivery during rare regional failures rather than excessive capacity overhead.
+**Capacity conclusion:** 20% standby insufficient for immediate regional takeover, but combined with auto-scaling (30-40s with modern tooling, 90-120s legacy) and graceful degradation, provides cost-effective resilience. Alternative (200% over-provisioning per region) would reach about 5.4× baseline costs. Trade-off: Accept degraded performance and bounded under-delivery during rare regional failures, and keep the capacity overhead at 20%.
 
 ---
 
@@ -1109,7 +1141,7 @@ You've been running your CockroachDB-based user profile store for 18 months. It'
 
 CockroachDB (distributed SQL) provides native schema migration support with `ALTER TABLE`, but large-scale changes still require careful planning:
 
-1. **Online schema changes**: CockroachDB supports most DDL operations without blocking (ADD COLUMN, CREATE INDEX with CONCURRENTLY)
+1. **Online schema changes**: CockroachDB supports most DDL operations without blocking (ADD COLUMN, CREATE INDEX). It accepts the CONCURRENTLY keyword for PostgreSQL compatibility, and its index builds are online either way
 2. **Strong consistency**: ACID guarantees mean no dual-schema reads (unlike eventual consistency systems)
 3. **Massive scale**: 4TB migration for index backfill = about 44 hours with proper throttling
 4. **Version compatibility**: Application code should use backward-compatible queries during rolling deployment
@@ -1129,7 +1161,7 @@ CockroachDB supports online schema changes with `ALTER TABLE`:
 
 Application code updated to write to new column immediately. Reads handle both NULL (old rows) and populated (new rows) gracefully.
 
-**No dual-write complexity:** ACID transactions guarantee consistency; either transaction sees new schema or old schema, never inconsistent state.
+**No dual-write complexity:** ACID transactions guarantee consistency, so a transaction sees either the new schema or the old one, never an inconsistent state.
 
 **Phase 2: Add Index (Background with throttling, Week 1-2)**
 
@@ -1144,7 +1176,7 @@ Create index with `CONCURRENTLY` to avoid blocking writes:
 
 **Index backfill rate:**
 
-CockroachDB throttles background index creation to ~25% of cluster resources to avoid impacting production traffic. For 4TB data:
+CockroachDB paces background index creation so that it does not starve production traffic. With a working assumption of 25% of an illustrative 100 MB/s backfill rate, for 4TB data:
 
 $$T_{index} = \frac{4000 \text{ GB}}{100 \text{ MB/s} \times 0.25} \approx 44 \text{ hours}$$
 
@@ -1152,7 +1184,7 @@ Monitor progress: `SHOW JOBS` displays percentage complete and estimated complet
 
 **Phase 3: Partition Restructuring (Complex, Week 2-4)**
 
-Modifying table partitioning (adding `region` to partition key) requires creating new table with desired partitioning, then migrating data. This is the **only** operation that requires dual-write pattern:
+Modifying table partitioning (adding `region` to partition key) is planned here as a new table with the desired partitioning, then a data migration. It is the only operation in this plan that uses the dual-write pattern:
 
 **Create new partitioned table** (`user_profiles_v2`):
 - Columns: `user_id` (UUID), `region` (STRING), plus all existing columns
@@ -1195,13 +1227,13 @@ CockroachDB performs most schema changes online without blocking: adding columns
 
 **Partition restructuring complexity:**
 
-Changing primary key requires full rewrite; you can't update partition key in place:
+Changing the primary key means a full rewrite of the table:
 
 **Schema change:**
 - **Old schema**: `PRIMARY KEY (user_id)`
 - **New schema**: `PRIMARY KEY ((region, user_id))`
 
-This requires **complete data copy** to new table with reshuffling across nodes. Plan for **2-4 week migration window** for large datasets (estimate varies based on data volume, cluster capacity, and acceptable impact on production traffic).
+CockroachDB can do that rewrite online with `ALTER PRIMARY KEY` (available since version 20.1), which rebuilds the table and its indexes in the background. It still moves all 4TB across nodes, and the copy-and-dual-write plan above is the conservative alternative for a team that wants a reversible cutover. Plan for a **2-4 week migration window** for large datasets (estimate varies based on data volume, cluster capacity, and acceptable impact on production traffic).
 
 **Trade-off Analysis: Zero-Downtime vs Maintenance Window Migration**
 
@@ -1223,12 +1255,16 @@ This requires **complete data copy** to new table with reshuffling across nodes.
 
 **Decision framework:**
 
+<div class="illustrative">
+
 | Factor | Zero-Downtime | Maintenance Window |
 |--------|--------------|-------------------|
 | **Engineering cost** | 0.3-0.4 engineer-years | ~0.05 engineer-years |
 | **Complexity** | High (dual-write, background sync) | Low (direct copy) |
 | **Business impact** | Zero downtime | 12-24 hours of revenue lost |
 | **Error budget** | Untouched | **17-33 months** of the 43-minute monthly budget in one window |
+
+</div>
 
 **Decision:** For revenue-generating platforms at scale, zero-downtime migration is **economically justified**: one maintenance window would spend 17-33 months of error budget at once. The engineering investment (0.3-0.4 engineer-years) is negligible compared to downtime impact (up to a full day of revenue lost in one window).
 
@@ -1240,9 +1276,11 @@ This conclusion holds across wide parameter ranges: even if engineering costs ar
 
 > **Architectural Driver: Financial Accuracy**. Clock skew across regions can cause budget double-allocation or billing disputes. HLC + bounded allocation windows guarantee deterministic ordering for financial transactions.
 
-**Problem:** Multi-region systems require accurate timestamps for budget tracking and billing reconciliation. Clock drift (1-50ms/day per server) causes billing disputes, budget race conditions, and causality violations. Without synchronization, any two of 1000 servers can diverge by up to 100ms in one day.
+**Problem:** Multi-region systems require accurate timestamps for budget tracking and billing reconciliation. An unsynchronized quartz clock drifts by roughly 10-50 parts per million, about 1-4 seconds a day (1 ppm is 86ms a day), which causes billing disputes, budget race conditions, and causality violations. Without synchronization, two of 1000 servers can disagree by seconds within one day.
 
 **Solution Spectrum: NTP → PTP → Global Clocks**
+
+<div class="illustrative">
 
 | Technology | Accuracy | Cost | Use Case |
 |------------|----------|------|----------|
@@ -1250,7 +1288,9 @@ This conclusion holds across wide parameter ranges: even if engineering costs ar
 | **PTP**<br/>Precision Time Protocol | ±100μs | Medium (hardware switches) | High-frequency trading, telecom |
 | **GPS-based Clocks** | ±1μs | High<br/>(GPS receivers per rack) | Critical infrastructure |
 | **Google Spanner<br/>TrueTime** | ±7ms<br/>(bounded uncertainty) | Very high (proprietary) | Global strong consistency |
-| **AWS Time Sync Service** | <100μs (modern instances)<br/>±1ms (legacy) | Free (on AWS) | Cloud deployments (Nitro system 2021+) |
+| **AWS Time Sync Service** | <100μs (modern instances)<br/>±1ms (legacy) | Free (on AWS) | Cloud deployments (supported Nitro instances, since 2023) |
+
+</div>
 
 **Multi-tier time synchronization:**
 
@@ -1260,9 +1300,9 @@ This conclusion holds across wide parameter ranges: even if engineering costs ar
 
 **Clock skew mitigation:** Create 200ms "dead zone" at day boundaries (23:59:59.900 to 00:00:00.100) where budget allocations are forbidden. Prevents regions with skewed clocks from over-allocating across day boundaries.
 
-**Architecture decision:** AWS Time Sync (<100μs with modern instances, ±1ms legacy, free) + CockroachDB built-in HLC. Google Spanner's TrueTime (±7ms) not worth complexity given 20-100ms network variability.
+**Architecture decision:** AWS Time Sync (Tier 1) + CockroachDB built-in HLC (Tier 2). Google Spanner's TrueTime (±7ms) not worth complexity given 20-100ms network variability.
 
-**Note on AWS Time Sync accuracy:** AWS upgraded Time Sync Service in 2021. Current-generation EC2 instances (Nitro system, 2021+) achieve <100μs accuracy using PTP hardware support. Older instance types (pre-2021 AMIs) see ±1ms. For this architecture, assume modern instances (<100μs). If using legacy infrastructure, adjust HLC uncertainty interval accordingly (see CockroachDB `--max-offset` flag).
+**Note on AWS Time Sync accuracy:** AWS announced microsecond-accurate Time Sync Service in November 2023. Supported current-generation EC2 instances (Nitro system) achieve <100μs accuracy using PTP hardware support. Other instance types see about ±1ms (a working value). For this architecture, assume modern instances (<100μs). If using legacy infrastructure, adjust HLC uncertainty interval accordingly (see CockroachDB `--max-offset` flag).
 
 **Advantage:** Eliminates ~150 lines of custom HLC code, provides battle-tested clock synchronization.
 
@@ -1282,7 +1322,7 @@ Budget pre-allocation (Redis) solves fast local enforcement, but billing ledgers
 
 CockroachDB provides near-external consistency using Hybrid Logical Clocks: $$HLC = (pt, c)$$ where pt = physical time, c = logical counter.
 
-**Guarantee:** Causally related transactions get correctly ordered timestamps via Raft consensus. CockroachDB's HLC uncertainty interval is dynamically bounded: legacy deployments use 500ms max_offset (default), but modern deployments with AWS Time Sync achieve **<2ms uncertainty** (250× improvement, see CockroachDB issue #75564). Independent transactions within this uncertainty window may have ambiguous ordering, but this is acceptable: even with 2ms uncertainty, network latency (60-225ms) already dominates, and causally related events (same campaign) are correctly ordered.
+**Guarantee:** Causally related transactions get correctly ordered timestamps via Raft consensus. CockroachDB's HLC uncertainty interval is bounded by its maximum clock offset setting: the default is 500ms, and a deployment with AWS Time Sync can lower it to a few milliseconds (**2ms** is the working value here, 250× below the default). Independent transactions within this uncertainty window may have ambiguous ordering, but this is acceptable: even with 2ms uncertainty, network latency (60-225ms) already dominates, and causally related events (same campaign) are correctly ordered.
 
 **Requirements met:**
 - SOX/MiFID regulatory compliance (chronologically ordered financial records, 5-7 year retention)
@@ -1329,6 +1369,8 @@ graph LR
 
 **Cost Analysis:**
 
+<div class="illustrative">
+
 | Component | Technology | Relative Cost |
 |-----------|-----------|---------------|
 | Fast path | Redis Cluster (20 nodes) | 18-22% |
@@ -1336,7 +1378,10 @@ graph LR
 | Cold archive (7-year) | S3 Glacier + Athena | 1-2% |
 | **Total financial storage** | | **100% baseline** |
 
+</div>
+
 **Why S3 Glacier + Athena over PostgreSQL:**
+- **Storage class**: S3 Glacier Instant Retrieval, the Glacier class that Athena can query in place (Flexible Retrieval and Deep Archive objects must be restored first)
 - **Cost**: S3 Glacier is 50-100× cheaper than active database storage for cold data
 - **Compliance queries**: SOX/MiFID audits happen quarterly/annually, not daily. Athena query latency (seconds) is acceptable
 - **Operational complexity**: No database to operate, patch, backup, or scale
@@ -1391,7 +1436,7 @@ Extract previous 24 hours of financial data from both ledgers:
 Per-campaign validation with acceptable tolerance:
 - **Match criteria**: Absolute difference between operational and audit totals must be less than the greater of (1 cent or 0.001% of operational total)
 - **Rationale**: Allows rounding differences and sub-millisecond timing variations between systems
-- **Expected result**: 99.97%+ campaigns match (0-3 discrepancies out of 10,000+ active campaigns, production measurements)
+- **Expected result**: 99.97%+ campaigns match (0-3 discrepancies out of 10,000+ active campaigns, a design target)
 
 **Step 3: Alert on Discrepancies**
 
@@ -1422,7 +1467,7 @@ Manual intervention when automated reconciliation fails:
 
 External auditor access workflow:
 1. **Export ClickHouse data**: Generate Parquet files for audit period (e.g., Q4 2024: Oct 1 to Dec 31)
-2. **Cryptographic verification**: Run hash chain validation across exported dataset, produce merkle tree root hash as tamper-evident seal
+2. **Cryptographic verification**: Run hash chain validation across exported dataset, produce a Merkle tree root hash as tamper-evident seal
 3. **Auditor query interface**: Provide read-only Metabase dashboard with pre-built queries (campaign spend totals, refund analysis, dispute history)
 4. **Documentation bundle**: Reconciliation job logs, discrepancy resolution tickets, system architecture diagrams
 
@@ -1484,7 +1529,7 @@ Despite bounded micro-ledger (BML) architecture with 0.5-1% inaccuracy bounds, e
 4. **Race conditions at day boundary**: Multiple regions allocating final budget chunks simultaneously (mitigated by 200ms dead zone, but not eliminated)
 5. **Software bugs**: Event emission failures, counter drift, schema evolution issues
 
-**Financial trust requirement:** This platform targets ≤1% budget variance (stricter than industry-wide ad discrepancy standards of 1-10%, per IAB guidelines). Enterprise advertisers set hard daily budgets and expect strict enforcement. Advertisers tolerate 1-2% variance without complaint, escalate at 2-5%, and demand refunds/credits >5%. Automation required to handle 95%+ of cases without manual intervention.
+**Financial trust requirement:** This platform targets ≤1% budget variance, stricter than the delivery discrepancies of up to 10% that the industry commonly tolerates between ad servers (a working figure without a cited guideline). Enterprise advertisers set hard daily budgets and expect strict enforcement. As a working assumption, advertisers tolerate 1-2% variance without complaint, escalate at 2-5%, and demand refunds/credits >5%. Automation required to handle 95%+ of cases without manual intervention.
 
 **Preventive Measures During Edge Cases**
 
@@ -1492,7 +1537,7 @@ Real-time throttling bounds overspend during active failures (reconciliation han
 
 **Network partition throttling:** Detect sync failure (CockroachDB heartbeat >120s, Redis lag >5s) → reduce allocation to 50% rate per region. With throttling: 3 regions at 50% = 0.35% overspend ($35 on $10K daily budget for 5-min window). Without throttling: 0.7% overspend ($70). Throttling halves the exposure.
 
-**Clock skew protection:** 200ms dead zone at day boundaries (23:59:59.900 to 00:00:00.100) prevents double-allocation when region clocks differ by up to 100ms.
+**Clock skew protection:** the 200ms day-boundary dead zone from the clock synchronization section prevents double-allocation when region clocks differ by up to 100ms.
 
 **Race condition mitigation (low budget <5%):** Pessimistic locking (CockroachDB SELECT FOR UPDATE) serializes allocation requests. Failed regions retry with 50% allocation size, accepting uneven distribution over overspend.
 
@@ -1608,17 +1653,17 @@ Campaign detail view shows: campaign ID/name/date, budget commitment, actual del
 
 **Example:** $10K budget, $8.5K actual → amber "Under-delivered" flag, $1.5K credit applied, message: "Delivery interrupted due to infrastructure maintenance. We've automatically credited $1,500 to your account balance. This credit is available immediately."
 
-**Platform metrics displayed:** "98.2% campaigns within ±1% (target 98%), 99.6% within ±2%, avg correction time 6 hours, 78% of corrections with no manual review".
+**Platform metrics displayed (example):** "98.2% campaigns within ±1% (target 98%), 99.6% within ±2%, avg correction time 6 hours, 78% of corrections with no manual review".
 
 **Error Budget & Monitoring**
 
-**Financial accuracy SLO:** 98% campaigns ±1% (target, aligns with Fluency benchmark), 99.5% ±2% (tolerance), 99.9% ±5% (escalation), <0.1% exceed ±5% (breach).
+**Financial accuracy SLO:** 98% campaigns ±1% (target), 99.5% ±2% (tolerance), 99.9% ±5% (escalation), <0.1% exceed ±5% (breach).
 
 **Monitoring:** Daily variance distribution (30-day window): campaign counts by variance tier (1%, 2%, 5%), avg variance, P95/P99.
 
 **Compensation metrics:** Credits 1.3-1.5% of campaigns daily (median $15-50), refunds 0.1-0.3% (together at most the 1.8% outside ±1%), manual review about 0.4% (the campaigns beyond ±2%), total cost 0.2-0.3% gross revenue.
 
-**ROI:** $50K annual cost prevents $500K+ legal risk, saves $100K finance overhead, reduces 2-5% churn → 5-10× return.
+**ROI:** $50K annual cost against $500K+ of legal exposure avoided and $100K of finance overhead saved, about 12× on these working figures before the 2-5% churn reduction.
 
 ---
 
@@ -1670,7 +1715,7 @@ Effective incident response requires immediate access to:
 Single user reports "ad not loading" among 1M+ req/sec:
 
 **Request ID**: 7f3a8b2c...
-**Total latency**: 287ms (VIOLATED SLO)
+**Total latency**: 216ms (VIOLATED SLO: gateway, profile and the 156ms ML branch, which outran the parallel 84ms RTB branch, plus 13ms auction, budget and response)
 
 **Trace breakdown:**
 - **API Gateway**: 2ms (normal)
@@ -1694,7 +1739,7 @@ Single user reports "ad not loading" among 1M+ req/sec:
 
 In distributed systems with 50+ microservices, network perimeters are insufficient. Solution: **mutual TLS (mTLS)** via Istio service mesh.
 
-Every service receives a unique X.509 certificate (24-hour TTL) from Istio CA via SPIFFE/SPIRE. Envoy sidecar proxies automatically handle certificate rotation, mutual authentication, and traffic encryption: transparent to application code. All plaintext connections are rejected.
+Every service receives a unique X.509 certificate (24-hour TTL) in SPIFFE format from the mesh CA (Istio's built-in CA, or SPIRE plugged in). Envoy sidecar proxies automatically handle certificate rotation, mutual authentication, and traffic encryption: transparent to application code. All plaintext connections are rejected.
 
 **Authorization policies** enforce least-privilege access:
 - Ad Server → ML Inference: Allowed
@@ -1729,10 +1774,10 @@ Training pipeline validates incoming events before model training:
 
 | Data | Retention | Rationale |
 |------|-----------|-----------|
-| Raw events | 7 days | Real-time only; archive to S3 |
+| Raw events | 7 days | Real-time only, then archived to S3 |
 | Aggregated metrics | 90 days | Dashboard queries |
 | Model training data | 30 days | Older data less predictive |
-| User profiles | 365 days | GDPR; inactive purged |
+| User profiles | 365 days | GDPR, inactive profiles purged |
 | Audit logs | 7 years | Legal compliance |
 
 **GDPR "Right to be Forgotten":**
@@ -1756,7 +1801,7 @@ Per GDPR Article 12, the platform must respond to erasure requests **within one 
 
 ### Deployment Safety and Zero-Downtime Operations
 
-**The availability imperative:** With 99.9% SLO providing only 43 minutes/month error budget, we cannot afford to waste any portion on **planned** downtime. All deployments and schema changes must be zero-downtime operations.
+**The availability imperative:** With 99.9% SLO providing only 43 minutes/month error budget, no portion of it can go to **planned** downtime. All deployments and schema changes must be zero-downtime operations.
 
 **Progressive deployment strategy:**
 
@@ -1772,7 +1817,7 @@ Database schema changes consume zero availability budget through online DDL oper
 
 The cost trade-off is clear: zero-downtime migrations require 6-8× more engineering effort than "take the system down" approaches, but protect against wasting the precious 43-minute availability budget on planned maintenance.
 
-**Key insight:** The 43 minutes/month error budget is reserved for **unplanned** failures (infrastructure outages, cascading failures, external dependency failures). Planned operations (deployments, migrations, configuration changes) must never consume this budget.
+The 43 minutes/month error budget is reserved for **unplanned** failures (infrastructure outages, cascading failures, external dependency failures). Planned operations (deployments, migrations, configuration changes) must never consume this budget.
 
 ### Error Budgets: Balancing Velocity and Reliability
 
@@ -1806,11 +1851,11 @@ Error budget remaining drives release velocity:
 
 **Why 99.9% not 99.99%?**
 
-With zero-downtime deployments and migrations eliminating **planned** downtime, the 99.9% SLO (43 minutes/month) is entirely allocated to **unplanned** failures. Moving to 99.99% (4.3 minutes/month) would reduce our tolerance for unplanned failures from 43 to 4.3 minutes: a 10× tighter constraint.
+With zero-downtime deployments and migrations eliminating **planned** downtime, the 99.9% SLO (43 minutes/month) is entirely allocated to **unplanned** failures. Moving to 99.99% (4.3 minutes/month) would reduce the tolerance for unplanned failures from 43 to 4.3 minutes: a 10× tighter constraint.
 
-This requires moving from paired regions with 20% standby to active-active regions sized for a full regional takeover, with sub-minute failover (compute grows by two-thirds, from 1,200K to 2,000K QPS of total capacity, taking cost from 3.3× to about 5.4× baseline, roughly 65% more). The economic question: is tolerating 39 fewer minutes of unplanned failures worth 65% more infrastructure spend?
+This requires moving from paired regions with 20% standby to active-active regions sized for a full regional takeover, with sub-minute failover. Compute grows by two-thirds, from 1,200K to 2,000K QPS of total capacity, taking cost from 3.3× to about 5.4× baseline, roughly 65% more. The economic question: is tolerating 39 fewer minutes of unplanned failures worth 65% more infrastructure spend?
 
-For advertising platforms with client-side retries and geographic distribution, the answer is no for most advertising platforms. Brief regional outages have limited revenue impact due to automatic retries and traffic redistribution. Better ROI comes from reducing MTTR (faster detection and recovery) than preventing all failures.
+For most advertising platforms, with client-side retries and geographic distribution, the answer is no. Brief regional outages have limited revenue impact due to automatic retries and traffic redistribution. Better ROI comes from reducing MTTR (faster detection and recovery) than preventing all failures.
 
 The tolerance for unplanned failures varies by domain: payment processing or healthcare systems require 99.99%+ because every transaction matters. Ad platforms operate at higher request volumes where statistical averaging and retries provide natural resilience.
 
@@ -1822,22 +1867,22 @@ Resource attribution with chargeback models (vCPU-hours, GPU-hours, storage IOPS
 
 ## Resilience and Failure Scenarios
 
-A robust architecture must survive catastrophic failures, security breaches, and business model pivots. This section addresses three critical scenarios:
+An architecture for this platform must survive catastrophic failures, security breaches, and business model pivots. This section addresses three critical scenarios:
 
 **Catastrophic Regional Failure:** When an entire AWS region fails, Route53 health checks fail the region over automatically after 90 seconds, and DNS caches move 95% of clients within another 90 seconds. The critical challenge is budget counter consistency: Redis counters are region-local and not replicated, so the failed region's unspent allocation is stranded. The Atomic Pacing Service detects the lost heartbeat and locks that allocation, which turns the failure into bounded under-delivery (at most about 15% of a daily budget, refunded) in place of overspend.
 
 **Malicious Insider Attack:** Defense-in-depth through zero-trust architecture (SPIFFE/SPIRE for workload identity), mutual TLS between all services, and behavioral anomaly detection on budget operations. Critical financial operations like budget allocations require cryptographic signing with Kafka message authentication, creating an immutable audit trail. Lateral movement is constrained through Istio authorization policies enforcing least-privilege service mesh access.
 
-**Business Model Pivot to Guaranteed Inventory:** Transitioning from auction-based to guaranteed delivery requires strong consistency for impression quotas. Rather than replacing our stack, we extend the existing pre-allocation pattern: CockroachDB maintains source-of-truth impression counters (leveraging the same HLC-based billing ledger) while Redis provides fast-path allocation with periodic reconciliation. This hybrid approach adds only 10-15ms to the critical path for guaranteed campaigns while preserving sub-millisecond performance for auction traffic. The 12-month evolution path reuses 80% of existing infrastructure (ML pipeline, feature store, Kafka, billing ledger) while adding campaign management and SLA tracking layers.
+**Business Model Pivot to Guaranteed Inventory:** Transitioning from auction-based to guaranteed delivery requires strong consistency for impression quotas. The design extends the existing pre-allocation pattern and keeps the stack: CockroachDB maintains source-of-truth impression counters (leveraging the same HLC-based billing ledger) while Redis provides fast-path allocation with periodic reconciliation. This hybrid approach adds only 10-15ms to the critical path for guaranteed campaigns while preserving sub-millisecond performance for auction traffic. The 12-month evolution path reuses 80% of existing infrastructure (ML pipeline, feature store, Kafka, billing ledger) while adding campaign management and SLA tracking layers.
 
-These scenarios show how the architecture holds up, beyond elegant on paper, against production realities: regional disasters, adversarial threats, and fundamental business transformations.
+These scenarios test the architecture against production conditions: regional disasters, adversarial threats, and fundamental business transformations.
 
 ---
 
 
 ## Summary: Production Readiness Across All Dimensions
 
-Production-grade distributed systems require more than elegant design; they demand operational rigor across eight critical dimensions. This post bridged the gap between architecture and reality by addressing how systems survive at 1M+ QPS under real-world conditions.
+Production-grade distributed systems need operational rigor across eight dimensions on top of an elegant design. This post bridged the gap between architecture and reality by addressing how systems survive at 1M+ QPS under real-world conditions.
 
 **The eight pillars:**
 

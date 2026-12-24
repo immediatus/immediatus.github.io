@@ -1,9 +1,9 @@
 +++
 authors = [ "Yuriy Polyulya" ]
 title = "Caching, Auctions & Budget Control: Revenue Optimization at Scale"
-description = "The data layer that lets a platform answer 1M+ QPS with sub-10ms reads, through an L1/L2 cache hierarchy with an 85% hit rate. On top of it run eCPM-based auctions, which compare bids fairly across CPM, CPC and CPA models, and distributed budget pacing on Redis atomic counters with a proven ≤1% overspend guarantee."
+description = "The data layer under a real-time ad platform, where every lookup must finish inside a few milliseconds. A two-tier cache keeps most reads away from the database, and the post sizes it from a Zipf model and a cost curve. Auctions compare CPM, CPC and CPA bids on one expected-revenue scale. Budget pacing runs on atomic Redis counters whose check bounds overspend by construction, with idempotency keys guarding against retries that would bill an impression twice."
 date = 2025-10-26
-updated = 2026-12-13
+updated = 2026-12-22
 slug = "ads-platform-part-3-data-revenue"
 draft = false
 
@@ -25,17 +25,17 @@ Real-time ad platforms operate under extreme constraints: serve 1M+ queries per 
 
 **The three data challenges that make or break ad platforms:**
 
-1. **Cache performance**: Can we serve 1M QPS without overwhelming the database?
+1. **Cache performance**: Can the platform serve 1M QPS without overwhelming the database?
    - Problem: Database reads take ~20ms. At 1M QPS, that's ~20K concurrent DB connections.
    - Constraint: Only 10ms latency budget for user profile and feature lookups
    - Solution needed: Multi-tier caching with 85%+ cache hit rate (only 15% query database)
 
-2. **Auction fairness**: How do we compare CPM bid with CPC bid, which is worth more?
+2. **Auction fairness**: How does a CPM bid compare with a CPC bid, and which is worth more?
    - Problem: Different pricing models (CPM/CPC/CPA) aren't directly comparable
    - Constraint: Must rank all ads fairly to maximize revenue
    - Solution needed: eCPM normalization using predicted CTR
 
-3. **Budget accuracy**: How do we prevent overspend across 300 distributed ad servers?
+3. **Budget accuracy**: How does the platform prevent overspend across 300 distributed ad servers?
    - Problem: Each server independently serves ads, but budgets must be enforced globally
    - Constraint: Can't centralize every spend decision (creates bottleneck + latency)
    - Solution needed: Distributed atomic counters with proven accuracy bounds
@@ -50,7 +50,7 @@ Every ad request follows this critical path:
 
 Miss any of these and revenue suffers:
 - **Slow caching** (>10ms) → violate latency budget → timeouts → blank ads
-- **Unfair auctions** → suboptimal ad selection → leave 15-25% revenue on table
+- **Unfair auctions** → suboptimal ad selection → leave revenue on the table (15-25% as a working estimate)
 - **Budget overspend** → advertiser complaints → legal liability → platform shutdown
 
 **What this post covers:**
@@ -61,7 +61,7 @@ This post builds the three data systems that enable revenue optimization:
 
 - **Auction Mechanism Design**: eCPM normalization for fair comparison across CPM/CPC/CPA pricing models. First-price vs second-price auction analysis. Why first-price auctions won in modern programmatic advertising (2017-2019 industry shift). How predicted CTR converts CPC bids into comparable eCPM for ranking.
 
-- **Distributed Budget Pacing**: Bounded Micro-Ledger architecture using Redis atomic counters (DECRBY). Mathematical proof of ≤1% budget overspend guarantee. Why idempotency protection is non-negotiable for financial integrity. Pre-allocation pattern that eliminates centralized bottleneck while maintaining accuracy.
+- **Distributed Budget Pacing**: Bounded Micro-Ledger architecture using Redis atomic counters (DECRBY). An overspend bound of ≤1% of budget that holds by construction of the atomic check. Why idempotency protection is non-negotiable for financial integrity. Pre-allocation pattern that eliminates centralized bottleneck while maintaining accuracy.
 
 **Broader applicability:**
 
@@ -74,7 +74,7 @@ These patterns (multi-tier caching, fair comparison across heterogeneous inputs,
 
 The core insight is how these three systems integrate to deliver both speed (sub-10ms data access) and accuracy (≤1% financial variance) at massive scale (1M+ QPS).
 
-Let's explore how each system is designed and how they work together.
+The sections below design each system and show how they work together.
 
 ## Distributed Caching Architecture
 
@@ -95,6 +95,8 @@ To achieve high cache hit rates with sub-10ms latency, implement two cache tiers
 #tbl_l1_cache + table th:nth-of-type(5) { width: 23%; }
 #tbl_l1_cache + table th:nth-of-type(6) { width: 20%; }
 </style>
+<div class="illustrative">
+
 <div id="tbl_l1_cache"></div>
 
 | Technology | Latency | Throughput | Memory | Pros | Cons |
@@ -103,13 +105,15 @@ To achieve high cache hit rates with sub-10ms latency, implement two cache tiers
 | Guava Cache | ~1.5μs | 5M ops/sec | In-heap | Simple API, widely used | LRU only, lower hit rate |
 | Ehcache | ~1.5μs | 8M ops/sec | In/off-heap | Off-heap option reduces GC | More complex configuration |
 
-**Decision: Caffeine**. Superior eviction algorithm (Window TinyLFU) yields 10-15% higher hit rates than LRU-based alternatives. Benchmarks show ~2x throughput vs. Guava.
+</div>
+
+**Decision: Caffeine**. Its Window TinyLFU eviction holds more of the popular keys than LRU, and the 10-15% hit-rate gain over LRU-based alternatives is a working estimate that depends on the workload. Caffeine's published benchmarks put its throughput several times above Guava's on read-heavy loads.
 
 **L2 Cache: Redis vs Memcached**
 
-The L2 cache choice came down to one requirement: atomic operations for budget counters. Memcached is faster (3ms vs 5ms p99) and cheaper (~30% less memory), but it can't do DECRBY/INCRBY atomically. Without atomic operations, budget counters would have race conditions: multiple servers could allocate from stale budget values, causing unbounded over-delivery.
+The L2 cache choice came down to one requirement: an atomic check-and-deduct for budget counters. Memcached is faster (3ms vs 5ms p99, working values) and cheaper (~30% less memory), and its `incr` and `decr` commands are atomic, but it has no server-side scripting. The budget debit in this post checks the remaining balance and deducts in one step. On Memcached that becomes a client-side compare-and-swap loop that retries under contention, and a client that reads a stale balance and writes without the loop over-delivers.
 
-Redis also gives us:
+Redis also provides:
 - Rich data structures (sorted sets for ad recency, hashes for attributes)
 - Persistence for crash recovery (avoids cold cache startup)
 - Lua scripting for complex operations
@@ -118,14 +122,14 @@ The 30% memory premium over Memcached is worth it to avoid budget race condition
 
 **Valkey Alternative (Redis Fork):**
 
-In 2024, Redis Labs changed licensing from BSD to dual-license (SSPL + proprietary), creating uncertainty for commercial users. The Linux Foundation forked Redis into **Valkey** with permissive BSD-3 license:
+In March 2024, Redis (the company formerly called Redis Labs) moved Redis from BSD-3 to a dual source-available license (RSALv2 or SSPLv1), starting with version 7.4, which created uncertainty for commercial users. Redis 8 (May 2025) added AGPLv3 as a third option. The Linux Foundation forked Redis 7.2.4 into **Valkey** under the permissive BSD-3 license:
 
 - **API-compatible:** Drop-in replacement for Redis
 - **Clear licensing:** BSD-3 (no SSPL restrictions)
 - **Industry backing:** AWS, Google Cloud, Oracle backing Linux Foundation project
 - **Migration path:** AWS ElastiCache transitioning to Valkey
 
-**Recommendation:** Use Valkey for new deployments to avoid licensing ambiguity. Migration from Redis is trivial (same protocol, same commands, same performance).
+**Recommendation:** Use Valkey for new deployments to avoid licensing ambiguity. Migration from Redis 7.2 is simple, because the protocol and commands are the same.
 
 **L3 Persistent Store Options:**
 
@@ -141,6 +145,8 @@ In 2024, Redis Labs changed licensing from BSD to dual-license (SSPL + proprieta
 #tbl_l3_db + table th:nth-of-type(7) { width: 14%; }
 #tbl_l3_db + table th:nth-of-type(8) { width: 14%; }
 </style>
+<div class="illustrative">
+
 <div id="tbl_l3_db"></div>
 
 | Technology | Read Latency (p99) | Write Throughput<br/>(cluster-level) | Scalability | Consistency | Cross-Region ACID | HLC Built-in | Pros | Cons |
@@ -150,6 +156,8 @@ In 2024, Redis Labs changed licensing from BSD to dual-license (SSPL + proprieta
 | Cassandra | 20ms | 500K writes/sec<br/>(100+ nodes) | Linear (peer-to-peer) | Tunable (eventual) | No | No | Multi-DC, mature | No JOINs, eventual consistency |
 | PostgreSQL | 15ms | 50K writes/sec<br/>(single node) | Vertical + sharding | ACID | No | No | SQL, JOINs, strong consistency | Manual sharding complex |
 | DynamoDB | 10ms | 1M writes/sec<br/>(auto-scaled) | Fully managed | Strong per-region<br/>MRSC (2024) | **No** | No | Auto-scaling, fully managed | **No cross-region transactions**, no JOINs, NoSQL limitations |
+
+</div>
 
 **Why CockroachDB**
 
@@ -164,11 +172,11 @@ The persistent store must handle 400M user profiles (4TB+) with strong consisten
 
 **Why Not DynamoDB?**
 
-Despite being fully managed and highly scalable, DynamoDB lacks critical features for our financial accuracy requirements:
+Despite being fully managed and highly scalable, DynamoDB lacks features that this platform's financial accuracy requirements depend on:
 
 1. **No cross-region ACID transactions**: DynamoDB's [2024 MRSC feature](https://aws.amazon.com/blogs/aws/build-the-highest-resilience-apps-with-multi-region-strong-consistency-in-amazon-dynamodb-global-tables/) provides strong consistency for reads/writes within each region, but transactions (`TransactWriteItems`) only work within a single region. Budget enforcement requires atomic operations across user profiles + campaign ledger + audit log: this cannot be guaranteed across regions.
 
-2. **No HLC or causal ordering**: DynamoDB uses "last writer wins" conflict resolution based on internal timestamps. Without HLC, we can't guarantee causal ordering across regions for financial audit trails. Example failure: Budget update in us-east-1 and spend deduction in eu-west-1 arrive out-of-order, causing temporary overspend that violates financial accuracy constraints.
+2. **No HLC or causal ordering**: DynamoDB global tables use "last writer wins" conflict resolution based on internal timestamps. Without HLC, the platform can't guarantee causal ordering across regions for financial audit trails. Example failure: Budget update in us-east-1 and spend deduction in eu-west-1 arrive out-of-order, causing temporary overspend that violates financial accuracy constraints.
 
 3. **NoSQL limitations**: No SQL JOINs, no complex queries. Ad selection queries like "find all active campaigns for advertiser X targeting users in age group Y with budget remaining > Z" require multiple round-trips and application-level joins, adding latency and complexity.
 
@@ -182,9 +190,11 @@ Despite being fully managed and highly scalable, DynamoDB lacks critical feature
 **Alternatives:**
 - **YugabyteDB:** Similar architecture, PostgreSQL-compatible. CockroachDB chosen for slightly more mature multi-region tooling.
 - **PostgreSQL:** Doesn't scale horizontally without manual sharding. Citus adds complexity without HLC or native multi-region support.
-- **Google Spanner:** Provides TrueTime for global consistency, but requires custom hardware and is more expensive than CRDB Serverless.
+- **Google Spanner:** Provides TrueTime for global consistency. TrueTime runs on Google's own GPS and atomic clocks, so Spanner is available only as a Google Cloud service, and the post takes it to cost more than CRDB Serverless (unverified).
 
 **Database cost comparison at 8B requests/day (Nov 2024 pricing):**
+
+<div class="illustrative">
 
 | Database Option | Relative Cost | Operational Model | Trade-offs |
 |-----------------|---------------|-------------------|------------|
@@ -194,9 +204,11 @@ Despite being fully managed and highly scalable, DynamoDB lacks critical feature
 | **CockroachDB Self-Hosted** | 40-50% of DynamoDB (infra only) | Self-managed | Lowest infra cost, requires dedicated ops team (cost varies by geography/expertise) |
 | **PostgreSQL** (sharded) | 30-40% of DynamoDB (infra only) | Self-managed | No native multi-region, complex sharding, no HLC |
 
+</div>
+
 **Note:** AWS reduced DynamoDB on-demand pricing by 50% in November 2024, significantly improving its cost competitiveness. CockroachDB Dedicated still offers savings, but the gap narrowed considerably.
 
-**Key insight:** CockroachDB Dedicated provides 20-40% cost savings over DynamoDB while maintaining full feature parity (cross-region transactions, HLC, SQL) **without operational overhead**. Serverless pricing is now comparable to DynamoDB due to recent AWS price reductions. Self-hosted CockroachDB provides 50-60% savings (2-2.5× cheaper) but requires operational expertise.
+CockroachDB Dedicated provides 20-40% cost savings over DynamoDB while maintaining full feature parity (cross-region transactions, HLC, SQL) **without operational overhead**. Serverless pricing is now comparable to DynamoDB due to recent AWS price reductions. Self-hosted CockroachDB provides 50-60% savings (2-2.5× cheaper) but requires operational expertise.
 
 **Decision Framework: Avoiding "Spreadsheet Engineering"**
 
@@ -226,6 +238,8 @@ Self-hosted becomes economically viable when **infrastructure savings exceed ope
 
 Define SRE cost baseline as **1.0× = fully loaded senior SRE in high-cost region** (California/NYC/Seattle).
 
+<div class="illustrative">
+
 | Team Structure | Annual SRE Cost (relative) | Break-Even Daily Requests | Notes |
 |----------------|----------------------------|---------------------------|-------|
 | **US Team: 3-5 SREs** | 3.0-5.1× baseline | 20-30B req/day | High-cost regions: California, NYC, Seattle |
@@ -233,11 +247,15 @@ Define SRE cost baseline as **1.0× = fully loaded senior SRE in high-cost regio
 | **Regional Team: 2 SREs** | 0.5-0.9× baseline | 4-8B req/day | Eastern Europe/India/LatAm rates, experienced engineers |
 | **Existing Expertise: +1 SRE** | 0.35-0.7× baseline | 2-5B req/day | Marginal cost when team already has database expertise |
 
+</div>
+
+The formula makes break-even proportional to SRE cost, and the bands imply 6-9B requests/day per 1.0× of SRE cost. The spread comes from rounding the bands, so read each row as a range.
+
 **Key variables affecting break-even:**
 1. **Geographic SRE costs:** 0.18-0.55× baseline (non-US regions) vs 1.0× baseline (US high-cost)
 2. **Team efficiency:** 1-2 experienced SREs with automation vs 3-5 without
 3. **Existing expertise:** If team already operates databases, marginal cost is lower
-4. **Tooling maturity:** CockroachDB Dedicated (managed but self-deployed) vs full self-hosted
+4. **Tooling maturity:** CockroachDB Dedicated (managed by Cockroach Labs) vs full self-hosted
 
 **When self-hosted may make sense:**
 - Infrastructure savings exceed your specific operational costs (calculate with formula above)
@@ -263,7 +281,7 @@ DynamoDB's operational simplicity (zero management) may outweigh feature limitat
 - Using application-level consistency checks
 - Accepting eventual consistency trade-offs
 
-**Our choice:** CockroachDB Serverless for Day 1, evaluate self-hosted only if we reach 15-25B+ requests/day with dedicated ops team.
+**Choice for this platform:** CockroachDB Serverless for Day 1, evaluating self-hosted only if traffic reaches 15-25B+ requests/day with a dedicated ops team.
 
 {% mermaid() %}
 graph TB
@@ -325,9 +343,9 @@ graph TB
 
 #### GDPR Right-to-Deletion Implementation
 
-> **Architectural Driver: Legal Compliance**. GDPR Article 17 mandates deletion within 30 days, but industry practice expects 7-14 days. With user data distributed across CockroachDB, Valkey, S3 Parquet files, and ML model weights, deletion requires a coordinated three-step workflow.
+> **Architectural Driver: Legal Compliance**. GDPR Article 17 requires erasure "without undue delay", and Article 12(3) gives one month to act on the request. With user data distributed across CockroachDB, Valkey, S3 Parquet files, and ML model weights, deletion requires a coordinated three-step workflow.
 
-**Regulatory context:** GDPR Article 17 "Right to Erasure" requires organizations to delete personal data "without undue delay", interpreted as 30 days maximum by regulators, but major platforms (Google, Meta) complete deletions in 7-14 days, setting user expectations higher than legal minimums.
+**Regulatory context:** GDPR Article 17 "Right to Erasure" requires organizations to delete personal data "without undue delay". Article 12(3) sets one month to act on the request, extendable by two further months for complex cases. Large platforms take longer to purge every copy: Google says full deletion generally takes around two months, and Meta allows up to 90 days, because backups and derived stores lag the primary record.
 
 **Technical challenge:** User data is distributed across operational stores, caches, cold storage, and ML models. Deleting from all locations requires coordinating multiple systems with different deletion mechanisms.
 
@@ -354,9 +372,9 @@ graph TB
 - **Deletion mechanism:** Either Parquet rewrite (expensive) or tombstone markers (less compliant)
 
 **d. ML Training Data**
-- **Model weights:** User data embedded in trained GBDT models (CTR prediction from [Part 2](/blog/ads-platform-part-2-rtb-ml-pipeline/))
+- **Model weights:** User data embedded in trained GBDT models (the CTR prediction of [Dual-Source Revenue Engine: OpenRTB & ML Inference Pipeline](@/blog/2025-10-20/index.md))
 - **Feature Store:** Historical features from user behavior (1-hour click rate, 7-day CTR)
-- **Challenge:** Retraining computationally expensive, individual user contributes ~0.00025% to model (1 / 400M users)
+- **Challenge:** Retraining computationally expensive, individual user contributes ~0.00000025% to model (1 / 400M users)
 - **Deletion mechanism:** Either retrain (impractical) or aggregate defense (legal interpretation)
 
 **Step 1: Real-Time Deletion (< 1 Hour)**
@@ -418,7 +436,7 @@ WHERE user_id = 'xxx';
 **Why Bloom filter:**
 - **Fast membership check:** O(1), ~100 CPU cycles (sub-microsecond)
 - **Memory efficient:** 10M users = 18MB (14.378 bits per item with 0.1% FPR)
-- **Acceptable false positive:** 0.1% incorrectly flagged as deleted (resolved by Cock roachDB check confirms deletion status)
+- **Acceptable false positive:** 0.1% incorrectly flagged as deleted (a CockroachDB lookup then confirms the deletion status)
 
 **Result:** User data no longer served within 1 hour (Caffeine cache TTL = 10 seconds, but propagation across 300 instances takes up to 60 seconds)
 
@@ -444,7 +462,7 @@ graph TB
     end
 
     subgraph "Step 3: ML Training Data"
-        AGGREGATE[Aggregate Defense<br/>Do NOT retrain<br/>Legal: ~0.00025% contribution]
+        AGGREGATE[Aggregate Defense<br/>Do NOT retrain<br/>Legal: ~0.00000025% contribution]
     end
 
     subgraph "Audit Trail"
@@ -499,12 +517,12 @@ The pattern is straightforward: maintain a compact `deleted_users` table (in Coc
 
 This approach balances GDPR compliance (data becomes inaccessible in analytics) with cost efficiency (no Parquet rewrites).
 
-The key principle: **Query-time filtering via JOIN against deletion marker table**, not physical deletion from Parquet.
+The key principle: **query-time filtering via JOIN against the deletion marker table**, with the Parquet files left untouched.
 
 **Trade-offs:**
 - **Pro:** Fast (no file rewriting), cheap (no compute cost), simple (single table join)
-- **Con:** Data still exists physically (encrypted, inaccessible to queries, but not physically removed from disk)
-- **Legal interpretation:** GDPR allows "pseudonymization" where re-identification is infeasible (encrypted data without decryption keys)
+- **Con:** Data still exists physically (inaccessible to queries, but not removed from disk)
+- **Legal interpretation:** GDPR Recital 26 still treats pseudonymized data as personal data. A tombstoned row counts as erased only if it was encrypted per user and the key is destroyed (crypto-shredding). Without that, the tombstone is a stopgap until the next rewrite.
 
 **Option B: Parquet Rewrite (True Deletion)**
 
@@ -524,7 +542,7 @@ The key principle: **Query-time filtering via JOIN against deletion marker table
 | Data Age | Method | Rationale |
 |----------|--------|-----------|
 | **0-90 days (Tier 1)** | Parquet rewrite | Recent data = regulatory scrutiny, true deletion required |
-| **90d-2yr (Tier 2)** | Tombstone markers | Archived data, pseudonymization acceptable |
+| **90d-2yr (Tier 2)** | Tombstone markers | Archived data, rows filtered at query time (erasure needs per-user keys destroyed) |
 | **2+ years (Tier 3)** | True deletion (S3 object delete) | Cold storage (Glacier), infrequently accessed, delete entire daily files older than 2 years |
 
 **Timeline:**
@@ -532,42 +550,42 @@ The key principle: **Query-time filtering via JOIN against deletion marker table
 - **Tier 2:** 14 days (biweekly batch job adds tombstones)
 - **Tier 3:** 30 days (monthly archival process deletes old cold storage)
 
-**Step 3: ML Training Data (300-400 words)**
+**Step 3: ML Training Data**
 
 **Challenge:** User data embedded in model weights
 
 **Problem:**
 - GBDT model trained on 400M users
-- Individual user contributes ~0.00025% to model (1 / 400M = 0.0000025)
+- Individual user contributes ~0.00000025% to model (1 / 400M = 0.0000000025)
 - Deleting one user requires full retrain (removing from training dataset)
 
 **Option A: Retrain Without User (Impractical)**
 - **Cost:** Prohibitively expensive (100-500 GPU-hours plus 40-80 engineering hours per retrain)
 - **Frequency:** Daily deletions (100-1,000 users) → prohibitively expensive at scale
-- **Timeline:** 24 hours per retrain (blocks model updates, degrades CTR prediction staleness)
+- **Timeline:** 24 hours per retrain (blocks model updates, so CTR predictions grow stale)
 
 **Option B: Model Unlearning (Research Area, Not Production-Ready)**
 - **Concept:** Machine unlearning techniques to "forget" training examples without full retrain
-- **Status as of 2025:** Research papers exist (SISA, FISHER, etc.), not production-ready at scale
+- **Status as of 2025:** Research methods exist (SISA training, Fisher forgetting and others), not production-ready at scale
 - **Risk:** Unproven at 400M user scale, uncertain regulatory acceptance
 
 **Option C: Aggregate Defense (Practical, Legally Defensible)**
 
 **Legal Rationale:**
-- **GDPR Article 11:** Doesn't apply when "impossible to identify data subject"
-- **Individual contribution:** ~0.00025% of model (1 user in 400M)
+- **GDPR Article 11(2):** When the controller can show it is not in a position to identify the data subject, Articles 15 to 20 (erasure included) do not apply
+- **Individual contribution:** ~0.00000025% of model (1 user in 400M)
 - **Mathematical anonymity:** Extracting single user's data from aggregate weights is infeasible (model compression means individual training examples not recoverable)
-- **CJEU precedent:** GDPR allows aggregated data exception when individual not identifiable
+- **GDPR Recital 26:** Anonymous information, which no longer relates to an identifiable person, is outside the regulation
 
 **Implementation:**
 - Do NOT retrain model on deletion
 - Document aggregate defense rationale (legal memo prepared by counsel)
 - Obtain legal opinion supporting approach (external data privacy counsel review)
-- Annual legal review (regulatory landscape changes, update approach if needed)
+- Annual legal review (regulations change, so update the approach if needed)
 
 **Trade-off Disclosure:**
-- **Not perfect deletion:** Data influence remains in weights (user contributed 0.00025% to model parameters)
-- **Legally defensible:** As of 2025 interpretation, GDPR Article 11 exempts aggregated models
+- **Not perfect deletion:** Data influence remains in weights (user contributed 0.00000025% to model parameters)
+- **Legally defensible, not adjudicated:** The argument rests on Article 11(2) and Recital 26, and no court has ruled on it for model weights (see the disclaimer below)
 - **Cost-efficient:** Avoids prohibitive per-deletion costs (delivers substantial monthly savings at 100-1000 daily deletions)
 
 **Recommendation:**
@@ -598,7 +616,7 @@ The key principle: **Query-time filtering via JOIN against deletion marker table
 
 **Data Residency (EU Users)**
 
-**GDPR Requirement:** EU user data must stay in EU region (no cross-border transfer to US)
+**Design requirement:** EU user data stays in the EU region. GDPR permits transfers to the US under the EU-US Data Privacy Framework or standard contractual clauses. In-region storage removes the dependency on a transfer mechanism, and two earlier ones were struck down (Safe Harbor in 2015, Privacy Shield in 2020).
 
 **CockroachDB Implementation:**
 
@@ -630,7 +648,7 @@ SET LOCALITY REGIONAL BY ROW AS region;
 - Row with `region = 'eu'` → CockroachDB stores data on eu-west-1 nodes only
 - Row with `region = 'us'` → CockroachDB stores data on us-east-1 nodes only
 - CockroachDB automatically pins rows to specified region (no manual partitioning needed)
-- No automatic cross-region replication (data stays in home region)
+- Data stays in its home region only with the database's placement restricted: by default CockroachDB also places non-voting replicas in other regions for fast reads, which breaks domiciling, and its documentation recommends super regions for this case
 - Queries automatically route to the correct regional nodes based on the `region` column value
 
 **Valkey (Redis) Partitioning:**
@@ -703,23 +721,23 @@ graph TB
 GDPR right-to-deletion requires three-step workflow:
 1. **Real-time (< 1 hour):** CockroachDB nullification, cache invalidation (L1 pub/sub + L2 DEL), Bloom filter tombstone
 2. **Batch deletion (7-30 days):** Tiered approach (Parquet rewrite for recent data, tombstones for archives, full deletion for cold storage)
-3. **ML training data:** Aggregate defense (legally defensible, cost-efficient, individual contribution ~0.00025%)
+3. **ML training data:** Aggregate defense (legally defensible but not adjudicated, cost-efficient, individual contribution ~0.00000025%)
 
 **Audit trail:** Immutable deletion logs (7-year retention), monthly compliance reports, annual auditor review
 
 **Data residency:** CockroachDB REGIONAL BY ROW + regional Valkey clusters enforce GDPR data locality (EU data stays in EU, US data stays in US)
 
 **Trade-offs acknowledged:**
-- Parquet tombstones (pseudonymized data remains encrypted) vs Parquet rewrite (substantial operational overhead at 1K deletions/day)
+- Parquet tombstones (pseudonymized data remains on disk) vs Parquet rewrite (substantial operational overhead at 1K deletions/day)
 - ML aggregate defense (data influence remains) vs retraining (prohibitive monthly costs)
 - Cross-region fallback (1-2% contextual ads) vs GDPR violation
 
 **Cross-references:**
-- [Part 1's API authentication](/blog/ads-platform-part-1-foundation-architecture/#security-model) prevents unauthorized access, supporting GDPR access control
+- The API authentication of [Real-Time Ads Platform: System Foundation & Latency Engineering](@/blog/2025-10-15/index.md#security-model) prevents unauthorized access, supporting GDPR access control
 - Broader GDPR requirements (consent management, data breach notification) go beyond data residency and are not addressed here
 - Data residency at the database layer needs row-level region pinning, which CockroachDB offers as REGIONAL BY ROW tables
 
-**Legal disclaimer:** This implementation reflects common industry practice and 2025 GDPR interpretation, but is not formal legal advice. The ML model "aggregate defense" approach (not retraining on deletion) is based on GDPR Article 11's infeasibility exception, but has not been formally adjudicated by courts. Individual circumstances vary: organizations must consult qualified data privacy counsel for legal guidance specific to their jurisdiction and use case. The regulatory landscape continues to evolve, and annual legal review with external counsel is strongly recommended.
+**Legal disclaimer:** This implementation reflects common industry practice and 2025 GDPR interpretation, but is not formal legal advice. The ML model "aggregate defense" approach (no retraining on deletion) rests on the infeasibility exception of GDPR Article 11, and no court has ruled on it. Individual circumstances vary: organizations must consult qualified data privacy counsel for legal guidance specific to their jurisdiction and use case. Regulations continue to evolve, and annual legal review with external counsel is strongly recommended.
 
 ### Cache Performance Analysis
 
@@ -759,7 +777,7 @@ With latencies \\(L_1 = 0.001ms\\), \\(L_2 = 5ms\\), \\(L_{db} = 20ms\\):
 
 $$\mathbb{E}[L] = 0.60 \times 0.001 + 0.40 \times 0.625 \times 5 + 0.40 \times 0.375 \times 20 = 4.25ms$$
 
-**Key Insight:** 85% cache hit rate means only 15% of requests query the database (20ms penalty). This is the critical metric: whether we can serve the data from cache, since it exists for ~100% of established users.
+An 85% cache hit rate means only 15% of requests query the database (20ms penalty). The hit rate is the metric that matters here, because the data exists for ~100% of established users and the open question is only whether the cache can serve it.
 
 ### Cache Cost Optimization: The Economic Tradeoff
 
@@ -770,7 +788,7 @@ $$\mathbb{E}[L] = 0.60 \times 0.001 + 0.40 \times 0.625 \times 5 + 0.40 \times 0
 At 1M QPS with 400M users, cache sizing decisions have massive financial impact:
 - **Too small cache**: High miss rate → database overload + latency spikes → revenue loss
 - **Too large cache**: Paying for Redis memory that delivers diminishing returns
-- **Optimal size**: Maximizes profit = revenue - (cache cost + database cost + latency cost)
+- **Optimal size**: Maximizes profit, which is revenue minus the sum of cache cost, database cost and latency cost
 
 **Cost Model:**
 
@@ -789,9 +807,9 @@ where:
 - \\(P_{memory}\\) = cost per GB-month (baseline cache cost unit)
 - \\(N_{nodes}\\) = number of Redis nodes
 
-**Cache pricing note:** Managed cache services (ElastiCache, Valkey) cost 10-12× per GB compared to self-hosted instances. Self-hosted Redis on standard instances is cheaper but adds operational overhead.
+**Cache pricing note:** Managed cache services (ElastiCache for Valkey or Redis) cost more per GB than self-hosted instances, and the multiple depends on node type and on serverless or provisioned pricing. Self-hosted Redis on standard instances is cheaper but adds operational overhead.
 
-**Example:** 1000 nodes × 16GB/node × baseline GB-month rate = **baseline cache cost**
+**Example:** 20 nodes × 40GB/node (the 800GB L2 tier) × baseline GB-month rate = **baseline cache cost**
 
 **Component 2: Database Query Cost**
 
@@ -808,7 +826,7 @@ where:
 
 **Component 3: Revenue Loss from Latency**
 
-Every cache miss adds ~15ms latency (database read vs cache hit). As established in [Part 1](/blog/ads-platform-part-1-foundation-architecture/#architectural-drivers-the-four-non-negotiables), Amazon's study found 100ms latency = 1% revenue loss.
+Every cache miss adds ~15ms latency (database read vs cache hit). As the architectural drivers of [Real-Time Ads Platform: System Foundation & Latency Engineering](@/blog/2025-10-15/index.md#architectural-drivers-the-four-non-negotiables) establish, Amazon's study found 100ms latency = 1% revenue loss.
 
 $$C_{latency}(S) = R_{monthly} \times (1 - H(S)) \times \frac{\Delta L}{100ms} \times 0.01$$
 
@@ -821,12 +839,12 @@ where:
 
 **Modeling User Access Patterns: Why Zipfian Distribution?**
 
-Real-world user access patterns in web systems follow a **power law** distribution, not a uniform distribution. A small fraction of users (or items) account for a disproportionately large fraction of traffic.
+Real-world user access patterns in web systems follow a **power law** distribution. A small fraction of users (or items) account for a disproportionately large fraction of traffic.
 
 **Zipfian distribution** (named after linguist George Zipf) models this phenomenon:
-- The most popular item gets accessed \\(\frac{1}{1}\\) times as often as expected
-- The 2nd most popular item gets \\(\frac{1}{2}\\) times as often
-- The nth most popular item gets \\(\frac{1}{n}\\) times as often
+- The most popular item is the reference, with weight \\(\frac{1}{1}\\)
+- The 2nd most popular item gets \\(\frac{1}{2}\\) as many accesses as the first
+- The nth most popular item gets \\(\frac{1}{n}\\) as many accesses as the first
 
 **Why Zipfian over alternatives:**
 
@@ -838,11 +856,11 @@ Real-world user access patterns in web systems follow a **power law** distributi
 | **Zipfian (power law)** | Popularity ranking | **Matches empirical data** (validated below) |
 
 **Empirical validation for ad platforms:**
-- **Content platforms**: YouTube (2016): 10% of videos account for 80% of views. Facebook (2013): Top 1% of users generate 30% of content interactions.
+- **Content platforms**: YouTube: 10% of videos drew nearly 80% of views in a 2007 measurement study (Cha and coauthors, "I Tube, You Tube, Everybody Tubes"). The often-quoted Facebook figure (top 1% of users generating 30% of content interactions) is unverified and serves only as an illustration.
 - **User behavior**: Power users (daily active) access the platform far more frequently than casual users (weekly/monthly)
-- **Advertiser concentration**: Large advertisers (Procter & Gamble, Unilever) run continuous campaigns; small advertisers run sporadic 1-week campaigns
+- **Advertiser concentration**: Large advertisers (Procter & Gamble, Unilever) run continuous campaigns, while small advertisers run sporadic 1-week campaigns
 
-**Parameter choice:** \\(\alpha = 1.0\\) (classic Zipf's law) is standard for web caching literature. Higher \\(\alpha\\) (e.g., 1.5) means more concentration at the top; lower \\(\alpha\\) (e.g., 0.7) means flatter distribution.
+**Parameter choice:** \\(\alpha = 1.0\\) (classic Zipf's law) is standard for web caching literature. Higher \\(\alpha\\) (e.g., 1.5) means more concentration at the top, and lower \\(\alpha\\) (e.g., 0.7) means a flatter distribution.
 
 **Hit Rate as Function of Cache Size (Zipfian Distribution):**
 
@@ -856,7 +874,9 @@ $$H(S) = \frac{\text{\\# of cached items}}{\text{Total items}} \times \text{Acce
 
 For Zipfian(\\(\alpha=1.0\\)) with realistic LRU cache behavior:
 
-| Cache Coverage | L2-Only Hit Rate (Theoretical) | Cumulative L1+L2 (Realistic) | Cache Size |
+<div class="illustrative">
+
+| Cache Coverage | L2-Only Hit Rate (Planning Value) | Cumulative L1+L2 (Realistic) | Cache Size |
 |----------------|--------------------------------|------------------------------|------------|
 | Top 1% | 40-45% | 55-60% | 40GB |
 | Top 5% | 55-60% | 65-70% | 200GB |
@@ -864,7 +884,11 @@ For Zipfian(\\(\alpha=1.0\\)) with realistic LRU cache behavior:
 | **Top 20%** | **68-78%** | **78-88%** | **800GB (optimal)** |
 | Top 40% | 78-85% | 90-95% | 1.6TB |
 
-**Key insight:** Zipfian distribution means **diminishing returns** after ~20% coverage.
+</div>
+
+The table holds conservative planning ranges, set below what the formula gives. The harmonic-number ratio of the validation section below gives perfect-LFU L2 hit rates of 77%, 85%, 89%, 92% and 95% at 1%, 5%, 10%, 20% and 40% coverage, and 66%, 73%, 75%, 78% and 81% after the 0.85 LRU correction. Adding a 60% L1 on top as \\(0.60 + 0.40 \times H_2\\) would give 86-93%, above every cumulative range in the table. The planning ranges keep that margin for flatter workloads and cold caches.
+
+Zipfian distribution means **diminishing returns** after ~20% coverage.
 
 **Note:** "Cumulative L1+L2" includes L1 in-process cache (60% hit rate on hot data) plus L2 distributed cache. L2-only rates assume LRU eviction (0.85× theoretical LFU performance). See detailed validation methodology below for calculation derivation.
 
@@ -886,13 +910,13 @@ $$MB = \Delta H \times (C_{db} + C_{latency})$$
 **Example:**
 - Going from 20% → 30% coverage: about +2% hit rate
 - Benefit: 0.02 × (query cost + latency cost components) ≈ **small benefit**
-- Cost: 10% × 4TB = 400GB additional cache × cluster size = **very large cost**
+- Cost: 10% × 4TB = 400GB additional cache, paid on every node that holds it = **very large cost**
 
 **Not worth it**: marginal cost far exceeds marginal benefit beyond 20% coverage.
 
 **Optimal Cache Size Calculation:**
 
-Given our constraints:
+The constraints:
 - Total dataset: 4TB (400M users × 10KB/user)
 - Monthly revenue: baseline (illustrative example for 1M QPS platform)
 - Redis cost: baseline cache cost per GB-month
@@ -905,7 +929,7 @@ $$\min_{S} \left[ C_{cache}(S) + C_{db}(S) + C_{latency}(S) \right]$$
 
 Subject to:
 - \\(H(S) \geq 0.80\\) (minimum acceptable hit rate)
-- \\(E[L] \leq 10ms\\) (mean lookup latency within the 10ms budget; the 4.25ms average meets it)
+- \\(E[L] \leq 10ms\\) (mean lookup latency within the 10ms budget, which the 4.25ms average meets)
 
 **Solution (relative costs as % of total caching infrastructure):**
 
@@ -916,26 +940,30 @@ Subject to:
 #tbl_cache_sizing + table th:nth-of-type(4) { width: 18%; }
 #tbl_cache_sizing + table th:nth-of-type(5) { width: 25%; }
 </style>
+<div class="illustrative">
+
 <div id="tbl_cache_sizing"></div>
 
 | L2 Cache Size (% of 4TB total) | Cumulative L1+L2 Hit Rate | Cost Breakdown (relative %) | Total Cost vs Baseline<sup>*</sup> | Analysis |
 |------------|----------|----------------------------|---------------------|----------|
-| **5% (200GB)** | 65-70% | Cache: 15%, DB: 54%, Latency: 31% | **100%** (baseline) | High DB+latency penalties |
-| **10% (400GB)** | 75-80% | Cache: 37%, DB: 40%, Latency: 23% | **81%** | Better balance |
-| **20% (800GB)** | 78-88% | Cache: 74%, DB: 16%, Latency: 10% | **80%** (optimal) | Best total cost |
-| **40% (1.6TB)** | 90-95% | Cache: 93%, DB: 5%, Latency: 2% | **128%** | Expensive for marginal gain |
+| **5% (200GB)** | 65-70% | Cache: 15%, DB: 54%, Latency: 31% | **100%** (baseline) | Fails the 80% hit-rate floor |
+| **10% (400GB)** | 75-80% | Cache: 34%, DB: 42%, Latency: 24% | **89%** | Lowest cost, but its expected hit rate (77.5% midpoint) misses the 80% floor |
+| **20% (800GB)** | 78-88% | Cache: 57%, DB: 27%, Latency: 16% | **104%** (optimal) | Cheapest size whose expected hit rate (83% midpoint) meets the floor |
+| **40% (1.6TB)** | 90-95% | Cache: 86%, DB: 9%, Latency: 5% | **140%** | Expensive for marginal gain |
 
-<sup>*</sup>Total cost relative to 5% coverage baseline (100%). Lower is better.
+</div>
+
+<sup>*</sup>Total cost relative to 5% coverage baseline (100%). Lower is better. Cache cost scales with size, and database and latency costs scale with the miss rate at the midpoint of each hit-rate range (32.5%, 22.5%, 17% and 7.5%), calibrated on the 5% row.
 
 **Optimal choice: 20% coverage (800GB L2 cache)**
 
-- **20% coverage is the clear winner** at 80% of the 5%-coverage cost
+- **20% coverage is the cheapest size whose expected hit rate meets the \\(H(S) \geq 0.80\\) constraint**, at about 104% of the 5%-coverage cost. Its 78-88% range centers on 83%, so the floor holds on average and fails only in the flattest workloads. The 10% size costs about 15% less, but its 75-80% range centers on 77.5%, below the floor
 - Provides **78-88% cumulative L1+L2 cache hit rate** following Zipfian power-law distribution (α≈1.0)
-  - **Theoretical baseline:** the Zipf derivation below (α=1.0, 400M users) gives an L2 hit rate of 92% at 20% coverage under perfect LFU, 78% after the LRU correction; the 78-88% range is a conservative assumption
-  - **Production adjustment:** L1 temporal locality + workload clustering adds 2-8% improvement
-  - **Range accounts for:** Workload diversity (uniform access = 78%, highly skewed = 88%)
+  - **Theoretical baseline:** the Zipf derivation below (α=1.0, 400M users) gives an L2 hit rate of 92% at 20% coverage under perfect LFU and 78% after the LRU correction, and the 78-88% range is a conservative assumption
+  - **Production adjustment:** L1 temporal locality + workload clustering add about 10 points over the L2-only planning range (68-78% at 20% coverage in the coverage table above)
+  - **Range accounts for:** Workload diversity (flatter access, as with α = 0.9 or a cold cache, gives 78%, and more skewed access gives 88%)
 - Remaining 12-22% requests query database (CockroachDB with ~20ms latency)
-- Best total cost optimization: Balances cache, database, and latency costs
+- Balances cache, database, and latency costs at the smallest size that meets the hit-rate floor
 
 ### Hit Rate Validation Methodology
 
@@ -943,7 +971,7 @@ Subject to:
 
 User access patterns in digital systems follow **power-law distributions** (Zipf-like): a small fraction of users generate disproportionate traffic. Research shows:
 - Web caching: [Breslau et al. (1999)](https://ieeexplore.ieee.org/document/749260/) found Zipf-like distributions in proxy traces
-- Content delivery: Netflix, YouTube report α ≈ 0.8-1.2 for viewing patterns
+- Content delivery: video viewing patterns are commonly fit with α ≈ 0.8-1.2 (a working range, not taken from a cited study)
 - Ad tech: Campaign budgets and user engagement follow similar power laws
 
 **Zipf Distribution Definition:**
@@ -960,7 +988,7 @@ For a cache holding the top C most popular items (LFU/static caching):
 
 $$\text{Hit Rate} = \frac{\sum_{i=1}^{C} P(i)}{\sum_{i=1}^{N} P(i)} = \frac{H(C, \alpha)}{H(N, \alpha)}$$
 
-**Step-by-Step for Our System:**
+**Step-by-Step for This System:**
 
 **Parameters:**
 - N = 400M total users in system
@@ -985,7 +1013,7 @@ For α=1.0, \\(H(N, 1) \approx \ln(N) + \gamma\\) where γ ≈ 0.5772 (Euler-Mas
 Real systems deviate from theoretical Zipf:
 
 1. **Imperfect ranking:** LRU (Least Recently Used) cache doesn't perfectly track popularity
-   - LRU hit rate ≈ 0.8-0.9 × LFU theoretical rate ([Berger et al. 2015](https://www.cs.cmu.edu/~dberger1/pdf/2015CachingVariance.pdf))
+   - LRU hit rate ≈ 0.8-0.9 × LFU theoretical rate (a working assumption for this post)
    - **Correction factor: 0.85**
 
 2. **Temporal clustering:** User sessions create bursts
@@ -1013,11 +1041,11 @@ Recalculating with realistic L1:
 - L2 covers remaining: \\((1 - 0.60) \times 0.78 \approx 0.31\\) (31%)
 - **Total: 60% + 31% = 91%**
 
-**Wait, still too high compared to our 78-88% claim!**
+**Wait, still too high compared to the 78-88% claim!**
 
 **Step 5: Conservative adjustments**
 
-To get 78-88% range, we account for:
+To get the 78-88% range, the estimate accounts for:
 
 1. **Worst-case α = 0.9** (flatter distribution than α=1.0)
    - Recalculating with α=0.9: \\(H(80M, 0.9) / H(400M, 0.9) \approx 0.83\\)
@@ -1033,14 +1061,14 @@ To get 78-88% range, we account for:
 
 **Validation sources:**
 - [Breslau et al. (1999) "Web Caching and Zipf-like Distributions"](https://ieeexplore.ieee.org/document/749260/): established Zipf-like patterns in web traces
-- [Berger et al. (2015) "Maximizing Cache Hit Ratios by Variance Reduction"](https://www.cs.cmu.edu/~dberger1/pdf/2015CachingVariance.pdf): LRU vs LFU correction factors
-- [ArXiv cs/0303014 "Theoretical study of cache systems"](https://arxiv.org/pdf/cs/0303014): harmonic number approximations for Zipf
+- [Dolgikh and Sukhov (2003) "Theoretical study of cache systems"](https://arxiv.org/abs/cs/0303014), arXiv cs/0303014: harmonic number approximations for Zipf
+- The 0.85 LRU correction is a working assumption of this post, without a cited source
 
-**Trade-off accepted:** We choose **20% coverage (800GB distributed across cluster)** because:
-1. **Lowest total cost**: Optimal point on cost curve (80% of 5%-coverage baseline)
-2. The 83% midpoint of the 78-88% range meets the 80% requirement; the low end (78%) does not
+**Trade-off accepted:** The design chooses **20% coverage (800GB distributed across cluster)** because:
+1. **Cheapest feasible size**: the smallest coverage whose hit rate reaches the 80% floor, at about 104% of the 5%-coverage cost
+2. The 83% midpoint of the 78-88% range meets the 80% requirement, and the low end (78%) does not
 3. Only 12-22% requests incur database query penalty (acceptable for 20ms budget)
-4. Latency cost minimized (reduces latency penalty 57% vs 10% coverage)
+4. Latency cost falls by about 25% against 10% coverage (16 against 21.5 cost units in the sizing table)
 5. Worth paying higher cache cost to save significantly on database and latency costs
 
 **TTL Optimization: Freshness vs Hit Rate Tradeoff**
@@ -1092,6 +1120,8 @@ At 150ms total latency budget, 3ms represents ~2% improvement: **marginal perfor
 
 **However:** L1 cache provides **critical resilience** during L2 failures:
 
+<div class="illustrative">
+
 | Scenario | L1 Cache | Impact |
 |----------|----------|--------|
 | **Redis healthy** | 60% L1 hit, 40% L2 hit | Optimal latency |
@@ -1099,9 +1129,13 @@ At 150ms total latency budget, 3ms represents ~2% improvement: **marginal perfor
 | **Redis down** | 60% L1 hit, 40% database | Database load manageable (40% instead of 100%) |
 | **No L1 cache** | 100% cache miss on Redis failure | Database overload → cascading failure |
 
-**Decision:** Keep L1 for **resilience and fault tolerance**, not performance optimization. The 2% CPU overhead is insurance against catastrophic L2 cache failures.
+</div>
+
+**Decision:** Keep L1 for **resilience and fault tolerance**, with the 3ms latency gain as a side benefit. The 2% CPU overhead is insurance against catastrophic L2 cache failures.
 
 **Cost Summary (relative to total caching infrastructure):**
+
+<div class="illustrative">
 
 | Component | Relative Cost | Notes |
 |-----------|---------------|-------|
@@ -1112,6 +1146,8 @@ At 150ms total latency budget, 3ms represents ~2% improvement: **marginal perfor
 | Cache miss latency cost | 8% | Revenue loss from slow queries |
 | **Total caching infrastructure** | **100%** | Optimized for 78-88% hit rate at 20% coverage |
 
+</div>
+
 **Alternative (no caching):** every read goes to the database, 1/0.15 ≈ 6.7× the miss volume at the 85% design hit rate, so the three miss-driven rows above scale by that factor:
 - Database infrastructure: ~140% (21% × 6.7, more nodes for load)
 - Database query cost: ~87% (13% × 6.7, all queries hit database)
@@ -1120,13 +1156,13 @@ At 150ms total latency budget, 3ms represents ~2% improvement: **marginal perfor
 
 **Savings from caching: ~64% cost reduction** (48-71% across the hit-rate range) vs no-cache alternative
 
-### Redis Cluster: Consistent Hashing and Sharding
+### Redis Cluster: Hash Slots and Sharding
 
 **Cluster Configuration:**
 
-- 1000 Redis nodes
+- 20 Redis nodes (the 800GB L2 tier)
 - 16,384 hash slots (Redis default)
-- Consistent hashing with virtual nodes
+- Slots assigned to nodes by count, with no consistent-hashing ring
 
 **Hash Slot Assignment:**
 
@@ -1135,13 +1171,13 @@ $$\text{slot}(k) = \text{CRC16}(k) \mod 16384$$
 
 Slot-to-node mapping maintained in cluster state.
 
-**Virtual Nodes:**
+**Slots per Node:**
 
-Each physical node handles \\(\frac{16384}{1000} \approx 16\\) hash slots.
+Each physical node handles \\(\frac{16384}{20} \approx 819\\) hash slots.
 
 **Load Distribution:**
 
-With uniform hash function, each node's share of the keyspace is the sum of \\(v\\) random arcs of the hash ring, so the load coefficient of variation is:
+Redis Cluster splits the slots by count: with 20 nodes each holds 819 or 820 slots, so the keyspace share per node differs by about 0.1%. The spread that remains comes from key popularity, the subject of the next section. The formula below describes the other common design, consistent hashing with \\(v\\) randomly placed virtual nodes per server. There each node's share of the keyspace is the sum of \\(v\\) random arcs of the hash ring, and the load coefficient of variation is:
 $$\text{CV}[\text{load}] = \frac{\sigma_{load}}{\mu} \approx \frac{1}{\sqrt{v}}$$
 
 where:
@@ -1149,7 +1185,7 @@ where:
 - \\(\sigma_{load}\\) = standard deviation of load across nodes
 - \\(v\\) = number of virtual nodes per physical node
 
-**Example:** 1000 nodes with 16 virtual nodes each → **standard deviation ≈ 1/√16 = 25% of mean load**.
+**Example:** a ring with 16 random virtual nodes per server has a standard deviation of about one quarter (25%) of mean load, which is why ring designs use hundreds of virtual nodes per server.
 
 ### Hot Partition Problem and Mitigation
 
@@ -1163,7 +1199,7 @@ Single Redis node cannot handle spike → becomes bottleneck.
 
 **Detection: Count-Min Sketch**
 
-Count-Min Sketch is a probabilistic data structure that tracks key frequencies in constant memory (~5KB for millions of keys) with O(1) operations. It provides conservative frequency estimates (never under-counts, may over-estimate), making it ideal for detecting hot keys without storing exact counters. Trade-off: tunable accuracy vs memory footprint.
+Count-Min Sketch is a probabilistic data structure that tracks key frequencies in memory fixed by its error target, independent of the number of keys (~5KB gives counts within about 1% of total traffic), with O(1) operations. It provides conservative frequency estimates (never under-counts, may over-estimate), making it ideal for detecting hot keys without storing exact counters. Trade-off: tunable accuracy vs memory footprint.
 
 **Dynamic Hot Key Replication:**
 
@@ -1177,9 +1213,9 @@ Count-Min Sketch is a probabilistic data structure that tracks key frequencies i
    - Determine based on single-node capacity and typical access patterns
 
 2. **Replication factor selection**: Choose how many replicas to create
-   - Calculate: \\(\text{replicas\\_needed} = \lceil \frac{\text{hot\\_key\\_traffic}}{\text{single\\_node\\_capacity}} \rceil\\)
+   - Calculate: \\(\text{replicas\_needed} = \lceil \frac{\text{hot\_key\_traffic}}{\text{single\_node\_capacity}} \rceil\\)
    - Trade-off: More replicas = better load distribution but higher memory overhead
-   - Consider network topology (replicate across availability zones for resilience)
+   - Account for network topology (replicate across availability zones for resilience)
 
 3. **Load distribution**: Spread reads across replicas
    - Random selection = simple, uniform distribution
@@ -1189,7 +1225,7 @@ Count-Min Sketch is a probabilistic data structure that tracks key frequencies i
 - Measure your cache node's request handling capacity under load
 - Profile your key access distribution (use histograms or probabilistic counters)
 - Set detection threshold at 60-80% of single-node capacity to trigger before saturation
-- Calculate replication factor dynamically: \\(\max\left(2, \lceil \frac{\text{observed\\_traffic}}{\text{node\\_capacity}} \rceil\right)\\)
+- Calculate replication factor dynamically: \\(\max\left(2, \lceil \frac{\text{observed\_traffic}}{\text{node\_capacity}} \rceil\right)\\)
 
 ### Workload Isolation: Separating Batch from Serving Traffic
 
@@ -1213,9 +1249,9 @@ Hourly batch jobs updating user profiles in CockroachDB (millions of writes/hour
    - Batch jobs: bursty writes, throughput-focused, can tolerate higher latency
 
 2. **Capacity allocation strategy**: Dedicate infrastructure based on workload intensity
-   - Calculate: \\(\text{batch\\_capacity} = \frac{\text{batch\\_write\\_throughput} \times \text{replication\\_factor}}{\text{node\\_write\\_capacity}}\\)
-   - Calculate: \\(\text{serving\\_capacity} = \frac{\text{serving\\_read\\_throughput} \times \text{safety\\_margin}}{\text{node\\_read\\_capacity}}\\)
-   - Trade-off: Over-provisioning batch capacity wastes resources; under-provisioning causes spillover that degrades serving latency
+   - Calculate: \\(\text{batch\_capacity} = \frac{\text{batch\_write\_throughput} \times \text{replication\_factor}}{\text{node\_write\_capacity}}\\)
+   - Calculate: \\(\text{serving\_capacity} = \frac{\text{serving\_read\_throughput} \times \text{safety\_margin}}{\text{node\_read\_capacity}}\\)
+   - Trade-off: Over-provisioning batch capacity wastes resources, and under-provisioning causes spillover that degrades serving latency
 
 3. **Consistency vs staleness trade-off**: Decide what staleness is acceptable for serving reads
    - Strong consistency = all reads hit the write leader (no isolation benefit, full contention)
@@ -1229,8 +1265,8 @@ Hourly batch jobs updating user profiles in CockroachDB (millions of writes/hour
 
 **How to determine capacity split:**
 - Profile your workload: measure read QPS, write QPS, and their respective resource consumption
-- Calculate resource needs: \\(\text{serving\\_nodes} = \lceil \frac{\text{read\\_load}}{\text{node\\_capacity} \times \text{target\\_utilization}} \rceil\\)
-- Calculate batch needs: \\(\text{batch\\_nodes} = \lceil \frac{\text{write\\_load} \times \text{replication\\_factor}}{\text{node\\_write\\_capacity}} \rceil\\)
+- Calculate resource needs: \\(\text{serving\_nodes} = \lceil \frac{\text{read\_load}}{\text{node\_capacity} \times \text{target\_utilization}} \rceil\\)
+- Calculate batch needs: \\(\text{batch\_nodes} = \lceil \frac{\text{write\_load} \times \text{replication\_factor}}{\text{node\_write\_capacity}} \rceil\\)
 - Validate with load testing that serving latency remains stable during batch job execution
 
 **Cost of isolation:**
@@ -1242,7 +1278,7 @@ Track replication lag between batch and serving replicas:
 
 $$\text{Replication lag} = Timestamp_{\text{serving replica}} - Timestamp_{\text{batch replica}}$$
 
-If lag exceeds 5 minutes, you might have a problem. Scale the batch replica or throttle batch writes.
+If lag exceeds 5 minutes, scale the batch replica or throttle batch writes.
 
 ### Cache Invalidation Strategies
 
@@ -1301,7 +1337,7 @@ On update:
 
 **Hybrid Approach (Recommended):**
 
-> **Architectural Drivers: Latency vs Financial Accuracy**. We use eventual consistency (30s TTL) for user preferences to meet latency targets, but strong consistency (active invalidation) for GDPR opt-outs where legal compliance is non-negotiable.
+> **Architectural Drivers: Latency vs Financial Accuracy**. The design uses eventual consistency (30s TTL) for user preferences to meet latency targets, and active invalidation (about 15ms propagation) for GDPR opt-outs, where legal compliance is non-negotiable.
 
 - **Normal updates:** TTL = 30s (passive invalidation)
 - **Critical updates** (e.g., GDPR opt-out): Active invalidation via Kafka
@@ -1319,20 +1355,20 @@ On update:
 
 **This fails when:**
 - iOS user opts out of ATT → no IDFA to link click and conversion
-- Chrome Privacy Sandbox → third-party cookies unavailable
+- Browsers that block or partition third-party cookies (Safari and Firefox by default, Chrome for users who opt out) → no cross-site identifier
 - Cross-device journeys → user clicks on phone, converts on desktop
 
 **Privacy frameworks provide attribution without persistent identifiers:**
 
 ### SKAdNetwork Postback Handling (iOS)
 
-Apple's SKAdNetwork provides conversion data for ATT opt-out users through delayed postbacks. When a user clicks an ad and installs an app, iOS starts a privacy timer (24-72 hours, randomized). If the user converts within the app during this window, the app signals the conversion to SKAdNetwork. After the timer expires, Apple sends an aggregated postback to the ad network containing campaign-level attribution data.
+Apple's SKAdNetwork provides conversion data for ATT opt-out users through delayed postbacks. The description here follows SKAdNetwork 3. When a user clicks an ad and installs an app, iOS starts a 24-hour timer that each conversion-value update resets, followed by a random delay of 0-24 hours. If the user converts within the app during this window, the app signals the conversion to SKAdNetwork. After the timer expires, Apple sends an aggregated postback to the ad network containing campaign-level attribution data. SKAdNetwork 4 adds up to three postbacks over longer windows, and only the first can carry the fine 6-bit value.
 
 **Critical architectural constraints:**
 
 The postback contains only campaign identifier and a 6-bit conversion value (0-63): no user identity, device ID, or precise conversion details. This forces a fundamentally different attribution model:
 
-- **Campaign-level aggregation only**: Individual user journeys are invisible; optimization happens at campaign cohorts
+- **Campaign-level aggregation only**: Individual user journeys are invisible, so optimization happens at campaign cohorts
 - **Delayed feedback loop**: 1-3 day lag between conversion and attribution means ML models train on stale data
 - **Coarse conversion signals**: 64 possible values must encode all conversion types (trials, purchases, subscription tiers)
 - **No creative/keyword attribution**: Cannot determine which ad variant drove the conversion
@@ -1368,11 +1404,11 @@ Advertisers map the 6-bit (64-value) conversion space to their business model. C
 - **No user-level attribution**: Only campaign-level aggregates
 - **Delayed reporting**: 1-3 days lag before optimization possible
 - **Coarse signals**: 64 possible conversion values for all events
-- **Revenue**: SKAdNetwork campaigns achieve 60-70% of IDFA campaign performance due to delayed optimization
+- **Revenue**: SKAdNetwork campaigns achieve 60-70% of IDFA campaign performance due to delayed optimization (working estimate)
 
 ### Privacy Sandbox Attribution Reporting API (Chrome)
 
-Chrome's Attribution Reporting API offers two distinct privacy models: event-level reports that link individual clicks to conversions with heavy noise (only 3 bits of conversion data, delayed 2-30 days), and aggregate reports that provide detailed conversion statistics across many users protected by differential privacy. The browser mediates all attribution, storing click events locally and generating reports after random delays to prevent timing attacks.
+Chrome's Attribution Reporting API offers two privacy models. Event-level reports link individual clicks to conversions with heavy noise (only 3 bits of conversion data, delayed 2-30 days). Aggregate reports provide detailed conversion statistics across many users, protected by differential privacy. The browser mediates all attribution, storing click events locally and generating reports after random delays to prevent timing attacks.
 
 **Integration approach:**
 
@@ -1380,9 +1416,11 @@ Reports arrive at a dedicated endpoint, flow through the same Kafka-Flink-Cockro
 
 **Maturity considerations:**
 
-Privacy Sandbox is evolving through 2024/2025. Attribution Reporting API is in origin trials (pre-production testing), Topics API is already integrated for contextual interest signals ([Part 1](/blog/ads-platform-part-1-foundation-architecture/)), and Protected Audience API (formerly FLEDGE) for on-device auctions remains on the roadmap. The architecture must accommodate API changes as specifications stabilize.
+Privacy Sandbox changed course in 2025. Attribution Reporting reached general availability in Chrome 115 in 2023. In April 2025 Google decided to keep third-party cookies in Chrome without a new standalone prompt. In October 2025 it announced the retirement of most Privacy Sandbox APIs, Attribution Reporting, Topics (which [Real-Time Ads Platform: System Foundation & Latency Engineering](@/blog/2025-10-15/index.md) uses for contextual interest signals) and Protected Audience (formerly FLEDGE) among them. The architecture therefore treats Privacy Sandbox attribution as a removable input: the shared Kafka-Flink-CockroachDB pipeline keeps working when one source disappears.
 
 **Operational impact:**
+
+<div class="illustrative">
 
 | Attribution Method | Coverage | Latency | Granularity | Revenue Performance |
 |-------------------|----------|---------|-------------|---------------------|
@@ -1391,7 +1429,9 @@ Privacy Sandbox is evolving through 2024/2025. Attribution Reporting API is in o
 | **Privacy Sandbox** | Chrome users | 2-30 days | Event-level (noised) or aggregate | 50-80% of baseline (evolving) |
 | **Contextual-only** | All users | Real-time | Request-level | 50-70% of baseline |
 
-**Our approach:**
+</div>
+
+**Approach in this design:**
 - Layer attribution methods: traditional where available, privacy-preserving fallbacks
 - Accept delayed optimization for privacy-compliant inventory
 - Focus optimization on high-signal traffic (logged-in users, first-party data)
@@ -1409,10 +1449,10 @@ CockroachDB operational ledger is mutable by design, optimized for operational e
 - **Admin access**: DBAs can modify or delete historical financial data
 
 **Regulatory violations:**
-- **SOX (Sarbanes-Oxley)**: Requires immutable audit trail for financial reporting accuracy
-- **Tax regulations**: 7-year retention of unmodifiable transaction records (IRS Circular 230, EU tax directives)
+- **SOX (Sarbanes-Oxley)**: Requires internal controls over financial reporting, which in practice means a tamper-evident audit trail
+- **Tax regulations**: Multi-year retention of transaction records (US federal rules ask for three to seven years depending on the case, and EU member states set their own periods, up to ten years in Germany)
 - **Advertiser disputes**: Need cryptographically verifiable billing history for dispute resolution
-- **Payment processor compliance**: Visa/Mastercard mandates immutable transaction logs
+- **Payment card compliance**: PCI DSS Requirement 10 requires audit logs protected from alteration
 
 ### Solution: Dual-Ledger Architecture
 
@@ -1429,7 +1469,7 @@ Separate operational concerns (performance) from compliance concerns (immutabili
 - **Purpose**: Permanent compliance record, non-repudiable financial history
 - **Mutability**: NO (append-only storage with cryptographic hash chaining)
 - **Query patterns**: Historical spend analysis, dispute investigation, tax reporting, audit queries
-- **Retention**: 7 years (minimum tax compliance requirement)
+- **Retention**: 7 years (covers the longest US federal case, the series' working retention period)
 - **Performance**: Asynchronous ingestion (<5s lag), no impact on operational latency
 
 {% mermaid() %}
@@ -1488,7 +1528,7 @@ graph TB
 
 **ClickHouse Ingestion:** Kafka Engine table consumes events directly, Materialized View transforms JSON into columnar schema optimized for analytics. MergeTree storage provides append-only immutability with automatic ZSTD compression (65% reduction). Ingestion lag: <5 seconds from event generation to queryable.
 
-**4. Audit Query Patterns**
+**Audit Query Patterns**
 
 ClickHouse OLAP optimization enables sub-second queries for compliance scenarios:
 
@@ -1558,8 +1598,8 @@ Drill-down analysis retrieves complete event sequence for mismatched campaign fr
 
 Reconciliation job stores results in dedicated tracking table: campaign ID, discrepancy amount, detection timestamp, resolution status. Daily report summarizes: total campaigns reconciled, mismatch count, average variance, unresolved discrepancy age. Historical trend analysis detects degrading data quality (increasing mismatch rate signals systemic problem requiring investigation).
 
-**Historical Success Rate:**
-99.97%+ campaigns match daily (typically 0-3 discrepancies out of 10,000+ active campaigns). Most discrepancies resolve automatically within 24-48 hours as delayed Kafka events arrive. Only 1-2 cases per month require manual intervention (code bug fixes, schema corrections, or manual backfill with approval workflow).
+**Expected Match Rate (design target):**
+99.97%+ campaigns match daily (0-3 discrepancies out of 10,000+ active campaigns). Most discrepancies should resolve automatically within 24-48 hours as delayed Kafka events arrive, leaving 1-2 cases per month for manual intervention (code bug fixes, schema corrections, or manual backfill with approval workflow).
 
 ---
 
@@ -1568,15 +1608,15 @@ Reconciliation job stores results in dedicated tracking table: campaign ID, disc
 
 ### First-Price Auctions: Industry Standard for RTB
 
-Since 2019, the programmatic advertising industry has standardized on **first-price auctions** for Real-Time Bidding (RTB) and display advertising. In a first-price auction, **the winner pays their bid**: not the second-highest bid.
+Since 2019, the programmatic advertising industry has standardized on **first-price auctions** for Real-Time Bidding (RTB) and display advertising. In a first-price auction, **the winner pays the amount it bid**.
 
 **Why First-Price Became Standard:**
 
-The industry shifted from second-price to first-price auctions to address transparency concerns and bid landscape visibility. Key drivers:
+The industry shifted from second-price to first-price auctions to address transparency concerns and the visibility of competing bids. Key drivers:
 - **Header bidding transparency**: Publishers could see all bids, making second-price manipulation visible
 - **Simpler economics**: "Winner pays bid" is easier to explain than second-price mechanisms
 - **DSP preference**: Major demand-side platforms (Google DV360, The Trade Desk) prefer first-price with bid shading
-- **Revenue impact**: First-price with bid shading generates 5-15% higher revenue in practice (theoretical revenue neutrality assumes perfect shading, but DSPs shade conservatively)
+- **Revenue impact**: First-price with conservative bid shading tends to clear higher (see the bid shading section below for the working estimate and its cause)
 
 **Auction Setup:**
 
@@ -1586,7 +1626,7 @@ The industry shifted from second-price to first-price auctions to address transp
 
 **Effective Bid (eCPM, effective Cost Per Mille):**
 
-Advertisers use different pricing models: some pay per impression (CPM), others per click (CPC), others per conversion (CPA). To compare apples-to-apples, we convert all bids to **eCPM**: expected revenue per 1000 impressions.
+Advertisers use different pricing models: some pay per impression (CPM), others per click (CPC), others per conversion (CPA). To compare apples-to-apples, the auction converts all bids to **eCPM**: expected revenue per 1000 impressions.
 
 The conversion formulas are as follows:
 
@@ -1594,13 +1634,13 @@ $$
 \begin{array}{ll}
 \text{CPM bid:} & eCPM = CPM (direct) \\\\
 \text{CPC bid:} & eCPM = CPC \times CTR \times 1000 \\\\
-\text{CPA bid:} & eCPM = CPA \times conversion\\_rate \times CTR \times 1000
+\text{CPA bid:} & eCPM = CPA \times conversion\_rate \times CTR \times 1000
 \end{array}
 $$
 
 This normalizes bids across pricing models: eCPM represents expected revenue per 1000 impressions, accounting for how likely users are to click.
 
-**Why this matters**: A higher CPC bid with low CTR (5%) may earn less than a lower CPC bid with high CTR (15%). The platform maximizes revenue by selecting the highest eCPM, not highest raw bid.
+**Why this matters**: A higher CPC bid with low CTR (5%) may earn less than a lower CPC bid with high CTR (15%). The platform maximizes revenue by selecting the highest eCPM, which need not carry the highest raw bid.
 
 **Winner Selection:**
 
@@ -1644,7 +1684,7 @@ In a second-price auction (historical approach), Advertiser B would have paid ju
 
 **The Bid Shading Response:**
 
-First-price auctions incentivize **bid shading**: DSPs use machine learning to predict the minimum bid needed to win and bid slightly above that. This recovers much of the economic efficiency of second-price auctions while maintaining transparency. (See "Bid Shading in First-Price Auctions" section below for details.)
+First-price auctions incentivize **bid shading**: DSPs use machine learning to predict the minimum bid needed to win and bid slightly above that. The section "Bid Shading in First-Price Auctions" below works through how close this gets to second-price outcomes.
 
 ### Quality Score and Ad Rank
 
@@ -1652,7 +1692,7 @@ Ads are ranked by eCPM = bid × CTR, but in practice **ad quality** also matters
 
 **The Quality Problem:**
 
-Consider two advertisers:
+Take two advertisers:
 - Advertiser X: Lower bid, fast landing page, relevant ad copy → users happy
 - Advertiser Y: Higher bid (40% more), slow landing page, misleading ad → users complain
 
@@ -1660,23 +1700,23 @@ Should Y win just because they bid more? This degrades user experience.
 
 **Google's Solution: Quality Score**
 
-Since ~2005, Google Ads has incorporated **Quality Score** into auction ranking:
+Since 2005, Google Ads (then AdWords) has used ad quality in auction ranking. The series models it with **Quality Score**, a simplification of Google's actual Ad Rank:
 
 $$\text{Ad Rank} = \text{Bid} \times \text{Quality Score}$$
 
 **Quality Score Components (1-10 scale):**
 
-Google evaluates three components, though exact weights are not publicly disclosed:
+Google evaluates three components and does not publish their weights:
 
 1. **Expected CTR** (highest impact): Historical click-through rate for this keyword/ad combination
 2. **Landing Page Experience** (highest impact): Page load speed, mobile-friendliness, content relevance, security (HTTPS)
 3. **Ad Relevance** (moderate impact): How well ad text matches search query intent
 
-**Note:** Research shows improving CTR or Landing Page Experience has roughly twice the impact of improving Ad Relevance. Focus optimization efforts on the top two components.
+**Note:** Third-party analyses estimate that expected CTR and Landing Page Experience weigh roughly twice as much as Ad Relevance. Google confirms no weights, so treat the ordering as a working estimate.
 
 **Modified Auction Ranking:**
 
-Instead of ranking by eCPM alone, rank by **Ad Rank**:
+The modified auction ranks by **Ad Rank**, which multiplies eCPM by the quality score:
 
 $$\text{Ad Rank}_i = b_i \times \text{CTR}_i \times \text{QualityScore}_i \times 1000$$
 
@@ -1785,7 +1825,7 @@ The quality score affects ranking (who wins) but not the fundamental pricing (wi
 
 **First-Price Auction Complexity:**
 
-- Sort advertisers by eCPM: \\(O(N \log N)\\)
+- Sort advertisers by eCPM: \\(O(N \log N)\\) (a single slot needs only a linear scan for the maximum, and the sort serves multi-slot ranking and fallbacks to the next bidder)
 - Select winner and compute price: \\(O(1)\\) (winner pays bid, no second-price calculation needed)
 - **Total: \\(O(N \log N)\\)**
 
@@ -1794,7 +1834,7 @@ For \\(N = 50\\) DSPs:
 
 **Latency Impact:**
 
-At 5ms budget for auction logic:
+At the 3ms budget for auction logic set in [Real-Time Ads Platform: System Foundation & Latency Engineering](@/blog/2025-10-15/index.md):
 - First-price auction: easily achievable
 - Sorting 50 DSPs by eCPM: <1ms with optimized comparisons
 - Winner selection: <0.1ms (just pick highest eCPM)
@@ -1805,7 +1845,7 @@ At 5ms budget for auction logic:
 
 **The Problem:**
 
-Without a reserve price (minimum bid), your auction might sell ad slots for very low prices when competition is low. Consider a scenario where only one advertiser bids far below market value for a premium slot: you'd rather show a house ad (promoting your own content) than sell it that cheaply.
+Without a reserve price (minimum bid), an auction can sell ad slots for very low prices when competition is low. When only one advertiser bids far below market value for a premium slot, a house ad (promoting the publisher's content) is worth more than that sale.
 
 **What is a Reserve Price?**
 
@@ -1822,11 +1862,15 @@ Setting the reserve price is a balancing act:
 </style>
 <div id="tbl_6"></div>
 
+<div class="illustrative">
+
 | Reserve Price | What Happens | Example |
 |---------------|--------------|---------|
 | Too low<br/>(0.25× market rate) | Sell almost all impressions, but accept low-value bids | 95% fill rate × low avg eCPM = suboptimal revenue |
 | Optimal<br/>(market rate) | Balance between fill rate and price | 70% fill rate × good avg eCPM = optimal revenue |
 | Too high<br/>(5× market rate) | Only premium bids qualify, but most impressions go unsold | 20% fill rate × high avg eCPM = suboptimal revenue |
+
+</div>
 
 **Mathematical Formulation:**
 
@@ -1834,7 +1878,7 @@ Expected revenue per impression with reserve price \\(r\\):
 
 $$\text{Revenue}(r) = r \times P(\text{bid} \geq r)$$
 
-where \\(P(\text{bid} \geq r)\\) is the probability that at least one bid exceeds the reserve.
+where \\(P(\text{bid} \geq r)\\) is the probability that the bid clears the reserve. This is the single-bidder model: the impression sells at \\(r\\) whenever it sells.
 
 **Optimal Reserve Price:**
 
@@ -1860,11 +1904,11 @@ $$\frac{d}{dr}\left(r - \frac{r^2}{B_{max}}\right) = 1 - \frac{2r}{B_{max}} = 0$
 
 $$r^* = \frac{B_{max}}{2}$$
 
-**Result:** Optimal reserve is half the maximum bid value (when bids are uniformly distributed).
+**Result:** Optimal reserve is half the maximum bid value (when bids are uniformly distributed). With \\(N\\) independent bidders drawing from the same regular value distribution, Myerson's 1981 optimal-auction result puts the optimal reserve where \\(r = (1 - F(r))/f(r)\\), which for uniform bids is the same \\(B_{max}/2\\) for every \\(N\\). The sale probability then becomes \\(1 - F(r)^N\\), and the price is the winning bid.
 
 **Practical Approach:**
 
-Rather than assuming a distribution, use empirical data:
+Without assuming a distribution, use empirical data:
 - Analyze historical bid distribution from past auctions
 - Simulate different reserve prices offline and estimate revenue impact
 - Run A/B tests with small traffic percentages to validate optimal reserve
@@ -1896,7 +1940,7 @@ In first-price auctions:
 
 **How Bid Shading Works:**
 
-DSPs use machine learning to predict the **competitive landscape** and bid strategically:
+DSPs use machine learning to predict **competing bids** and bid strategically:
 
 1. **Collect historical data**: Track wins, losses, and winning prices across millions of auctions
 2. **Build bid landscape model**: For each impression context (user, publisher, time), predict:
@@ -1924,24 +1968,24 @@ Bid shading recovers much of the economic efficiency of second-price auctions:
 - **Second-price**: Winner pays second-highest bid
 - **First-price + shading**: Winner bids slightly above predicted second-price
 
-The small difference represents the DSP's uncertainty about the competitive landscape. As bid landscape models improve, first-price with shading converges toward second-price revenue.
+The small difference represents the DSP's uncertainty about competing bids. As bid landscape models improve, first-price with shading converges toward second-price revenue.
 
 **System Design Implications:**
 
 From the SSP (supply-side platform) perspective:
-- **Expect strategic bidding**: DSPs will NOT bid true value; this is intentional and economically efficient
+- **Expect strategic bidding**: DSPs will NOT bid true value, by intent, and the shading is economically efficient
 - **Bid landscape opacity**: Don't share winning bid distributions (preserves auction integrity)
-- **Revenue impact**: First-price with bid shading can generate approximately 5-15% higher revenue than second-price in practice, though exact figures vary by market conditions and DSP sophistication. The revenue lift comes from imperfect bid shading: DSPs tend to shade conservatively to avoid losing auctions, resulting in slightly higher clearing prices.
+- **Revenue impact**: First-price with bid shading can generate approximately 5-15% higher revenue than second-price in practice (a working estimate without a measured source), with the gap varying by market conditions and DSP sophistication. The revenue lift comes from imperfect bid shading: DSPs tend to shade conservatively to avoid losing auctions, resulting in slightly higher clearing prices.
 
 **Implementation Note:** Bid shading is the DSP's responsibility, outside the SSP. The SSP simply runs a first-price auction (rank by eCPM, winner pays bid). The complexity of bid optimization happens on the demand side.
 
 ### Historical Context: Second-Price Auctions
 
-Before 2019, the programmatic advertising industry primarily used **second-price auctions** (specifically, Generalized Second-Price or GSP auctions). Understanding this history helps explain design decisions in legacy systems and why the industry shifted to first-price.
+Before 2019, the programmatic advertising industry primarily used **second-price auctions** (Vickrey-style for single-slot exchanges, Generalized Second-Price or GSP for multi-slot search). Understanding this history helps explain design decisions in legacy systems and why the industry shifted to first-price.
 
 **Why Second-Price Was Popular (2000s-2018):**
 
-1. **Theoretical elegance**: Encouraged truthful bidding (in theory)
+1. **Theoretical elegance**: A single-slot second-price auction makes truthful bidding optimal (GSP over several slots does not)
 2. **Simpler for advertisers**: "Bid your true value" was easier to explain than bid shading
 3. **Google's influence**: Google Search Ads used GSP successfully, setting industry precedent
 4. **Established ecosystem**: Bidding algorithms optimized for second-price dynamics
@@ -1977,13 +2021,12 @@ Several factors drove the migration:
 2. **Price floor manipulation**: SSPs could manipulate second-price auctions by setting floors strategically
 3. **Complexity**: Second-price pricing logic was opaque ("Why did I pay less than my bid?")
 4. **DSP preference**: Major DSPs (Google DV360, The Trade Desk) preferred first-price with their own bid shading
-5. **Revenue impact**: First-price with bid shading generates 5-15% higher revenue in practice (DSPs shade conservatively)
+5. **Revenue impact**: The switch tended to raise clearing prices (working estimate in the bid shading section above)
 
 **Timeline:**
 
-- **2017**: AppNexus (now Xandr) pioneered first-price for programmatic
-- **2018**: Google AdX announced transition to first-price
-- **2019**: Industry-wide shift complete, first-price became standard for RTB
+- **2017**: AppNexus (now Xandr) led the exchange moves to first-price, and Index Exchange followed by early 2018
+- **2019**: Google announced Ad Manager's unified first-price auction in March and completed the rollout to all partners in September, which made first-price the RTB standard
 
 **GSP Still Used for Sponsored Search:**
 
@@ -2000,7 +2043,7 @@ Google Search Ads, Microsoft Ads, and Amazon Sponsored Products still use **GSP 
 | **GSP (Second-Price)** | Sponsored search (Google Search Ads) | Winner pays second-highest + small increment |
 | **First-Price** | Programmatic display/video/CTV (RTB) | Winner pays their bid |
 
-**This blog focuses on first-price auctions** because they are the modern standard for Real-Time Bidding (RTB) and programmatic display advertising: the architecture described in this document.
+**This post focuses on first-price auctions** because they are the modern standard for Real-Time Bidding (RTB) and programmatic display advertising, the setting of the architecture in this series.
 
 ---
 
@@ -2008,7 +2051,7 @@ Google Search Ads, Microsoft Ads, and Amazon Sponsored Products still use **GSP 
 
 > **Architectural Driver: Financial Accuracy**. Pre-allocation pattern with Redis atomic counters ensures budget consistency across regions. Max over-delivery bounded to 1% of daily budget (acceptable legal risk) while avoiding centralized bottleneck.
 
-**Problem:** Advertisers set daily budgets (e.g., daily limit). In a distributed system serving 1M QPS, how do we prevent over-delivery without centralizing every spend decision?
+**Problem:** Advertisers set daily budgets. In a distributed system serving 1M QPS, how does the platform prevent over-delivery without centralizing every spend decision?
 
 **Challenge:**
 
@@ -2117,9 +2160,9 @@ The BML system provides **three-tier budget enforcement** that achieves both low
 **Tier 1: Synchronous Budget Check (Redis Lua Script, 3ms)**
 - **Component**: Atomic Pacing Service executes Lua script in Redis
 - **Function**: Check if `current_spend + cost ≤ budget_limit + INACCURACY_BOUND`
-- **Critical Property**: The `INACCURACY_BOUND` (typically 0.5-1% of budget_limit) is the mathematical guarantee that ensures ≤1% billing accuracy
+- **Critical Property**: The `INACCURACY_BOUND` (typically 0.5-1% of budget_limit) is the enforcement parameter behind the ≤1% billing accuracy
 - **Atomicity**: Lua script runs single-threaded in Redis, preventing race conditions
-- **Latency**: 3ms avg (5ms p99), fits within critical path budget
+- **Latency**: 3ms avg (5ms p99) round trip as the Atomic Pacing Service sees it, fits within critical path budget
 
 **Tier 2: Asynchronous Delta Propagation (Redis → Kafka)**
 - **Component**: Redis publishes spend deltas to Kafka topic
@@ -2203,7 +2246,7 @@ The algorithm executes atomically within Redis (single-threaded, no concurrent m
      - Do NOT modify spend counter
      - Return BUDGET_EXHAUSTED with current remaining
 
-> **Critical Design Property**: The `inaccuracy_bound` parameter in the Lua script condition is the mathematical enforcement mechanism that guarantees ≤1% billing accuracy. By setting `inaccuracy_bound = 0.01 × budget_limit`, we ensure maximum overspend is bounded to 1% of daily budget. This is the ONLY way to achieve bounded financial accuracy while maintaining 3ms latency at 1M QPS.
+> **Critical Design Property**: The `inaccuracy_bound` parameter in the Lua script condition is the enforcement mechanism behind ≤1% billing accuracy. Setting `inaccuracy_bound = 0.01 × budget_limit` bounds the overspend recorded in the counter to 1% of daily budget. The fixed $5 bound used in the examples below meets the 1% target only for budgets of $500 or more, so smaller campaigns use the relative bound, and the effective setting is the smaller of $5 and 1% of budget.
 
 **Why This is Atomic:**
 
@@ -2212,9 +2255,9 @@ Redis executes the entire algorithm as a single atomic operation (Lua script run
 **Key Properties:**
 
 - **Atomic**: Lua script executes atomically in Redis (single-threaded execution)
-- **Fast**: 5ms p99 total latency (3ms script execution + 2ms network RTT)
+- **Fast**: 5ms p99 total latency as seen by the caller, network RTT and queueing included. The script itself runs in well under a millisecond, because a Redis shard executes scripts one at a time and a 3ms script would cap it near 330 checks per second
 - **Bounded inaccuracy**: The `inaccuracy_bound` ($5) prevents unbounded overspend
-- **High throughput**: Redis handles 1M+ ops/sec per shard
+- **High throughput**: a Redis shard handles on the order of 100K simple operations per second
 
 **2. Asynchronous Tier: Reconciliation to CockroachDB**
 
@@ -2253,7 +2296,7 @@ Purpose: Periodic sync to source of truth for audit trail and accuracy
 The budget check sits in the Auction Logic phase:
 
 **Before:**
-- Auction Logic (5ms): Sort by eCPM, select winner
+- Auction Logic (3ms): Sort by eCPM, select winner
 
 **After (with BML):**
 - Auction Logic (8ms avg, 10ms p99):
@@ -2267,24 +2310,30 @@ The budget check sits in the Auction Logic phase:
 
 **Complete request path latency breakdown:**
 
+<div class="illustrative">
+
 | Component | Latency | Notes |
 |-----------|---------|-------|
 | Network + Gateway | 15ms | |
 | User Profile | 10ms | |
 | Integrity Check | 5ms | Fraud detection (BEFORE RTB) |
-| Feature Store | 10ms | |
-| Ad Selection | 15ms | |
+| Feature Store | 10ms | (ML path, parallel with RTB) |
+| Ad Selection | 15ms | (ML path, parallel with RTB) |
 | ML Inference | 40ms | (parallel execution) |
 | RTB Auction | 100ms | **(parallel, critical path)** |
 | Auction + Budget Check | 8ms | Budget enforcement |
 | Response | 5ms | |
 | **Total** | **143ms** | **(5-7ms buffer to 150ms SLO)** |
 
-**Mathematical Proof: Bounded Overspend of $5 per Campaign**
+</div>
 
-**Theorem:** Maximum overspend per campaign is bounded to the `inaccuracy_bound` value ($5).
+The total counts the sequential path: 15ms network and gateway, 10ms user profile, 5ms integrity check, 100ms RTB auction, 8ms auction and budget check, and 5ms response. The 65ms ML path of feature store, ad selection and inference runs beside the RTB auction.
 
-**Proof:**
+**Why Overspend Stays Within $5 per Campaign**
+
+**Design invariant (holds by construction of the check):** Overspend recorded in the campaign counter never exceeds the `inaccuracy_bound` value ($5).
+
+**Argument:**
 
 Define:
 - \\(B\\) = Daily budget limit
@@ -2296,13 +2345,13 @@ The Lua script allows spend if:
 $$S(t) + c_i \leq B + \Delta$$
 
 **Worst case scenario:**
-Multiple concurrent requests hit Redis simultaneously before the spend counter updates.
+Multiple concurrent requests reach Redis at the same moment.
 
 **Maximum concurrent overshoot:**
 
 At most \\(\Delta\\) dollars can be spent beyond the limit because:
 
-1. Once \\(S(t) + c_i > B + \Delta\\), the Lua script rejects the request; since scripts execute serially, every accepted request satisfies \\(S(t) + c_i \leq B + \Delta\\)
+1. Once \\(S(t) + c_i > B + \Delta\\), the Lua script rejects the request, and since scripts execute serially, every accepted request satisfies \\(S(t) + c_i \leq B + \Delta\\)
 2. The maximum "in-flight" spend that can sneak through is bounded by \\(\Delta\\)
 3. Even if 1000 requests arrive at the exact same nanosecond, Redis executes Lua scripts serially
 
@@ -2318,11 +2367,13 @@ Campaign has $1000 daily budget with $5 inaccuracy bound:
 - True limit in Lua script: $1005
 - Maximum possible spend: $1005
 - Maximum overspend: $5 (0.5% of budget)
-- Legally acceptable under standard advertising contracts
+- Within the 1% accuracy target the platform offers advertisers
+
+The invariant holds only while the counter survives. A Redis restart that loses the counter resets the recorded spend, and until the 60-second sync restores it from CockroachDB the check compares against the wrong number. A restarted shard therefore reloads spend from CockroachDB before it accepts budget checks.
 
 **Alternative Explanation: In-Flight Requests Model**
 
-The `inaccuracy_bound` parameter ($5) can also be derived from **system characteristics** rather than configured arbitrarily. This approach calculates the bound based on request latency and throughput.
+The `inaccuracy_bound` parameter ($5) can also be derived from **system characteristics**, by sizing it to request latency and throughput.
 
 **Parameters:**
 - \\(Q_{campaign}\\) = Requests per second for this campaign (e.g., 1,000 QPS)
@@ -2331,7 +2382,7 @@ The `inaccuracy_bound` parameter ($5) can also be derived from **system characte
 
 **In-flight requests calculation:**
 
-When a budget counter hits zero, there are already requests in-flight that checked the budget as "available":
+When a budget runs out, requests already in flight were admitted while it still showed as "available". With a check-and-deduct this exposure applies to spend that is charged after the check (an impression that renders later, a click billed later):
 
 $$R_{inflight} = Q_{campaign} \times T_{req} = 1,000 \times 0.15 = 150 \text{ requests}$$
 
@@ -2349,7 +2400,7 @@ The `inaccuracy_bound` parameter ($5) provides **~7× safety margin** over the c
 - **Why the gap?**: Accounts for traffic bursts, retry storms, circuit breaker delays
 
 Both models are valid:
-- **`inaccuracy_bound` model**: What we configure in the system (Lua script parameter)
+- **`inaccuracy_bound` model**: What the system configures (Lua script parameter)
 - **In-flight requests model**: Why that configuration is sufficient (derived from system behavior)
 
 For typical campaigns ($1,000-$10,000 daily budgets), both approaches yield overspend ≤0.5%, meeting the ≤1% financial accuracy requirement.
@@ -2391,9 +2442,10 @@ For typical campaigns ($1,000-$10,000 daily budgets), both approaches yield over
 
 **Why Drift is Acceptable:**
 
-- Maximum drift bounded by reconciliation window: $X spent in 60s
+- Drift from lag is bounded by spend accumulated during the 60s reconciliation window
 - For typical campaign ($1,000/day budget): 60s ≈ $0.70 at uniform pacing
-- Actual drift usually <$1 (within the $5 inaccuracy bound)
+- Lag-driven drift stays under $1 (within the $5 inaccuracy bound)
+- A restart that resets a counter is the exception, since its drift is the whole day's spend so far, which is why a restarted shard reloads from CockroachDB first
 - Periodic sync corrects drift before it accumulates
 
 **Failure Mode: Tier 3 Reconciliation Outage**
@@ -2404,32 +2456,36 @@ If Flink job or Kafka become unavailable:
 2. **Impact**: Audit trail writing to CockroachDB is paused
 3. **Detection**: Periodic sync (60s) detects drift > $50, alerts operations team via PagerDuty
 4. **Recovery**: When Flink recovers, processes backlog from Kafka (Kafka retains events for 7 days)
-5. **Maximum data loss**: None; Kafka retention ensures event replay capability
+5. **Maximum data loss**: None, because Kafka retention allows event replay
 6. **Bounded risk**: Redis continues enforcing spend limits, preventing unbounded overspend
 
 This failure mode demonstrates **graceful degradation**: critical path (Tier 1) remains operational while audit trail temporarily lags. Financial accuracy is maintained via bounded inaccuracy, audit completeness is recovered via Kafka replay.
 
 **Why This Works at 1M QPS:**
 
-1. **Sharding**: Redis cluster sharded by `campaign_id` (100+ shards)
-2. **Per-shard throughput**: 10K QPS per shard (well within Redis capacity)
+1. **Sharding**: budget counters spread by `campaign_id` across the 20 primaries of the L2 cluster (16,384 hash slots)
+2. **Per-primary throughput**: 1M checks per second over 20 primaries is about 50K per primary, half of the roughly 100K short-script operations per second a primary sustains (a working value)
 3. **Latency**: Lua script execution: 1-3ms, network RTT: 1-2ms = **2-5ms total**
-4. **Bounded inaccuracy**: $5 overspend is legally acceptable (0.05-0.5% of typical campaign budgets)
+4. **Bounded inaccuracy**: $5 overspend stays within the 1% target (0.05-0.5% of typical campaign budgets)
 
 **Why CockroachDB Alone Doesn't Work:**
 
 - Latency: 10-15ms p99 (too slow for critical path)
 - Throughput: Would require complex sharding strategy
 - Contention: Hot campaigns would create write bottlenecks
-- Cost: 3× more expensive than Redis for high-frequency operations
+- Cost: 3× more expensive than Redis for high-frequency operations (working estimate)
 
 **Trade-offs:**
+
+<div class="illustrative">
 
 | Approach | Latency | Accuracy | Cost | Scalability |
 |----------|---------|----------|------|-------------|
 | **CockroachDB only** | 10-15ms (slow) | Perfect | High | Limited |
 | **Redis only** | 5ms | Bounded ($5) | Low | Excellent |
 | **BML (both tiers)** | 5ms | Bounded + audited | Medium | Excellent |
+
+</div>
 
 #### Idempotency Protection: Defending Against Double-Debits (CRITICAL)
 
@@ -2447,7 +2503,7 @@ The BML architecture above handles budget enforcement correctly during normal op
 
 **Why this violates financial integrity:**
 - At 1M QPS with 0.1% retry rate: **1,000 retries/second** (0.1% of total traffic)
-- Without idempotency protection: about **10% of retries follow a completed debit** (the crash-after-debit case above), so **100 requests/second are billed twice**; the other retries never reached the debit
+- Without idempotency protection: about **10% of retries follow a completed debit** (the crash-after-debit case above), so **100 requests/second are billed twice**, and the other retries never reached the debit
 - **Impact magnitude:** 0.01% traffic × 2× billing = **+0.01% gross overbilling**, a systematic error that the ≤1% accuracy bound does not cover (that bound absorbs bounded pacing inaccuracy, not duplicate charges)
 - **Consequence:** Catastrophic for advertiser trust, payment processor compliance, potential regulatory/legal liability
 
@@ -2461,7 +2517,7 @@ The Atomic Pacing Service must implement **idempotent budget deductions** using 
 graph TB
     REQ[Ad Request<br/>client_request_id: abc123] --> AS[Ad Server Orchestrator]
 
-    AS --> GEN[Generate Idempotency Key<br/>UUID + Timestamp<br/>Key: idem:campaign_X:abc123]
+    AS --> GEN["Generate Idempotency Key<br/>UUID + Timestamp<br/>Key: idem:{campaign_X}:abc123"]
 
     GEN --> LUA[Redis Lua Script<br/>Atomic Check-and-Set]
 
@@ -2504,20 +2560,20 @@ The script performs atomic check-and-set operations in a single Redis transactio
 
 Keys follow a hierarchical pattern for efficient sharding and collision prevention:
 
-**Pattern**: `idem:campaign_{campaign_id}:{client_request_id}_{timestamp_bucket}`
+**Pattern**: `idem:{campaign_<campaign_id>}:<client_request_id>_<timestamp_bucket>`
 
 **Components:**
 - **Prefix** (`idem`): Namespace for idempotency keys (separates from budget counters)
-- **`campaign_id`**: Ensures keys are scoped per campaign (enables Redis cluster sharding)
+- **`{campaign_<campaign_id>}`**: A Redis Cluster hash tag. Only the part inside the braces is hashed, so the key lands in the same slot as the campaign's budget counter (stored under the same tag). A Lua script may touch only keys in one slot, and the debit script reads both
 - **`client_request_id`**: Unique identifier from client (UUID v4, trace ID, or request hash)
 - **`timestamp_bucket`**: Rounded timestamp (prevents collision across time windows)
 
-**Example**: `idem:campaign_12345:req_abc123_1704067200`
+**Example**: `idem:{campaign_12345}:req_abc123_1704067200`
 
 **Why this format works:**
-- **Sharding**: Campaign ID in key prefix ensures same campaign's keys route to same Redis shard
+- **Sharding**: The hash tag routes all of a campaign's keys to the same Redis slot (a plain prefix would not, because Redis hashes the whole key unless braces mark a tag)
 - **Uniqueness**: Combination of campaign + request_id + timestamp eliminates collisions
-- **Queryability**: Pattern matching enables monitoring (`SCAN idem:campaign_12345:*`)
+- **Queryability**: Pattern matching enables monitoring (`SCAN idem:{campaign_12345}:*`)
 
 **TTL Rationale (30 seconds):**
 
@@ -2530,7 +2586,7 @@ Keys follow a hierarchical pattern for efficient sharding and collision preventi
 - Value size: ~20 bytes (debit amount + metadata)
 - Total per key: ~100 bytes
 - Every fresh debit stores a key, because the first attempt cannot know it will be retried: at 1M QPS, 1M keys/sec × 30s TTL = **30M active keys × 100 bytes = 3GB**
-- Spread across the 100+ budget shards: about 30MB per shard
+- Spread across the 20 primaries: about 150MB per primary, under 0.4% of each node's 40GB
 
 **Why Lua Script is Critical:**
 
@@ -2545,19 +2601,19 @@ Without Lua (separate GET + DECRBY operations), race conditions are inevitable:
 **Lua script runs single-threaded** in Redis, eliminating race conditions:
 - Redis blocks all other operations while Lua script executes
 - GET + DECRBY + SETEX become a single atomic transaction
-- **Industry standard**: This pattern is used by Stripe, GitHub, Shopify for financial operations
+- **Published pattern**: Idempotency keys are the documented retry contract of payment APIs (Stripe's API documents its version, compared below)
 
 **Client-Side Requirements:**
 
 Idempotency requires client cooperation, the contract between client and server:
 
 1. **Generate stable request IDs**: Client must use consistent ID for retries
-   - Use UUID v4 generated once per original request (industry standard: Stripe, PayPal, AWS use this pattern)
+   - Use UUID v4 generated once per original request (Stripe's documentation recommends V4 UUIDs for its keys)
    - Include in retry attempts: same request_id for all retries of original request
    - **Why stable IDs matter**: Different ID on retry = treated as new request = double-debit
 
 2. **Include request ID in API call**:
-   - HTTP header (recommended): `X-Request-ID: abc123-def456-ghi789` (RFC 7231 standard)
+   - HTTP header (recommended): `X-Request-ID: abc123-def456-ghi789` (a de facto convention that RFC 7231 does not define. The IETF draft `Idempotency-Key` header standardizes the same idea)
    - Or request body: `request_id` field in JSON payload
    - **Server must validate**: Reject requests with missing/malformed IDs in strict mode
 
@@ -2588,7 +2644,7 @@ Real-world systems must handle imperfect clients and infrastructure failures:
 - **Industry precedent**: Stripe's idempotency keys expire after 24 hours with same behavior
 
 **Case 3: Redis unavailable (Failover scenario)**
-- **Scenario**: Redis cluster failover, network partition, or master election
+- **Scenario**: Redis cluster failover, network partition, or primary election
 - **Impact**: Idempotency protection temporarily unavailable (<5s typical failover time)
 - **Behavior**: Requests processed without deduplication during failover window
 - **Consequences**: Small window of potential double-debits
@@ -2610,23 +2666,25 @@ Track idempotency metrics:
 - **P1**: Deduplication rate > 1% (abnormal retry rate, possible client bug or attack)
 - **P2**: Key expiry rate > 5% (TTL too short, increase to 60s)
 
-**Industry Comparison: How This Matches Best Practices**
+**Industry Comparison: How This Matches Published Practice**
 
-Our idempotency design aligns with proven patterns from leading payment and financial platforms:
+The idempotency design follows patterns that payment and cloud platforms document:
 
-| Aspect | Our Design | Stripe | AWS | PayPal | Industry Best Practice |
+| Aspect | This Design | Stripe | AWS (Powertools for Lambda) | PayPal | Industry Best Practice |
 |--------|-----------|--------|-----|--------|----------------------|
-| **Request ID Source** | Client-generated UUID | Client-generated UUID | Client-generated UUID | Client-generated UUID | **Client-controlled** |
-| **ID Header** | `X-Request-ID` | `Idempotency-Key` | `x-amz-idempotency-token` | Custom header | **HTTP header** |
+| **Request ID Source** | Client-generated UUID | Client-generated UUID | Hash of the event payload or a chosen field | Client-generated UUID | **Client-controlled** |
+| **ID Header** | `X-Request-ID` | `Idempotency-Key` | None (taken from the payload) | `PayPal-Request-Id` | **HTTP header** |
 | **Storage** | Redis (30s TTL) | Database (24h TTL) | DynamoDB (1h TTL) | Database (24h) | **Persistent store with TTL** |
 | **Atomicity** | Lua script | Database transaction | DynamoDB ConditionExpression | Database transaction | **Atomic check-and-set** |
 | **Scope** | Per campaign | Per API key | Per request type | Per merchant | **Scoped to prevent conflicts** |
 | **Retry behavior** | Return cached result | Return cached result (HTTP 200) | Return cached result | Return cached result | **Idempotent response** |
 | **TTL rationale** | 30s (high-frequency) | 24h (low-frequency) | 1h (moderate) | 24h (low-frequency) | **Context-dependent** |
 
-**Why our TTL differs (30s vs industry's 24h):**
+The Stripe column follows Stripe's API documentation and the AWS column follows the idempotency utility of Powertools for AWS Lambda. The PayPal storage and retention cells are unverified.
+
+**Why this TTL differs (30s vs industry's 24h):**
 - **Request frequency**: Ad serving = 1M QPS vs payments = 1K QPS (1000× higher volume)
-- **Memory constraints**: 30M active keys (3GB) vs 86B keys (24h retention at our scale = 8.6TB memory)
+- **Memory constraints**: 30M active keys (3GB) vs 86B keys (24h retention at this scale = 8.6TB memory)
 - **Use case**: Real-time ad auctions complete in <3s vs payment settlement in hours/days
 - **Trade-off accepted**: Small risk of late retries (>30s) vs memory efficiency at scale
 
@@ -2634,12 +2692,12 @@ Our idempotency design aligns with proven patterns from leading payment and fina
 
 1. **Database-backed idempotency** (Stripe's approach)
    - **Pros**: Longer TTL (24h+), stronger durability guarantees
-   - **Cons**: 10-15ms latency (violates our 5ms budget), poor scalability at 1M QPS
+   - **Cons**: 10-15ms latency (violates the 5ms budget), poor scalability at 1M QPS
    - **Decision**: Rejected, latency unacceptable for critical path
 
 2. **DynamoDB with conditional writes** (AWS approach)
    - **Pros**: Managed service, strong consistency, regional replication
-   - **Cons**: 8ms p99 latency (vs Redis 3ms), higher cost ($1000/month vs Redis $200/month)
+   - **Cons**: 8ms p99 latency (vs Redis 3ms), higher cost ($1000/month vs Redis $200/month, illustrative)
    - **Decision**: Rejected, Redis already deployed for budget counters, reuse existing infrastructure
 
 3. **In-memory only (no persistence)** (Dangerous pattern)
@@ -2647,7 +2705,7 @@ Our idempotency design aligns with proven patterns from leading payment and fina
    - **Cons**: Lost on server restart, no failover protection
    - **Decision**: Rejected, violates financial integrity requirements
 
-**Why Redis + Lua is optimal for our use case:**
+**Why Redis + Lua fits this use case:**
 - Already deployed for budget counters (infrastructure reuse)
 - Sub-5ms latency fits critical path budget
 - Atomic operations via Lua scripts (proven pattern)
@@ -2666,26 +2724,26 @@ Our idempotency design aligns with proven patterns from leading payment and fina
 **With idempotency protection:**
 - **Double-debits prevented:** 100% of retry-induced billing errors eliminated
 - **Implementation overhead:** ~3GB Redis memory + 0.5ms latency (30s TTL × 1M keys/sec)
-- **Operational cost:** Small, about 30MB per budget shard across 100+ shards
+- **Operational cost:** Small, about 150MB on each of the 20 primaries
 - **Business value:** **Prevents systematic billing violations** that would be catastrophic for advertiser trust and payment processor compliance
 
-**ROI: Infinite**. The implementation cost (minimal Redis overhead) is negligible compared to preventing systematic financial integrity violations that could result in platform-wide advertiser churn and regulatory liability.
+**ROI:** about 3GB of Redis memory and 0.5ms per check remove a systematic 0.01% overbilling. That cost is negligible next to the advertiser churn and regulatory liability the overbilling could cause.
 
 **Conclusion:**
 
 The Bounded Micro-Ledger architecture achieves the "impossible trinity" of:
 1. Low latency (5ms budget check)
-2. Financial accuracy (mathematically proven $5 max overspend + idempotency protection against double-debits)
+2. Financial accuracy ($5 max overspend, bounded by construction of the atomic check, + idempotency protection against double-debits)
 3. High throughput (1M+ QPS)
 
 **Critical addition:** Idempotency protection is **non-negotiable** for production deployment. Without it, the system violates financial integrity guarantees during routine failure scenarios (crashes, retries, network issues).
 
-This is the **only viable architecture** for real-time budget pacing at scale while maintaining financial integrity.
+This is the architecture the series uses for real-time budget pacing at scale with financial integrity.
 
 
 ## Summary: Data Consistency Meets Revenue Optimization
 
-This post explored the three critical data systems that enable real-time ad platforms to serve 1M+ QPS with sub-150ms latency while maintaining financial accuracy: distributed caching for fast reads, eCPM-based auctions for fair price comparison, and atomic budget control for spend accuracy.
+This post built the three data systems that let a real-time ad platform serve 1M+ QPS under 150ms while keeping financial accuracy. Distributed caching handles fast reads, eCPM-based auctions compare prices fairly, and atomic budget control keeps spend accurate.
 
 **Three Critical Systems:**
 
@@ -2694,11 +2752,15 @@ This post explored the three critical data systems that enable real-time ad plat
 **Problem**: Serve 1M QPS without overwhelming databases
 **Solution**: Two-tier cache architecture with database fallback
 
+<div class="illustrative">
+
 | Layer | Technology | Latency | Use Case | Cache Hit Rate |
 |-------|------------|---------|----------|----------------|
 | **L1 Cache** | Caffeine (in-process) | 0.001ms | Hot user profiles | 60% |
 | **L2 Cache** | Valkey (distributed) | 5ms | Warm data, feature vectors | 25% |
 | **Database** | CockroachDB | 20ms | Source of truth (cache miss) | 15% of requests |
+
+</div>
 
 **Key decisions:**
 - **Cache-aside pattern**: Application controls caching (vs cache-through)
@@ -2740,7 +2802,7 @@ $$
 - **Revenue**: DSPs bid conservatively, but combined with ML-scored internal inventory, captures full value
 - **Industry trend**: Programmatic advertising moved from second-price to first-price (2017-2019)
 
-**Latency**: 3ms for auction logic (ranking + budget check excluded)
+**Latency**: 3ms for auction logic (ranking only, with the budget check counted separately)
 
 ### 3. Budget Pacing: Bounded Micro-Ledger
 
@@ -2750,32 +2812,36 @@ $$
 
 **Core Architecture:**
 1. **Pre-allocation**: Daily budget → allocate budget chunks every 30-60s from Redis counters
-2. **Atomic deduction**: `DECRBY campaign:123:budget <cost>` (5ms p99)
+2. **Atomic deduction**: `DECRBY {campaign_123}:budget <cost>` (5ms p99)
 3. **Idempotency**: Redis cache of request IDs prevents double-debits during retries
 4. **Reconciliation**: 30s Flink commits to CockroachDB, 60s Redis sync against that source of truth
-5. **Bounded overspend**: Mathematical guarantee ≤$5 per campaign (≤0.5% for budgets ≥$1,000)
+5. **Bounded overspend**: ≤$5 per campaign by construction of the check (≤0.5% for budgets ≥$1,000)
 
 **Why this works:**
 - **No centralized bottleneck**: Redis distributed across regions
 - **Atomic operations**: DECRBY prevents race conditions
 - **Low latency**: 3ms avg, 5ms p99 (vs 10-15ms for a centralized database check)
-- **Financial accuracy**: Mathematically proven bounds using two complementary models:
+- **Financial accuracy**: Bounds from two complementary models:
   - **Configuration model**: `inaccuracy_bound` parameter (e.g., $5) in Lua script
   - **Behavioral model**: In-flight requests (150 req × $0.005 = $0.75 typical overspend)
 
 **Performance Impact:**
 
+<div class="illustrative">
+
 | Metric | Without Budget Pacing | With Bounded Micro-Ledger | Improvement |
 |--------|----------------------|---------------------------|-------------|
 | **Latency** | Centralized DB check (10-15ms) | Redis atomic counters (3ms avg, 5ms p99) | **3-5× faster** |
-| **Overspend** | Unbounded (race conditions) | ≤$5 per campaign (mathematical guarantee) | **Bounded** |
+| **Overspend** | Unbounded (race conditions) | ≤$5 per campaign (by construction) | **Bounded** |
 | **Availability** | Single point of failure | Distributed Redis (multi-region) | **No bottleneck** |
+
+</div>
 
 **Key Trade-offs:**
 
-- **Redis over Memcached**: +30% memory cost → atomic DECRBY prevents race conditions
+- **Redis over Memcached**: +30% memory cost → a server-side Lua script makes check-and-deduct one atomic step
 - **Idempotency cache**: +0.5ms latency, +3GB Redis → eliminates 100 billing errors/sec
 - **Pre-allocation**: +30-60s reconciliation overhead → enables distributed 3ms spend checks
 - **Bounded inaccuracy**: Accept ≤1% variance → avoid 10-15ms centralized DB latency
 
-See [detailed implementation](#budget-pacing-distributed-spend-control) for Lua scripts, reconciliation algorithms, idempotency protection, and mathematical proofs.
+See [detailed implementation](#budget-pacing-distributed-spend-control) for Lua scripts, reconciliation algorithms, idempotency protection, and the overspend bound.

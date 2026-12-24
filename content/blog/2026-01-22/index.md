@@ -1,9 +1,9 @@
 +++
 authors = ["Yuriy Polyulya"]
 title = "Self-Measurement Without Central Observability"
-description = "When the monitoring service is unreachable, anomaly detection has to run on the node being monitored. That takes on-device detection, gossip health propagation with bounded staleness, Byzantine-tolerant aggregation, and a proxy-observer pattern for legacy hardware. There is also a frank note on what happens when you miscalibrate your priors."
+description = "When the monitoring service is unreachable, anomaly detection has to run on the node being monitored. That takes on-device detection, gossip health propagation with bounded staleness, Byzantine-tolerant aggregation, and a proxy-observer pattern for legacy hardware. Along the way it shows why the watcher must never trigger the failure it watches for, and why trust should be slow to earn and quick to lose. There is also a frank note on what happens when you miscalibrate your priors."
 date = 2026-01-22
-updated = 2026-12-19
+updated = 2026-12-22
 slug = "autonomic-edge-part2-self-measurement"
 
 [taxonomies]
@@ -23,13 +23,13 @@ series_description = """Edge systems can't treat disconnection as an exceptional
 
 The measurement problem addressed here emerges directly from the framework in [Why Edge Is Not Cloud Minus Bandwidth](@/blog/2026-01-15/index.md). It does not exist independently of that foundation.
 
-Three results from that foundation shape everything in this article. First, the Semi-Markov connectivity model ({% term(url="@/blog/2026-01-15/index.md#def-12", def="Connectivity Markov Chain: semi-Markov model with Weibull sojourn times for each connectivity regime (Connected/Degraded/Intermittent/None)") %}Definition 12{% end %}) establishes *when* measurement becomes the system's only source of truth. During the None regime ({% katex() %}\mathcal{N}{% end %}), there is no external observability infrastructure: no central monitoring, no cloud metrics, no human operator in the loop. Every judgment the system makes about its own health must be drawn from local evidence alone. Self-measurement is about survival during partition; better dashboards are beside the point.
+Three results from that foundation shape everything in this article. First, the Semi-Markov connectivity model ({% term(url="@/blog/2026-01-15/index.md#def-12", def="Semi-Markov connectivity model with Weibull sojourn times in each regime") %}Definition 12{% end %}) establishes *when* measurement becomes the system's only source of truth. During the None regime ({% katex() %}\mathcal{N}{% end %}), there is no external observability infrastructure: no central monitoring, no cloud metrics, no human operator in the loop. Every judgment the system makes about its own health must be drawn from local evidence alone. Self-measurement is about survival during partition, and better dashboards are beside the point.
 
-Second, the capability hierarchy ({% katex() %}\mathcal{L}_0{% end %}–{% katex() %}\mathcal{L}_4{% end %}) establishes *what* measurement must protect. A system that cannot assess its own {% term(url="@/blog/2026-01-15/index.md#term-capability-level", def="Operational capability tier from heartbeat-only survival at the base level to full fleet integration at the top; each level requires minimum connectivity and consumes proportionally more energy") %}capability level{% end %} cannot make sound decisions about which recovery actions to attempt, how aggressively to heal, or when to shed load. Accurate health knowledge is the prerequisite for any subsequent autonomous action.
+Second, the capability hierarchy ({% katex() %}\mathcal{L}_0{% end %} through {% katex() %}\mathcal{L}_4{% end %}) establishes *what* measurement must protect. A system that cannot assess its own {% term(url="@/blog/2026-01-15/index.md#term-capability-level", def="Operational tier from heartbeat-only survival up to full fleet integration") %}capability level{% end %} cannot decide soundly which recovery actions to attempt, how hard to heal, or when to shed load. Accurate health knowledge is the prerequisite for any subsequent autonomous action.
 
 Third, the inversion thesis ("design for disconnected, enhance for connected") establishes the design constraint. The observation mechanisms developed here must function in complete isolation from day one. Reporting to a central collector, when connectivity permits, is an enhancement. It is never a dependency.
 
-The state variables \\(\Sigma(t)\\) and \\(\mathbf{H}(t)\\) defined in [Why Edge Is Not Cloud Minus Bandwidth](@/blog/2026-01-15/index.md) exist formally in the model. This article addresses how they are actually estimated: from local sensor readings, from inter-node {% term(url="#def-24", def="Peer-to-peer protocol where each node periodically exchanges state with random neighbors; health information spreads fleet-wide with mathematically bounded delay and no central coordinator") %}gossip{% end %} when the mesh is intact, and from statistical inference when observations age. These mechanisms require {% katex() %}\mathcal{L}_0{% end %} survival capability already in place: stable power, safe-state defaults, and basic mission function in complete isolation. Anomaly detection on a node that cannot maintain power or safe state is unsound regardless of detection accuracy.
+The state variables \\(\Sigma(t)\\) and \\(\mathbf{H}(t)\\) defined in [Why Edge Is Not Cloud Minus Bandwidth](@/blog/2026-01-15/index.md) exist formally in the model. This article addresses how they are actually estimated: from local sensor readings, from inter-node {% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}gossip{% end %} when the mesh is intact, and from statistical inference when observations age. These mechanisms require {% katex() %}\mathcal{L}_0{% end %} survival capability already in place: stable power, safe-state defaults, and basic mission function in complete isolation. Anomaly detection on a node that cannot maintain power or safe state is unsound regardless of detection accuracy.
 
 *Throughout this series: **Node** = a logical autonomous control unit (a drone, vehicle, or embedded MCU running the autonomic stack). **Device** = the physical platform hosting a node. **Sensor** = a data source on a device. These are distinct roles: a single device may host one node and dozens of sensors.*
 
@@ -37,7 +37,7 @@ The state variables \\(\Sigma(t)\\) and \\(\mathbf{H}(t)\\) defined in [Why Edge
 
 > **Memory budget prerequisite.** All definitions and propositions in this article assume that a minimal autonomic tier of about 200 bytes is active and provides a baseline for health tracking. On platforms where the full measurement stack cannot fit (< 4 KB SRAM), the definitions below cannot activate and the system degrades to heartbeat-only L0 observation.
 
-> **Architectural prerequisite.** This article assumes the Inversion Threshold condition ({% term(url="@/blog/2026-01-15/index.md#prop-2", def="Inversion Threshold: partition-first architecture yields higher expected utility than cloud-native patterns when the disconnection probability exceeds the threshold") %}Proposition 2{% end %}, [Why Edge Is Not Cloud Minus Bandwidth](@/blog/2026-01-15/index.md#prop-2)) is satisfied: \\(P(C(t) = 0) > \tau^\*\\). When partition probability falls below \\(\tau^\*\\), cloud-connected diagnostics dominate and the local autonomy stack described here is over-engineered for that deployment profile.
+> **Architectural prerequisite.** This article assumes the Inversion Threshold condition ({% term(url="@/blog/2026-01-15/index.md#prop-2", def="Disconnection probability above which partition-first design beats cloud-native patterns") %}Proposition 1{% end %}, [Why Edge Is Not Cloud Minus Bandwidth](@/blog/2026-01-15/index.md#prop-2)) is satisfied: \\(P(C(t) = 0) > \tau^\*\\). When partition probability falls below \\(\tau^\*\\), cloud-connected diagnostics dominate and the local autonomy stack described here is over-engineered for that deployment profile.
 
 ## Overview
 
@@ -51,24 +51,24 @@ Self-measurement lets autonomous systems know their own state without external i
 | **Byzantine Tolerance** | {% katex() %}\sum_{\text{Byz}} T_i < \frac{1}{3}\sum_{\text{all}} T_i{% end %} | Trust-weight nodes to bound adversarial influence |
 
 > **Decoding the overview table.**
-> - **Anomaly detection threshold**: The detection trigger equals the ratio of false-positive cost to total error cost. When missing a failure costs \\(10\\times\\) more than a false alarm, the optimal threshold is \\(\geq 9.1\\%\\) *(illustrative value: derived from the 10× cost ratio via Proposition 9)* posterior probability, far below 50%.
-> - **Gossip convergence {% katex() %}O(\ln n / f_g){% end %}**: Fleet-wide health state propagates in logarithmic time. A 127-node OUTPOST mesh converges in ~10 gossip rounds *(illustrative value)* at a 0.5/s fanout rate *(illustrative value)*, in about 20 seconds *(illustrative value)*.
-> - **Maximum staleness bound**: Observation age has a hard ceiling: beyond {% katex() %}\tau_{\max}{% end %}, the estimate has drifted so far that acting on it is worse than having no data.
-> - **Byzantine bound**: If compromised nodes control more than one-third of aggregate trust weight, the fleet's health picture can be corrupted. Design trust weighting to enforce this ceiling even under adversarial enrollment.
+> * **Anomaly detection threshold**: The detection trigger equals the ratio of false-positive cost to total error cost. When missing a failure costs \\(10\\times\\) more than a false alarm, the optimal threshold is a posterior probability of \\(1/11 \approx 9.1\\%\\) *(illustrative value, derived from the 10× cost ratio via Proposition 4)*, far below 50%.
+> * **Gossip convergence {% katex() %}O(\ln n / f_g){% end %}**: Fleet-wide health state propagates in logarithmic time. A 127-node OUTPOST mesh converges in ~10 gossip rounds *(illustrative value)* at a 0.5/s fanout rate *(illustrative value)*, or about 20 seconds *(illustrative value)*.
+> * **Maximum staleness bound**: Observation age has a hard ceiling. Beyond {% katex() %}\tau_{\max}{% end %}, the confidence interval around the last reading is wider than the decision precision, and the reading can no longer support the decision.
+> * **Byzantine bound**: If compromised nodes control one third or more of aggregate trust weight, the fleet's health picture can be corrupted. Design trust weighting to enforce this ceiling even under adversarial enrollment.
 
-This builds on fault detection (Cristian, 1991) and epidemic algorithms *(also called gossip protocol or epidemic dissemination; the terms are used interchangeably in this series)* {{ cite(ref="1", title="Demers et al. (1987). Epidemic Algorithms for Replicated Database Maintenance") }}, applying both in contested edge environments where central infrastructure is unavailable.
+This builds on fault detection (Cristian, 1991) and epidemic algorithms *(also called gossip protocols or epidemic dissemination, used interchangeably in this series)* {{ cite(ref="1", title="Demers et al. (1987). Epidemic Algorithms for Replicated Database Maintenance") }}, applying both in contested edge environments where central infrastructure is unavailable.
 
 ---
 
-## Opening Narrative: {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base; sustains autonomous threat detection under sustained jamming and denied external communications") %}OUTPOST{% end %} Under Observation
+## Opening Narrative: {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base, operating under sustained jamming") %}OUTPOST{% end %} Under Observation
 
-Early morning. {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base; sustains autonomous threat detection under sustained jamming and denied external communications") %}OUTPOST{% end %} BRAVO's 127-sensor perimeter mesh has been operating for 43 days. Without warning, the satellite uplink goes dark with no graceful degradation. Seconds later, Sensor 47 stops reporting. Last transmission: routine, battery at 73%, mesh connectivity strong. Then silence.
+Early morning. {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base, operating under sustained jamming") %}OUTPOST{% end %} BRAVO's 127-sensor perimeter mesh has been operating for 43 days. Without warning, the satellite uplink goes dark with no graceful degradation. Seconds later, Sensor 47 stops reporting. Last transmission: routine, battery at 73%, mesh connectivity strong. Then silence.
 
-{% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base; sustains autonomous threat detection under sustained jamming and denied external communications") %}OUTPOST{% end %} needs to answer: *how do you diagnose this failure without external systems?*
+{% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base, operating under sustained jamming") %}OUTPOST{% end %} needs to answer: *how do you diagnose this failure without external systems?*
 
-Hardware failure routes around the sensor; communication failure attempts alternative paths; environmental occlusion waits and retries; adversarial action triggers alert and defensive posture.
+Each candidate cause calls for a different response. Hardware failure routes around the sensor. Communication failure attempts alternative paths. Environmental occlusion waits and retries, and adversarial action triggers an alert and a defensive posture.
 
-Each diagnosis implies different response. Without central observability, {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base; sustains autonomous threat detection under sustained jamming and denied external communications") %}OUTPOST{% end %} must diagnose itself: analyze patterns, correlate with neighbors, assess probabilities, decide on response. All locally. All autonomously.
+Without central observability, {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base, operating under sustained jamming") %}OUTPOST{% end %} must diagnose itself: analyze patterns, correlate with neighbors, assess probabilities and choose a response, all locally and autonomously.
 
 The sensor cannot speak for itself. Everything OUTPOST knows about Sensor 47 must be inferred from what Sensor 47 is *not* saying, what its neighbors observed last, and what the baseline predicted it should be doing right now.
 
@@ -94,9 +94,7 @@ graph LR
     linkStyle 0,1,2,3,4,5 stroke:#7c3aed,stroke-width:1.5px,stroke-dasharray: 5 5
 {% end %}
 
-Every arrow represents a network call. For edge systems, this architecture fails at the first arrow: when connectivity is denied, the entire observability pipeline is severed.
-
-> **Read the diagram.** Every arrow is a network call. In the Denied regime, the first arrow fails, and with it, the entire pipeline. Human operators and cloud analysis are load-bearing columns, far more than "later steps." Remove them and the structure collapses.
+> **Read the diagram.** In the Denied regime the first arrow fails, and the whole pipeline fails with it. Human operators and cloud analysis carry the load of every later step, so removing them collapses the structure.
 
 The edge alternative inverts the data flow {{ cite(ref="2", title="Satyanarayanan (2017). The Emergence of Edge Computing") }}: sensors, analysis, and actuation all reside on the device, and the feedback loop closes locally without any external network call.
 
@@ -115,9 +113,9 @@ graph LR
     style E fill:#ddd6fe,stroke:#7c3aed,stroke-width:2px
 {% end %}
 
-Analysis happens locally. Alerting goes to an autonomic controller in place of human operators. The loop closes locally without external connectivity.
+Analysis happens on the device, alerting goes to an autonomic controller, and the loop closes without external connectivity.
 
-> **Read the diagram.** No arrow leaves the device. The feedback loop closes from local sensors through local analysis to autonomic action and back. Cloud reporting, when connectivity permits, is an out-of-band enhancement and never a dependency.
+> **Read the diagram.** No arrow leaves the device. The feedback loop runs from local sensors through local analysis to autonomic action and back. Cloud reporting, when connectivity permits, is an out-of-band enhancement and never a dependency.
 
 The table below shows how every dimension of the observability problem differs between the two architectures, from the technical constraints to the economic cost structure of errors.
 
@@ -138,9 +136,9 @@ The table below shows how every dimension of the observability problem differs b
 | Memory budget | Practically unlimited | Constrained (MB range) |
 | Response latency | Minutes acceptable | Seconds required |
 
-**Analysis must happen locally, and alerting must be autonomous.** Waiting for human operators or external services is not an option. The system must detect, diagnose, and decide within the constraints of local compute and memory.
+**Analysis must happen locally, and alerting must be autonomous.** No human operator or external service is reachable, so the system detects, diagnoses and decides within local compute and memory.
 
-> The asymmetry in error costs is the design driver. A false positive triggers an unnecessary healing action, which is wasteful but recoverable. A false negative leaves a failure undetected, which can cascade in environments where one missed sensor failure enables adversarial exploitation of the coverage gap. This asymmetry determines the detection threshold: the cost model drives the architecture.
+> The asymmetry in error costs is the design driver. A false positive triggers an unnecessary healing action, which is wasteful but recoverable. A false negative leaves a failure undetected, which can cascade in environments where one missed sensor failure enables adversarial exploitation of the coverage gap. This asymmetry sets the detection threshold.
 
 > **Cognitive Map, Section 1.** Three results from [Why Edge Is Not Cloud Minus Bandwidth](@/blog/2026-01-15/index.md) motivate self-measurement: Denied regime eliminates external observability, capability hierarchy requires accurate health to trigger recovery, inversion thesis requires measurement to function in complete isolation \\(\to\\) cloud observability pipeline has six network dependencies, all failing together \\(\to\\) edge local loop has zero external dependencies \\(\to\\) false-negative cost asymmetry drives detection threshold design.
 
@@ -150,7 +148,7 @@ The table below shows how every dimension of the observability problem differs b
 
 ### The Detection Problem
 
-Anomaly detection is signal classification. The sensor produces a sequence of scalar observations \\(x_1, x_2, \ldots, x_t\\) indexed by time, where each \\(x_t\\) is a single reading (voltage, temperature, signal strength, etc.) at step \\(t\\).
+Anomaly detection is signal classification. The sensor produces a time-indexed sequence of scalar observations, where each \\(x_t\\) is a single reading (voltage, temperature, signal strength) at step \\(t\\).
 
 {% katex(block=true) %}
 x_1, x_2, \ldots, x_t
@@ -163,7 +161,7 @@ This is a binary classification under uncertainty:
 - **\\(H_1\\) (alternative)**: The observation is from an anomalous process
 
 <span id="def-19"></span>
-**Definition 19** (Local Anomaly Detection Problem). *Given a time series {% katex() %}\{x_t\}_{t \geq 0}{% end %} generated by process \\(P\\), the local {% term(url="#def-19", def="Per-observation test that classifies sensor readings as normal or anomalous in constant time, running locally on the edge controller without requiring cloud connectivity") %}anomaly detection{% end %} problem is to determine, for each observation \\(x_t\\), whether \\(P\\) has transitioned from nominal behavior \\(P_0\\) to anomalous behavior \\(P_1\\), subject to:*
+**Definition 19** (Local Anomaly Detection Problem). *Given a time series {% katex() %}\{x_t\}_{t \geq 0}{% end %} generated by process \\(P\\), the local {% term(url="#def-19", def="Constant-time local test classifying each sensor reading as normal or anomalous") %}anomaly detection{% end %} problem asks, for each observation \\(x_t\\), whether \\(P\\) has moved from nominal behavior \\(P_0\\) to anomalous behavior \\(P_1\\), subject to:*
 - *Computational budget \\(O(1)\\) per observation*
 - *Memory budget \\(O(m)\\) for fixed \\(m\\)*
 - *No access to ground truth labels*
@@ -171,9 +169,9 @@ This is a binary classification under uncertainty:
 
 In other words, the detector must classify each incoming reading as normal or anomalous using only a fixed-size memory footprint and constant work per sample, which rules out batch methods or model retraining on the fly.
 
-> **Mode-Transition Safety Requirement.** Upon any capability-level transition ({% term(url="@/blog/2026-01-15/index.md#def-3", def="Hybrid Capability Automaton: models the edge node as a hybrid automaton with discrete capability modes and continuous error-state dynamics") %}Definition 3{% end %}, [Why Edge Is Not Cloud Minus Bandwidth](@/blog/2026-01-15/index.md)), the anomaly detector must immediately recompute both the dynamic threshold \\(\theta^\*(t)\\) and the stability-region lower bound \\(\delta_q\\) using the new mode's parameters (\\(T_\text{tick}(q)\\), Stability Region from {% term(url="@/blog/2026-01-15/index.md#def-4", def="Stability Region: maximal forward-invariant region under the current mode dynamics; error states outside this region cause the healing loop to diverge") %}Definition 4{% end %}). Do not carry over \\(\theta^\*(t)\\) from the previous mode; recompute it with the current \\(T_\text{acc}\\) value and the new \\(\delta_q\\) floor. This ensures the detector never operates outside the new mode's Stability Region boundary, as required by the series' mode-switching stability guarantee.
+> **Mode-Transition Safety Requirement.** Upon any capability-level transition ({% term(url="@/blog/2026-01-15/index.md#def-3", def="Edge node modeled with discrete capability modes and continuous error dynamics") %}Definition 3{% end %}, [Why Edge Is Not Cloud Minus Bandwidth](@/blog/2026-01-15/index.md)), the anomaly detector must immediately recompute both the dynamic threshold \\(\theta^\*(t)\\) and the stability-region lower bound \\(\delta_q\\) using the new mode's parameters (\\(T_\text{tick}(q)\\), Stability Region from {% term(url="@/blog/2026-01-15/index.md#def-4", def="Ellipsoidal error region from which the mode's healing loop provably converges") %}Definition 4{% end %}). Do not carry over \\(\theta^\*(t)\\) from the previous mode. Recompute it with the current \\(T_\text{acc}\\) value and the new \\(\delta_q\\) floor. This ensures the detector never operates outside the new mode's Stability Region boundary, as required by the series' mode-switching stability guarantee.
 >
-> **T_acc carry-over.** Since \\(T_\text{acc}\\) does not reset on mode transitions ({% term(url="@/blog/2026-01-15/index.md#def-15", def="Partition Duration Accumulator: contiguous time spent in the disconnected regime; resets on partition end; input to threshold adaptation and the Weibull Circuit Breaker") %}Definition 15{% end %}, [Why Edge Is Not Cloud Minus Bandwidth](@/blog/2026-01-15/index.md#def-15)), the threshold recomputation uses the **old** \\(T_\text{acc}\\) value with the **new** mode's \\(\delta_q\\) and \\(\gamma_\text{FN}\\). The net effect: entering a more degraded mode mid-partition produces a tighter threshold (the new mode's smaller Stability Region means \\(\delta_q\\) consumes more headroom) applied to the same accumulated partition age.
+> **T_acc carry-over.** Since \\(T_\text{acc}\\) does not reset on mode transitions ({% term(url="@/blog/2026-01-15/index.md#def-15", def="Contiguous time spent in the Denied regime, reset when the partition ends") %}Definition 15{% end %}, [Why Edge Is Not Cloud Minus Bandwidth](@/blog/2026-01-15/index.md#def-15)), the threshold recomputation uses the **old** \\(T_\text{acc}\\) value with the **new** mode's \\(\delta_q\\) and \\(\gamma_\text{FN}\\). The net effect: entering a more degraded mode mid-partition produces a tighter threshold (the new mode's smaller Stability Region means \\(\delta_q\\) consumes more headroom) applied to the same accumulated partition age.
 >
 > **Simultaneous transition + partition crossing.** When a mode transition and a partition boundary crossing occur in the same MAPE-K tick (e.g., battery drops to L0 while connectivity fails simultaneously): apply the **mode transition first** (compute new \\(\theta^\*(t)\\) using the new mode's \\(\delta_q\\) and current \\(T_\text{acc}\\)), then evaluate partition-dependent triggers (the partition-duration circuit breaker, threshold tightening). This order ensures the new mode's Stability Region is respected before partition-specific thresholds are applied. Reversing the order would evaluate the circuit breaker against a pre-transition \\(\delta_q\\), potentially firing at the wrong threshold.
 
@@ -193,7 +191,7 @@ In other words, the detector must classify each incoming reading as normal or an
 | FP cost | Human review time | Unnecessary healing action |
 | FN cost | Delayed response | Undetected failure, potential loss |
 
-The two columns differ in kind: the cost of a false positive is bounded by one healing action, while the cost of a false negative grows for as long as the failure stays hidden.
+The two columns differ in kind. The cost of a false positive is bounded by one healing action, and the cost of a false negative grows for as long as the failure stays hidden.
 
 The diagram below shows the local anomaly detection pipeline: raw sensor data flows through the Kalman estimator, the residual is compared to the adaptive threshold, and an anomaly triggers an alert while a normal reading updates the baseline.
 
@@ -217,9 +215,9 @@ sequenceDiagram
 
 ### Statistical Approaches
 
-*MAPE-K [Kephart & Chess, 2003] (Monitor–Analyze–Plan–Execute with Knowledge Base): the four-phase autonomic control loop executing periodically at tick interval T_tick(q). The Monitor phase collects measurements; Analyze applies anomaly detection; Plan selects healing actions; Execute issues commands. The Knowledge Base K provides shared state across all four phases.*
+*MAPE-K [Kephart & Chess, 2003] (Monitor, Analyze, Plan and Execute over a Knowledge Base) is the four-phase autonomic control loop, executed once per tick interval T_tick(q). Monitor collects measurements, Analyze applies anomaly detection, Plan selects healing actions and Execute issues commands. The Knowledge Base K holds the state shared by all four phases.*
 
-Edge {% term(url="#def-19", def="Per-observation test that classifies sensor readings as normal or anomalous in constant time, running locally on the edge controller without requiring cloud connectivity") %}anomaly detection{% end %} requires algorithms that are computationally lightweight (O(1) per observation), memory-efficient (constant or logarithmic memory), adaptive (capable of adjusting to changing baselines without retraining), and interpretable (providing confidence values rather than binary classification).
+Edge {% term(url="#def-19", def="Constant-time local test classifying each sensor reading as normal or anomalous") %}anomaly detection{% end %} requires algorithms that cost O(1) per observation and constant or logarithmic memory. They must also adjust to changing baselines without retraining and report confidence values along with the binary label.
 
 Three approaches meet these requirements:
 
@@ -236,9 +234,9 @@ The simplest effective approach. The two equations below update the running mean
 
 > \\(\mu_t\\) is a weighted average that remembers recent readings at weight \\(\alpha\\) and forgets old ones at rate \\((1 - \alpha)\\). {% katex() %}\sigma_t^2{% end %} tracks how much the signal bounces around its own recent mean. Together they define "what normal looks like right now," updating in two multiply-adds per observation tick.
 
-The smoothing weight \\(\alpha\\) typically falls between 0.05 and 0.3 *(threshold: the right value depends on the noise variance of the target metric)*; at \\(\alpha = 0.1\\) *(illustrative value)* the effective window spans approximately 10 samples, and larger values accelerate adaptation at the cost of noisier baselines.
+The smoothing weight \\(\alpha\\) typically falls between 0.05 and 0.3 *(threshold: the right value depends on the noise variance of the target metric)*. At \\(\alpha = 0.1\\) *(illustrative value)* the effective window spans about 10 samples. Larger values adapt faster and give noisier baselines.
 
-**Mode-indexed smoothing: the stability-region coupling.** When {% katex() %}T_{\text{tick}}{% end %} changes across capability levels ({% term(url="@/blog/2026-01-15/index.md#def-3", def="Hybrid Capability Automaton: models the edge node as a hybrid automaton with discrete capability modes and continuous error-state dynamics") %}Definition 3{% end %} in [Why Edge Is Not Cloud Minus Bandwidth](@/blog/2026-01-15/index.md#def-3)), a fixed \\(\alpha\\) produces windows of different physical duration. At L1 with {% katex() %}T_{\text{tick}}{% end %} doubled, \\(\alpha = 0.1\\) tracks a 100-second window instead of 50 seconds, halving baseline responsiveness exactly when the system's Stability Region ({% term(url="@/blog/2026-01-15/index.md#def-4", def="Stability Region: maximal forward-invariant region under the current mode dynamics; error states outside this region cause the healing loop to diverge") %}Definition 4{% end %} in [Why Edge Is Not Cloud Minus Bandwidth](@/blog/2026-01-15/index.md#def-4)) is smallest.
+**Mode-indexed smoothing: the stability-region coupling.** When {% katex() %}T_{\text{tick}}{% end %} changes across capability levels ({% term(url="@/blog/2026-01-15/index.md#def-3", def="Edge node modeled with discrete capability modes and continuous error dynamics") %}Definition 3{% end %} in [Why Edge Is Not Cloud Minus Bandwidth](@/blog/2026-01-15/index.md#def-3)), a fixed \\(\alpha\\) produces windows of different physical duration. At L1 with {% katex() %}T_{\text{tick}}{% end %} doubled from 5 s to 10 s, \\(\alpha = 0.1\\) tracks a 100-second window where L3 tracked 50 seconds. Baseline responsiveness halves exactly when the system's Stability Region ({% term(url="@/blog/2026-01-15/index.md#def-4", def="Ellipsoidal error region from which the mode's healing loop provably converges") %}Definition 4{% end %} in [Why Edge Is Not Cloud Minus Bandwidth](@/blog/2026-01-15/index.md#def-4)) is smallest.
 
 To preserve a constant physical time constant {% katex() %}T_{\text{window}}{% end %} across modes, the smoothing weight must be mode-indexed:
 
@@ -246,30 +244,30 @@ To preserve a constant physical time constant {% katex() %}T_{\text{window}}{% e
 \alpha_q = 1 - e^{-\kappa_{\mathrm{drift}} \cdot T_{\mathrm{tick}}(q)}
 {% end %}
 
-> The smoothing coefficient grows with the tick interval: in survival mode, where \\(T_\text{tick}\\) is longer, \\(\alpha\\) is larger, meaning the baseline updates faster per tick but is still updated less frequently in wall-clock time. This prevents a sudden switch to a low-frequency survival schedule from freezing the baseline at a stale value: the first post-switch observation still gets appropriate weight. Without this correction, a baseline appropriately tuned at L3 becomes underresponsive at L1, suppressing the anomaly score exactly when the healing loop's corrective authority is most reduced.
+> The smoothing coefficient grows with the tick interval: in survival mode, where \\(T_\text{tick}\\) is longer, \\(\alpha\\) is larger. The baseline moves further per tick and is updated less often in wall-clock time. A sudden switch to a slow survival schedule therefore cannot freeze the baseline at a stale value, because the first observation after the switch still gets its proper weight.
 
 where {% katex() %}\kappa_{\text{drift}}{% end %} is the process drift rate in s{% katex() %}{}^{-1}{% end %}, calibrated from stationary field data.
 
-*Example*: {% katex() %}\kappa_{\text{drift}} = 0.02\,\text{s}^{-1}{% end %} *(illustrative value)* gives {% katex() %}\alpha_{L3} \approx 0.095{% end %} *(illustrative value)* (5 s tick, 53 s effective window) and {% katex() %}\alpha_{L1} \approx 0.181{% end %} *(illustrative value)* (10 s tick, 55 s effective window), windows matched to within 5% *(illustrative value)*.
+*Example*: {% katex() %}\kappa_{\text{drift}} = 0.02\,\text{s}^{-1}{% end %} *(illustrative value)* gives {% katex() %}\alpha_{L3} \approx 0.095{% end %} *(illustrative value)* (5 s tick, 53 s effective window) and {% katex() %}\alpha_{L1} \approx 0.181{% end %} *(illustrative value)* (10 s tick, 55 s effective window), windows matched to within about 5%.
 
 Without this correction, a baseline that is appropriately tuned at L3 becomes systematically underresponsive at L1, suppressing {% katex() %}z_t^K{% end %} below the detection threshold precisely when the healing loop's corrective authority is most reduced.
 
-*{% katex() %}\kappa_{\text{drift}}{% end %} (process drift rate, \\(s^{-1}\\)) is the Kalman model noise rate calibrated from stationary field data. Distinct from: Weibull scale \\(\lambda_i\\) ({% term(url="@/blog/2026-01-15/index.md#def-13", def="Weibull Partition Duration Model: replaces the memoryless Markov model with Weibull-distributed sojourn times to capture the heavy tail of long blackouts") %}Definition 13{% end %}), gossip contact rate \\(f_g\\) ({% term(url="#prop-12", def="Gossip Convergence: all nodes reach consistent health state in logarithmically many rounds under the Gossip Health Protocol") %}Proposition 12{% end %}), and information decay rate \\(\lambda_c\\) ({% term(url="@/blog/2026-01-15/index.md#def-7", def="Tiered Value Decay Function: maps the age of a data item to its residual information value per data class; lambda_c is the exponential decay rate of the tactical tier") %}Definition 7{% end %}).*
+*{% katex() %}\kappa_{\text{drift}}{% end %} (process drift rate, \\(s^{-1}\\)) is the Kalman model noise rate, calibrated from stationary field data. The Weibull scale \\(\lambda_i\\) ({% term(url="@/blog/2026-01-15/index.md#def-13", def="Weibull model of Denied-regime duration with shape below one, capturing long blackouts") %}Definition 13{% end %}) is a different quantity. So are the gossip contact rate \\(f_g\\) ({% term(url="#prop-12", def="Fleet-wide spread time of order ln n over the gossip rate in a full mesh") %}Proposition 6{% end %}) and the information decay rate \\(\lambda_c\\) ({% term(url="@/blog/2026-01-15/index.md#def-7", def="Residual value of data by age and class, with tactical decay rate lambda_c") %}Definition 7{% end %}).*
 
-**\\(\lambda\\) notation legend.** \\(\lambda\\) carries six distinct roles in this article; subscripts and function notation are the sole disambiguators at each occurrence:
+**\\(\lambda\\) notation legend.** Rate and scale symbols carry six distinct roles in this article. Subscripts and function notation separate them at each occurrence:
 
-1. **Gossip contact rate**: \\(f_g > 0\\) (exchanges per second per node); see {% term(url="#def-24", def="Gossip Health Protocol: epidemic dissemination where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds") %}Definition 24{% end %} and {% term(url="#prop-12", def="Gossip Convergence: all nodes reach consistent health state in O(ln n / f_g) expected rounds under the Gossip Health Protocol on a fully-connected network") %}Propositions 12–13{% end %}.
-2. **Weibull scale / drift rate**: \\(\lambda_i\\) or \\(\lambda_W\\); Weibull scale parameter for partition duration ({% term(url="@/blog/2026-01-15/index.md#def-13", def="Weibull Partition Duration Model: replaces the memoryless Markov model with Weibull-distributed sojourn times to capture the heavy tail of long blackouts") %}Definition 13{% end %} in [Why Edge Is Not Cloud Minus Bandwidth](@/blog/2026-01-15/index.md)).
-3. **Adaptive L2 regularization coefficient**: \\(\lambda_\text{reg}\\); used in the online SVM weight update.
-4. **Distributional shift decay constant**: \\(\xi_\text{shift}\\); model accuracy decay under covariate shift.
-5. **Eigenvalue notation**: {% katex() %}\lambda_{\max}(\cdot){% end %} and \\(\lambda_i(\cdot)\\); standard linear algebra convention throughout.
-6. **Shadow price**: {% katex() %}\zeta_i = \partial U / \partial g_i{% end %}; Lagrangian multiplier on observability constraint \\(g_i\\).
+1. **Gossip contact rate**: \\(f_g > 0\\) (exchanges per second per node), see {% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}Definition 24{% end %} and {% term(url="#prop-12", def="Fleet-wide spread time of order ln n over the gossip rate in a full mesh") %}Propositions 6–7{% end %}.
+2. **Weibull scale**: \\(\lambda_i\\) or \\(\lambda_W\\), the Weibull scale parameter for partition duration ({% term(url="@/blog/2026-01-15/index.md#def-13", def="Weibull model of Denied-regime duration with shape below one, capturing long blackouts") %}Definition 13{% end %} in [Why Edge Is Not Cloud Minus Bandwidth](@/blog/2026-01-15/index.md)).
+3. **Adaptive L2 regularization coefficient**: \\(\lambda_\text{reg}\\), used in the online SVM weight update.
+4. **Distributional shift decay constant**: \\(\xi_\text{shift}\\), the model accuracy decay under covariate shift.
+5. **Eigenvalue notation**: {% katex() %}\lambda_{\max}(\cdot){% end %} and \\(\lambda_i(\cdot)\\), the standard linear algebra convention.
+6. **Shadow price**: {% katex() %}\zeta_i = \partial U / \partial g_i{% end %}, the Lagrangian multiplier on observability constraint \\(g_i\\).
 
-> **Key distinction**: \\(\kappa_\text{drift}\\) (local baseline drift rate, calibrated from stationary field data) and \\(\lambda_c\\) (partition-induced information decay rate, [Why Edge Is Not Cloud Minus Bandwidth](@/blog/2026-01-15/index.md)) are separate quantities. During partition, \\(\lambda_c\\) governs staleness of received peer data; \\(\kappa_\text{drift}\\) governs the local baseline update.
+> **Key distinction**: \\(\kappa_\text{drift}\\) (local baseline drift rate, calibrated from stationary field data) and \\(\lambda_c\\) (partition-induced information decay rate, [Why Edge Is Not Cloud Minus Bandwidth](@/blog/2026-01-15/index.md)) are separate quantities. During partition, \\(\lambda_c\\) governs the staleness of received peer data and \\(\kappa_\text{drift}\\) governs the local baseline update.
 
-> A drift rate of \\(0.02\\,s^{-1}\\) sounds negligible, but in 60 seconds the baseline has shifted by a factor of \\(3{\times}\\) without adaptive correction. This is why the EMA window must track wall-clock elapsed time, not tick count: at L2 throttling (double the tick interval), the window must double too, or baseline drift appears as a false anomaly.
+> A drift rate of \\(0.02\\,s^{-1}\\) sounds negligible, yet compounded over 60 seconds it scales the baseline by \\(e^{1.2} \approx 3.3\\) without adaptive correction. The EMA window therefore has to track wall-clock time. When throttling doubles the tick interval, the per-tick weight must grow to keep the physical window fixed, or baseline drift shows up as a false anomaly.
 
-Where \\(\alpha \in (0, 1)\\) controls the decay rate. Smaller \\(\alpha\\) means longer memory. Note: variance uses {% katex() %}\mu_{t-1}{% end %} to keep the estimate independent of \\(x_t\\), consistent with the anomaly score calculation.
+Smaller \\(\alpha\\) means longer memory. The variance update uses {% katex() %}\mu_{t-1}{% end %} to keep the estimate independent of \\(x_t\\), consistent with the anomaly score calculation.
 
 The anomaly score \\(z_t\\) normalizes the current observation's deviation from the running mean by the running standard deviation, yielding a dimensionless measure of surprise that can be compared against a fixed threshold regardless of the signal's units or scale.
 
@@ -277,7 +275,7 @@ The anomaly score \\(z_t\\) normalizes the current observation's deviation from 
 z_t = \frac{|x_t - \mu_{t-1}|}{\sigma_{t-1}}
 {% end %}
 
-> Divide the current reading's distance from the running mean by the running standard deviation. A result of 2.5 means this observation is 2.5 standard deviations from what the sensor has been reporting recently, statistically unlikely under a normal distribution regardless of the signal's units or absolute scale.
+> Divide the current reading's distance from the running mean by the running standard deviation. A result of 2.5 means the observation sits 2.5 standard deviations from what the sensor has been reporting, which is unlikely under a normal distribution whatever the signal's units.
 
 
 **Anomaly Classification Decision Problem**:
@@ -292,7 +290,7 @@ where \\(d = 1\\) indicates "anomaly detected".
 
 **Optimal Decision Rule**:
 
-The system flags an observation as anomalous when {% katex() %}z_t > \theta^*{% end %}. The optimal threshold \\(\theta^\*\\) is the inverse-normal quantile that balances the prior probabilities of the two hypotheses against their respective error costs, shifting the decision boundary toward sensitivity when missed detections are more costly than false alarms.
+The system flags an observation as anomalous when {% katex() %}z_t > \theta^*{% end %}. The quantile form of \\(\theta^\*\\) below weighs the prior probabilities of the two hypotheses against their error costs. It moves the decision boundary toward sensitivity when missed detections cost more than false alarms.
 
 *Throughout this article, \\(\theta^\*\\) denotes the anomaly-classification threshold (a dimensionless z-score boundary). In [Why Edge Is Not Cloud Minus Bandwidth](@/blog/2026-01-15/index.md), \\(\tau^\*\\) denotes the Inversion Threshold (a partition-probability boundary). When citing results from both articles in the same context, use {% katex() %}\theta^*_\text{anom}{% end %} for the anomaly threshold and {% katex() %}\tau^*_\text{inv}{% end %} for the inversion threshold.*
 
@@ -300,21 +298,21 @@ The system flags an observation as anomalous when {% katex() %}z_t > \theta^*{% 
 \theta^* = \Phi^{-1}\left(1 - \frac{C_{\text{FN}} \cdot P(H_1)}{C_{\text{FP}} \cdot P(H_0) + C_{\text{FN}} \cdot P(H_1)}\right)
 {% end %}
 
-> \\(\theta^\*\\) shifts the alarm boundary based on how bad each type of mistake is. If missing a fault costs ten times more than raising a false alarm ({% katex() %}C_{\text{FN}}/C_{\text{FP}} = 10{% end %}), the detector triggers on weaker signals, accepting more false alarms to avoid catastrophic misses. When both costs and both priors are equal, the formula reduces to the standard 50th-percentile boundary.
+> \\(\theta^\*\\) shifts the alarm boundary based on how bad each type of mistake is. If missing a fault costs ten times more than raising a false alarm ({% katex() %}C_{\text{FN}}/C_{\text{FP}} = 10{% end %}), the detector triggers on weaker signals and accepts more false alarms to avoid costly misses. With equal costs and equal priors the formula reduces to the 50th-percentile boundary.
 
 
 <span id="prop-9"></span>
-**Proposition 9** (Optimal Anomaly Threshold). *Applies the anomaly classification problem of {% term(url="#def-19", def="Per-observation test that classifies sensor readings as normal or anomalous in constant time, running locally on the edge controller without requiring cloud connectivity") %}Definition 19{% end %} to derive: given asymmetric error costs {% katex() %}C_{\text{FP}}{% end %} for false positives and {% katex() %}C_{\text{FN}}{% end %} for false negatives, the optimal detection threshold \\(\theta^\*\\) satisfies the likelihood ratio condition:*
+**Proposition 4** (Optimal Anomaly Threshold). *For the anomaly classification problem of {% term(url="#def-19", def="Constant-time local test classifying each sensor reading as normal or anomalous") %}Definition 19{% end %}, given asymmetric error costs {% katex() %}C_{\text{FP}}{% end %} for false positives and {% katex() %}C_{\text{FN}}{% end %} for false negatives, the optimal detection threshold \\(\theta^\*\\) satisfies the likelihood ratio condition:*
 
-*Flag an anomaly when the anomalous distribution is more likely than normal, scaled by the relative cost of each mistake.*
+*The boundary sits where the ratio of the two likelihoods equals the ratio of the two error costs.*
 
 {% katex(block=true) %}
 \frac{f_1(\theta)}{f_0(\theta)} = \frac{C_{\text{FP}}}{C_{\text{FN}}}
 {% end %}
 
-*where \\(f_1\\) is the probability density under \\(H_1\\) (anomaly) and \\(f_0\\) under \\(H_0\\) (normal). The decision boundary lies where the anomaly likelihood exceeds the normal likelihood by the cost ratio.*
+*where \\(f_1\\) is the probability density under \\(H_1\\) (anomaly) and \\(f_0\\) under \\(H_0\\) (normal). Observations beyond the boundary, where \\(f_1/f_0\\) exceeds the cost ratio, are flagged.*
 
-In other words, the detector should flag an observation as anomalous exactly when the data is more likely to have come from the anomalous distribution \\(H_1\\) than from the normal distribution \\(H_0\\), scaled by the relative cost of each type of error.
+In other words, the detector flags an observation when its likelihood under \\(H_1\\), relative to its likelihood under \\(H_0\\), exceeds the ratio of false-positive cost to false-negative cost.
 
 *Proof*: The expected cost is the sum of false-positive cost weighted by the false-positive rate and false-negative cost weighted by the false-negative rate, both functions of the chosen threshold \\(\theta\\).
 
@@ -325,18 +323,18 @@ In other words, the detector should flag an observation as anomalous exactly whe
 Setting the derivative of the expected cost with respect to \\(\theta\\) to zero gives the first-order condition, where \\(f_0\\) and \\(f_1\\) are the probability densities under \\(H_0\\) and \\(H_1\\) evaluated at the boundary point \\(x_\theta\\).
 
 {% katex(block=true) %}
-\frac{d\mathbb{E}[\text{Cost}]}{d\theta} = C_{\text{FP}} \cdot f_0(x_\theta) - C_{\text{FN}} \cdot f_1(x_\theta) = 0
+\frac{d\mathbb{E}[\text{Cost}]}{d\theta} = C_{\text{FN}} \cdot f_1(x_\theta) - C_{\text{FP}} \cdot f_0(x_\theta) = 0
 {% end %}
 
-This yields the Neyman-Pearson condition. Equivalently, flagging when {% katex() %}z_t > \theta^*{% end %} is identical to the posterior-probability rule below: declare anomaly when the probability of \\(H_1\\) given the current score exceeds the ratio of false-positive cost to total error cost (see {% term(url="#prop-9", def="Optimal anomaly detection threshold balancing false-positive cost against missed-detection cost; calibrated per action severity") %}Proposition 9{% end %}).
+This is the likelihood-ratio (Neyman-Pearson) condition. With the priors folded in, flagging when {% katex() %}z_t > \theta^*{% end %} matches the posterior-probability rule below. Declare an anomaly when the probability of \\(H_1\\) given the current score exceeds the ratio of false-positive cost to total error cost (see {% term(url="#prop-9", def="Cost-optimal threshold where the likelihood ratio equals the ratio of error costs") %}Proposition 4{% end %}).
 
 {% katex(block=true) %}
 P(H_1 \mid z_t) > \frac{C_{\text{FP}}}{C_{\text{FP}} + C_{\text{FN}}}
 {% end %}
 
-Both formulations select the same decision boundary; the z-score form is computationally convenient while the posterior form makes the cost trade-off explicit. For tactical edge systems where {% katex() %}C_{\text{FN}} \gg C_{\text{FP}}{% end %}, both shift toward sensitive detection.
+The z-score form is cheap to compute, and the posterior form makes the cost trade-off explicit. For tactical edge systems where {% katex() %}C_{\text{FN}} \gg C_{\text{FP}}{% end %}, both shift toward sensitive detection.
 
-**Partition-Duration-Aware Threshold ({% term(url="@/blog/2026-01-15/index.md#def-13", def="Weibull Partition Duration Model: replaces the memoryless Markov model with Weibull-distributed sojourn times to capture the heavy tail of long blackouts") %}Definition 13{% end %} extension)**: Under the Weibull partition model, the relative cost of false negatives rises as partition duration grows, because missed anomalies cannot be externally remediated. Let {% katex() %}T_{\mathrm{acc}}(t){% end %} be the partition duration accumulator ({% term(url="@/blog/2026-01-15/index.md#def-15", def="Partition Duration Accumulator: contiguous time spent in the disconnected regime; resets on partition end; input to threshold adaptation and the Weibull Circuit Breaker") %}Definition 15{% end %}) and {% katex() %}Q_{0.95}{% end %} the P95 planning threshold ({% term(url="@/blog/2026-01-15/index.md#def-13", def="Weibull Partition Duration Model: replaces the memoryless Markov model with Weibull-distributed sojourn times to capture the heavy tail of long blackouts") %}Definition 13{% end %}). The cost ratio evolves as:
+**Partition-Duration-Aware Threshold ({% term(url="@/blog/2026-01-15/index.md#def-13", def="Weibull model of Denied-regime duration with shape below one, capturing long blackouts") %}Definition 13{% end %} extension).** Under the Weibull partition model, a false negative grows costlier with partition duration, because no one outside can remediate a missed anomaly. Let {% katex() %}T_{\mathrm{acc}}(t){% end %} be the accumulator of {% term(url="@/blog/2026-01-15/index.md#def-15", def="Contiguous time spent in the Denied regime, reset when the partition ends") %}Definition 15{% end %}. {% katex() %}Q_{0.95}{% end %} is the P95 planning threshold ({% term(url="@/blog/2026-01-15/index.md#def-13", def="Weibull model of Denied-regime duration with shape below one, capturing long blackouts") %}Definition 13{% end %}). The cost ratio evolves as:
 
 {% katex(block=true) %}
 \frac{C_{\mathrm{FN}}(t)}{C_{\mathrm{FP}}(t)} = \frac{C_{\mathrm{FN}}}{C_{\mathrm{FP}}} \cdot \left(1 + \gamma_{\mathrm{FN}} \cdot \frac{T_{\mathrm{acc}}(t)}{Q_{0.95}}\right)
@@ -344,7 +342,7 @@ Both formulations select the same decision boundary; the z-score form is computa
 
 > As the device stays disconnected longer, missing a fault becomes costlier, because no central system can compensate. This term scales the false-negative cost upward proportionally with partition age, so the detector automatically becomes more sensitive the longer it operates in isolation.
 
-where {% katex() %}\gamma_{\mathrm{FN}} \geq 0{% end %} is the false-negative cost escalation rate (deployment parameter; {% katex() %}\gamma_{\mathrm{FN}} = 0{% end %} recovers the static threshold). Substituting into the Neyman-Pearson condition yields the **time-varying optimal threshold**:
+where {% katex() %}\gamma_{\mathrm{FN}} \geq 0{% end %} is the false-negative cost escalation rate, a deployment parameter ({% katex() %}\gamma_{\mathrm{FN}} = 0{% end %} recovers the static threshold). Substituting into the Neyman-Pearson condition yields the **time-varying optimal threshold**:
 
 {% katex(block=true) %}
 \theta^*(t) = \frac{\theta^*_0}{1 + \gamma_{\mathrm{FN}} \cdot T_{\mathrm{acc}}(t)/Q_{0.95}}
@@ -355,53 +353,53 @@ where {% katex() %}\gamma_{\mathrm{FN}} \geq 0{% end %} is the false-negative co
 
 where {% katex() %}\theta^*_0{% end %} is the static baseline threshold from the likelihood ratio condition above.
 
-*Interpretation*: As {% katex() %}T_{\mathrm{acc}} \to 0{% end %}, {% katex() %}\theta^*(t) \to \theta^*_0{% end %} (partition just started, baseline sensitivity). As {% katex() %}T_{\mathrm{acc}} \to Q_{0.95}{% end %}, {% katex() %}\theta^*(t) \to \theta^*_0 / (1 + \gamma_{\mathrm{FN}}){% end %}, and the detector becomes {% katex() %}(1 + \gamma_{\mathrm{FN}}){% end %} times more sensitive. For {% katex() %}T_{\mathrm{acc}} > Q_{0.95}{% end %}: a partition-duration circuit breaker fires, the system enters L0, and \\(\theta^\*(t)\\) is frozen at its current value; further threshold drift is irrelevant since healing actions are suspended.
+*Interpretation*: As {% katex() %}T_{\mathrm{acc}} \to 0{% end %}, {% katex() %}\theta^*(t) \to \theta^*_0{% end %} (partition just started, baseline sensitivity). As {% katex() %}T_{\mathrm{acc}} \to Q_{0.95}{% end %}, {% katex() %}\theta^*(t) \to \theta^*_0 / (1 + \gamma_{\mathrm{FN}}){% end %}, and the detector becomes {% katex() %}(1 + \gamma_{\mathrm{FN}}){% end %} times more sensitive. For {% katex() %}T_{\mathrm{acc}} > Q_{0.95}{% end %}, a partition-duration circuit breaker fires, the system enters L0 and \\(\theta^\*(t)\\) freezes at its current value. Further threshold drift is irrelevant because healing actions are suspended.
 
-The numbers in this calibration block are illustrative values chosen for the {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base; sustains autonomous threat detection under sustained jamming and denied external communications") %}OUTPOST{% end %} scenario; they are not theoretical bounds.
+The numbers in this calibration block are illustrative values chosen for the {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base, operating under sustained jamming") %}OUTPOST{% end %} scenario and carry no theoretical weight.
 
-**{% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base; sustains autonomous threat detection under sustained jamming and denied external communications") %}OUTPOST{% end %} calibration**: With {% katex() %}\gamma_{\mathrm{FN}} = 2.0{% end %} *(example value; replace with your measured figure)*, the threshold drops from {% katex() %}\theta^*_0 = 2.5\,\sigma{% end %} *(example value)* at partition start to {% katex() %}\theta^*_0 / 3 \approx 0.83\,\sigma{% end %} *(theoretical bound given the example values above)* at the P95 boundary. This triggers more sensitive detection of health anomalies precisely when external recovery is least available.
+**{% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base, operating under sustained jamming") %}OUTPOST{% end %} calibration**: With {% katex() %}\gamma_{\mathrm{FN}} = 2.0{% end %} *(example value, replace with your measured figure)* and a starting threshold {% katex() %}\theta^*_0 = 2.5\,\sigma{% end %} *(example value)*, the threshold falls to {% katex() %}\theta^*_0 / 3 \approx 0.83\,\sigma{% end %} at the P95 boundary. Detection is most sensitive when external recovery is least available.
 
-**Calibration example ({% term(url="@/blog/2026-01-15/index.md#scenario-raven", def="47-drone surveillance swarm operating over contested territory; no external communications once airborne") %}RAVEN{% end %}).** Missed motor degradation costs 1000 J (lost drone); false alarm costs 50 J (wasted diagnostics). Cost ratio \\(C_\text{FN}/C_\text{FP} = 20\\) *(illustrative value)*. With \\(P(H_0) = 0.95\\) *(illustrative value)* (nominal operation 95% of flight time), the optimal threshold \\(\theta^\*\\) requires a posterior anomaly probability of only about \\(4.8\\%\\), far more sensitive than a naive 50% threshold. Substituting these two choices into the quantile formula above gives {% katex() %}\Phi^{-1}(1 - 1.0/1.95) \approx -0.03{% end %}, a boundary at the baseline mean: the cost ratio almost exactly cancels the prior odds (\\(20 \times 0.05 = 1.0\\) against \\(0.95\\)), and the quantile form carries no information about how far a fault moves the score. The likelihood-ratio condition of {% term(url="#prop-9", def="Optimal anomaly detection threshold balancing false-positive cost against missed-detection cost; calibrated per action severity") %}Proposition 9{% end %}, with the priors included as in the posterior rule, does carry it. If motor degradation shifts the score by \\(\delta \approx 3.6\\) *(illustrative value)*, so that \\(z_t \sim \mathcal{N}(\delta, 1)\\) under \\(H_1\\), the boundary {% katex() %}\delta/2 + \ln(0.95)/\delta{% end %} gives {% katex() %}\theta^* \approx 1.8\hat{\sigma}{% end %} *(illustrative value)*, where \\(\hat{\sigma}\\) is the estimated noise standard deviation from the baseline estimator.
+**Calibration example ({% term(url="@/blog/2026-01-15/index.md#scenario-raven", def="47-drone surveillance swarm that loses backhaul mid-mission") %}RAVEN{% end %}).** A missed motor degradation costs 1000 J (a lost drone), and a false alarm costs 50 J (wasted diagnostics). Cost ratio \\(C_\text{FN}/C_\text{FP} = 20\\) *(illustrative value)*. With \\(P(H_0) = 0.95\\) *(illustrative value)* (nominal operation 95% of flight time), the optimal threshold \\(\theta^\*\\) requires a posterior anomaly probability of only about \\(4.8\\%\\), far more sensitive than a naive 50% threshold. Substituting these two choices into the quantile formula above gives {% katex() %}\Phi^{-1}(1 - 1.0/1.95) \approx -0.03{% end %}, a boundary at the baseline mean. The cost ratio almost exactly cancels the prior odds (\\(20 \times 0.05 = 1.0\\) against \\(0.95\\)), and the quantile form carries no information about how far a fault moves the score. The likelihood-ratio condition of {% term(url="#prop-9", def="Cost-optimal threshold where the likelihood ratio equals the ratio of error costs") %}Proposition 4{% end %}, with the priors included as in the posterior rule, does carry it. Suppose motor degradation shifts the score by \\(\delta \approx 3.6\\) *(illustrative value)*, so that \\(z_t \sim \mathcal{N}(\delta, 1)\\) under \\(H_1\\). The boundary {% katex() %}\delta/2 + \ln(0.95)/\delta{% end %} gives {% katex() %}\theta^* \approx 1.8\hat{\sigma}{% end %} *(illustrative value)*, where \\(\hat{\sigma}\\) is the estimated noise standard deviation from the baseline estimator.
 
-As partition age grows toward \\(Q_{95}\\), the denominator reaches \\((1 + \gamma_\text{FN})\\): {% katex() %}\theta^*(Q_{95}) = \theta^*_0 / (1 + \gamma_\text{FN}){% end %}. For {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base; sustains autonomous threat detection under sustained jamming and denied external communications") %}OUTPOST{% end %} with \\(\gamma_\text{FN} = 2\\) *(illustrative value)*, a threshold initially set at \\(2.5\hat{\sigma}\\) *(illustrative value)* becomes \\(0.83\hat{\sigma}\\) *(theoretical bound given the illustrative inputs above)*, nearly three times more sensitive. The system grows progressively trigger-happy as partition age approaches the planning horizon, prioritizing missed-fault detection over false-alarm suppression.
+As partition age grows toward \\(Q_{95}\\), the denominator reaches \\((1 + \gamma_\text{FN})\\): {% katex() %}\theta^*(Q_{95}) = \theta^*_0 / (1 + \gamma_\text{FN}){% end %}. For {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base, operating under sustained jamming") %}OUTPOST{% end %} with \\(\gamma_\text{FN} = 2\\) *(illustrative value)*, a threshold initially set at \\(2.5\hat{\sigma}\\) *(illustrative value)* becomes \\(0.83\hat{\sigma}\\) *(theoretical bound given the illustrative inputs above)*, nearly three times more sensitive. The detector grows steadily more willing to alarm as partition age approaches the planning horizon, trading false-alarm suppression for missed-fault detection.
 
-**Circuit breaker interaction.** The threshold tightening in this proposition applies only while \\(T_\text{acc} \leq Q_{95}\\). When \\(T_\text{acc}\\) exceeds \\(Q_{95}\\) (the P95 partition duration from {% term(url="@/blog/2026-01-15/index.md#def-13", def="Weibull Partition Duration Model: replaces the memoryless Markov model with Weibull-distributed sojourn times to capture the heavy tail of long blackouts") %}Definition 13{% end %}), a Weibull circuit breaker should fire, suspending all healing actions and halting threshold tightening. The system enters L0 monitoring-only mode regardless of currently detected anomalies. Treat \\(Q_{95}\\) as the hard ceiling on \\(T_\text{acc}\\) for the purposes of this proposition.
+**Circuit breaker interaction.** The threshold tightening in this proposition applies only while \\(T_\text{acc} \leq Q_{95}\\). When \\(T_\text{acc}\\) exceeds \\(Q_{95}\\) (the P95 partition duration from {% term(url="@/blog/2026-01-15/index.md#def-13", def="Weibull model of Denied-regime duration with shape below one, capturing long blackouts") %}Definition 13{% end %}), a Weibull circuit breaker should fire, suspending all healing actions and halting threshold tightening. The system enters L0 monitoring-only mode regardless of currently detected anomalies. Treat \\(Q_{95}\\) as the hard ceiling on \\(T_\text{acc}\\) for the purposes of this proposition.
 
-**Worked example: {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base; sustains autonomous threat detection under sustained jamming and denied external communications") %}OUTPOST{% end %} with n = 127 sensors.** For {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base; sustains autonomous threat detection under sustained jamming and denied external communications") %}OUTPOST{% end %} Weibull parameters \\(k = 1.4\\) *(illustrative value)* (shape) and \\(\lambda_W = 14400\\,\text{s}\\) *(illustrative value)* (scale, 4 h), the P95 partition duration is {% katex() %}Q_{0.95} \approx 31{,}500\,\text{s}{% end %} *(theoretical bound under the illustrative Weibull parameters above)* (about 8.8 hours). With {% katex() %}\theta^*_0 = 2.5\sigma{% end %} *(illustrative value)* and \\(\gamma_\text{FN} = 2.0\\) *(illustrative value)*:
+**Worked example: {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base, operating under sustained jamming") %}OUTPOST{% end %} with n = 127 sensors.** Take Weibull shape \\(k = 1.4\\) and scale \\(\lambda_W = 14400\\,\text{s}\\) (4 h), both illustrative values. The P95 partition duration is then {% katex() %}Q_{0.95} \approx 31{,}500\,\text{s}{% end %}, about 8.8 hours. This shape lies above the \\((0, 1)\\) range that Definition 13 of [Why Edge Is Not Cloud Minus Bandwidth](@/blog/2026-01-15/index.md#def-13) allows, so the example has a lighter tail than the series' partition model. At that post's CONVOY shape \\(k = 0.62\\) and the same scale, \\(Q_{0.95}\\) grows to about 84,500 s (23.5 hours). With {% katex() %}\theta^*_0 = 2.5\sigma{% end %} *(illustrative value)* and \\(\gamma_\text{FN} = 2.0\\) *(illustrative value)*:
 
-- At partition onset (\\(T_\text{acc} = 0\\)): \\(\theta^\*(0) = 2.5\sigma\\): baseline sensitivity, one alarm per ~80 healthy observations *(illustrative value)*.
-- At the circuit-breaker boundary (\\(T_\text{acc} = Q_{0.95}\\)): {% katex() %}\theta^*(Q_{0.95}) \approx 0.83\sigma{% end %}: nearly three times more sensitive, one alarm per ~2.5 healthy observations *(illustrative value)*.
+- At partition onset (\\(T_\text{acc} = 0\\)), \\(\theta^\*(0) = 2.5\sigma\\): baseline sensitivity, one two-sided alarm per ~80 healthy observations.
+- At the circuit-breaker boundary (\\(T_\text{acc} = Q_{0.95}\\)): {% katex() %}\theta^*(Q_{0.95}) \approx 0.83\sigma{% end %}: nearly three times more sensitive, one alarm per ~2.5 healthy observations.
 - Beyond \\(Q_{0.95}\\): \\(\theta^\*\\) is frozen at \\(0.83\sigma\\) and healing actions are suspended.
 
-The \\(\theta^\*(t)\\) state transitions follow four cases. On partition onset, \\(\theta^\*(t)\\) tightens as \\(T_\text{acc}\\) accumulates, converging toward {% katex() %}\theta^*_0 / (1 + \gamma_\text{FN}){% end %}. At the circuit-breaker boundary (\\(T_\text{acc} > Q_{0.95}\\)), \\(\theta^\*(t)\\) is frozen at its current value and healing actions are suspended. On reconnection (\\(T_\text{acc}\\) resets), \\(\theta^\*(t)\\) unfreezes and resumes from its frozen value, so the prior partition's accumulated sensitivity is preserved as the new baseline. On re-partition with a previously frozen \\(\theta^\*\\), tightening resumes from the frozen value, so a node that survived a prior long partition starts the new one already at heightened sensitivity.
+The \\(\theta^\*(t)\\) state transitions follow four cases. On partition onset, \\(\theta^\*(t)\\) tightens as \\(T_\text{acc}\\) accumulates, converging toward {% katex() %}\theta^*_0 / (1 + \gamma_\text{FN}){% end %}. At the circuit-breaker boundary (\\(T_\text{acc} > Q_{0.95}\\)), \\(\theta^\*(t)\\) is frozen at its current value and healing actions are suspended. On reconnection (\\(T_\text{acc}\\) resets), \\(\theta^\*(t)\\) unfreezes at its frozen value and relaxes by the reconnection recovery rule below. On re-partition, tightening resumes from wherever the threshold has relaxed to, so a node that re-partitions soon after a long partition starts the new one already at heightened sensitivity.
 
 **Reconnection recovery rule.** When the partition ends and \\(T_\text{acc}\\) resets to zero, the threshold relaxes back toward its baseline {% katex() %}\theta^*_0{% end %} gradually, via:
 
 {% katex() %}\theta^*(T_{\text{connected}}) = \theta^*_0 - (\theta^*_0 - \theta^*_{\text{frozen}}) \cdot e^{-\kappa_{\text{recover}} \cdot T_{\text{connected}}}{% end %}
 
-where {% katex() %}\kappa_{\text{recover}}{% end %} is a decay constant (default: \\(1/T_\\text{quarantine}\\)) and \\(T_\\text{connected}\\) is elapsed time since reconnection. At reconnection the threshold equals the frozen value, and it rises toward {% katex() %}\theta^*_0{% end %} with time constant {% katex() %}1/\kappa_{\text{recover}}{% end %}, so it loosens only as the node accumulates connected-regime data, preventing chronic false alarms after repeated partitions while preserving the heightened vigilance earned through long isolation.
+where {% katex() %}\kappa_{\text{recover}}{% end %} is a decay constant (default: \\(1/T_\\text{quarantine}\\)) and \\(T_\\text{connected}\\) is elapsed time since reconnection. At reconnection the threshold equals the frozen value. It rises toward {% katex() %}\theta^*_0{% end %} with time constant {% katex() %}1/\kappa_{\text{recover}}{% end %}, loosening only as the node accumulates connected-regime data. Repeated partitions then cannot leave the node in chronic false alarms, and the vigilance earned in a long isolation fades gradually.
 
-*(Notation: \\(\delta\\)-subscripted symbols in this section carry distinct roles: \\(\delta_q\\) is the monitoring guard band (stability margin floor); {% katex() %}\delta_{\text{flat}}{% end %}, {% katex() %}\delta_{\text{noise}}{% end %} are chi-squared test bounds ({% term(url="#prop-11", def="Sensor Death Override Condition: if a sensor produces zero variance for a configured number of consecutive ticks, the node treats it as failed rather than anomaly-free") %}Proposition 11{% end %}); {% katex() %}\delta_{\max}{% end %} is the SVM weight-norm bound; {% katex() %}\delta_{\text{crit}}{% end %}, {% katex() %}\delta_{\text{norm}}{% end %} are gossip convergence time parameters. Each is dimensionally distinct; subscripts are the sole disambiguator.)*
+*(Notation: \\(\delta\\)-subscripted symbols in this section carry distinct roles. \\(\delta_q\\) is the monitoring guard band (stability margin floor). {% katex() %}\delta_{\text{flat}}{% end %} and {% katex() %}\delta_{\text{noise}}{% end %} are the chi-squared bounds of the {% term(url="#prop-11", def="Chi-squared test on innovations that flags stuck or noise-dominated sensors as critical") %}sensor death override{% end %}. {% katex() %}\delta_{\max}{% end %} is the SVM weight-norm bound, and {% katex() %}\delta_{\text{crit}}{% end %}, {% katex() %}\delta_{\text{norm}}{% end %} are gossip convergence time parameters. Each is dimensionally distinct, and the subscripts tell them apart.)*
 
-**Stability-region lower bound on \\(\theta^\*(t)\\).** The time-varying threshold tightens \\(\theta^\*(t)\\) as partition grows. However, there is a lower bound below which tightening itself destabilizes the healing loop: if \\(\theta^\*(t)\\) drops too far, the error signal {% katex() %}e(t) = z_t^K - \theta^*(t){% end %} grows even for an unchanged {% katex() %}z_t^K{% end %}, consuming stability margin without any healing action firing. Under the Stability Region framework ({% term(url="@/blog/2026-01-15/index.md#def-4", def="Stability Region: maximal forward-invariant region under the current mode dynamics; error states outside this region cause the healing loop to diverge") %}Definition 4{% end %} in [Why Edge Is Not Cloud Minus Bandwidth](@/blog/2026-01-15/index.md#def-4)), the minimum safe threshold is:
+**Stability-region lower bound on \\(\theta^\*(t)\\).** The time-varying threshold tightens \\(\theta^\*(t)\\) as partition grows, but below some level the tightening itself destabilizes the healing loop. If \\(\theta^\*(t)\\) drops too far, the error signal {% katex() %}e(t) = z_t^K - \theta^*(t){% end %} grows even for an unchanged {% katex() %}z_t^K{% end %}, consuming stability margin without any healing action firing. Under the Stability Region framework ({% term(url="@/blog/2026-01-15/index.md#def-4", def="Ellipsoidal error region from which the mode's healing loop provably converges") %}Definition 4{% end %} in [Why Edge Is Not Cloud Minus Bandwidth](@/blog/2026-01-15/index.md#def-4)), the minimum safe threshold is:
 
 {% katex(block=true) %}
 \theta^*(t) \;\geq\; \delta_q \;=\; \sqrt{c_q \,/\, \lambda_{\max}(P_q)} - \varepsilon
 {% end %}
 
-> Every stability region has a minimum guard band \\(\delta_q\\). Tightening the alarm threshold below \\(\delta_q\\) makes the detector itself a source of instability: small deviations in \\(z_t\\) generate large error signals that consume control authority without triggering any healing action. Stop tightening at \\(\delta_q\\).
+> Every stability region has a minimum guard band \\(\delta_q\\). Tightening the alarm threshold below \\(\delta_q\\) turns the detector into a source of instability. Small deviations in \\(z_t\\) generate large error signals that consume control authority without triggering any healing action. Stop tightening at \\(\delta_q\\).
 
-where \\(\delta_q\\) is the **monitoring guard band** for mode \\(q\\), {% katex() %}\lambda_{\max}(P_q){% end %} is the largest eigenvalue of the Lyapunov matrix, and \\(\varepsilon > 0\\) is a small margin. Tightening \\(\theta^\*(t)\\) past \\(\delta_q\\) pushes the initial error state toward {% katex() %}\partial \mathcal{R}_q{% end %} before any healing action fires, and the detector becomes a destabilizing input. In practice, for RAVEN L3 parameters, {% katex() %}\delta_{L3} \approx 0.6\sigma{% end %} *(illustrative value)*, and for L1 thermal throttle, {% katex() %}\delta_{L1} \approx 0.9\sigma{% end %} *(illustrative value)*; the guard band is tighter exactly when the stability region is smaller.
+where \\(\delta_q\\) is the **monitoring guard band** for mode \\(q\\), {% katex() %}\lambda_{\max}(P_q){% end %} is the largest eigenvalue of the Lyapunov matrix, and \\(\varepsilon > 0\\) is a small margin. Tightening \\(\theta^\*(t)\\) past \\(\delta_q\\) pushes the initial error state toward {% katex() %}\partial \mathcal{R}_q{% end %} before any healing action fires, and the detector becomes a destabilizing input. For RAVEN, {% katex() %}\delta_{L3} \approx 0.6\sigma{% end %} *(illustrative value)* and, under L1 thermal throttle, {% katex() %}\delta_{L1} \approx 0.9\sigma{% end %} *(illustrative value)*. These two working values encode the intent that the floor rises when the stability region shrinks. The radius formula above moves the other way (a smaller \\(c_q\\) or a larger \\(\lambda_{\max}(P_q)\\) lowers \\(\delta_q\\)), so for a real deployment the floor has to be computed from each mode's \\(c_q\\) and \\(P_q\\) and checked against the intended ordering.
 
-> **What this means in practice**: The cost ratio between wrong action types determines the optimal detection threshold; it is no tuning knob. If a false positive costs \\(10\times\\) less than a missed detection, the boundary shifts toward sensitivity; if costs are equal, it reduces to the 50% posterior threshold.
+> **What this means in practice**: The cost ratio between the two kinds of wrong action sets the optimal detection threshold. If a false positive costs \\(10\times\\) less than a missed detection, the boundary shifts toward sensitivity, and with equal costs it reduces to the 50% posterior threshold.
 
-> **Analogy:** A smoke detector vs. a fire: set too sensitive, every burnt piece of toast triggers it; set too lenient, real fires go undetected. The threshold is calibrated from the relative cost of each error type, with no arbitrary sensitivity preference.
+> **Analogy:** A smoke detector set too sensitive goes off for every burnt piece of toast, and one set too lenient misses real fires. The threshold comes from the relative cost of each error type.
 
-**Logic:** {% term(url="#prop-9", def="Optimal Anomaly Threshold: minimizes total misclassification cost by balancing false-positive and false-negative penalties via the Neyman-Pearson likelihood ratio condition") %}Proposition 9{% end %} derives \\(\theta^\*\\) via the Neyman-Pearson likelihood ratio condition: flag when \\(f_1(\theta)/f_0(\theta) = C_{\text{FP}}/C_{\text{FN}}\\), shifting the boundary toward sensitivity as the missed-detection cost grows relative to false-alarm cost.
+**Logic:** {% term(url="#prop-9", def="Cost-optimal threshold where the likelihood ratio equals the ratio of error costs") %}Proposition 4{% end %} derives \\(\theta^\*\\) via the Neyman-Pearson likelihood ratio condition: flag when \\(f_1(\theta)/f_0(\theta) = C_{\text{FP}}/C_{\text{FN}}\\), shifting the boundary toward sensitivity as the missed-detection cost grows relative to false-alarm cost.
 
-The likelihood-ratio formula assumes both \\(H_0\\) and \\(H_1\\) are Gaussian; heavy-tailed sensor noise (vibration transients, electromagnetic interference) shifts the optimal boundary beyond what the Gaussian derivation predicts, so the actual false-negative rate exceeds what the cost ratio implies.
+The closed-form boundaries in this section assume both \\(H_0\\) and \\(H_1\\) are Gaussian. Heavy-tailed sensor noise (vibration transients, electromagnetic interference) moves the optimal boundary away from the Gaussian prediction. At a Gaussian-derived threshold the heavier \\(H_0\\) tail raises the false-positive rate, so the realized error rates no longer match what the cost ratio implies.
 
-**Constraint Set**: Any algorithm implementing the optimal decision rule must satisfy these three resource limits; they rule out batch-processing and unbounded-memory approaches that would otherwise be valid statistical choices.
+**Constraint Set**: Any algorithm implementing the optimal decision rule must satisfy these three resource limits. They rule out batch processing and unbounded-memory approaches that would otherwise be valid statistical choices.
 
 {% katex(block=true) %}
 \begin{aligned}
@@ -417,11 +415,11 @@ g_3: && \theta &\in [\theta_{\min}, \theta_{\max}] && \text{(threshold bounds)}
 (\mu_t, \sigma_t^2) = \left(\alpha x_t + (1-\alpha)\mu_{t-1}, \alpha(x_t - \mu_{t-1})^2 + (1-\alpha)\sigma_{t-1}^2\right)
 {% end %}
 
-EWMA updates take O(1) time (two multiply-adds) and O(1) memory (storing only \\(\mu\\) and \\(\sigma^2\\)); adaptation is automatic through exponential decay with no retraining step.
+EWMA updates take O(1) time (two multiply-adds) and O(1) memory (only \\(\mu\\) and \\(\sigma^2\\) are stored). Adaptation is automatic through exponential decay, with no retraining step.
 
 **Holt-Winters for Seasonal Patterns**
 
-For signals with periodic structure (day/night cycles, shift patterns), Holt-Winters captures level, trend, and seasonality. The three equations below update, respectively, the deseasonalized level \\(L_t\\), the local trend \\(T_t\\), and the seasonal correction \\(S_t\\), each controlled by its own smoothing coefficient (\\(\alpha\\), {% katex() %}\beta_{\text{hw}}{% end %}, {% katex() %}s_{\text{hw}}{% end %}) and a period length \\(p\\). (We write \\(\beta_{\text{hw}}\\) for the trend coefficient rather than bare \\(\beta\\) to distinguish it from the bandwidth asymmetry ratio \\(\beta = B_b/B_l\\) used in the ingress filter later in this article.)
+For signals with periodic structure (day/night cycles, shift patterns), Holt-Winters captures level, trend, and seasonality. The three equations below update, respectively, the deseasonalized level \\(L_t\\), the local trend \\(T_t\\), and the seasonal correction \\(S_t\\), each controlled by its own smoothing coefficient (\\(\alpha\\), {% katex() %}\beta_{\text{hw}}{% end %}, {% katex() %}s_{\text{hw}}{% end %}) and a period length \\(p\\). (The subscript in \\(\beta_{\text{hw}}\\) separates the trend coefficient from the bandwidth asymmetry ratio \\(\beta = B_b/B_l\\) used in the ingress filter later in this article.)
 
 {% katex(block=true) %}
 \begin{aligned}
@@ -435,23 +433,23 @@ S_t &= s_{\mathrm{hw}} (x_t - L_t) + (1 - s_{\mathrm{hw}}) S_{t-p}
 
 Where \\(L_t\\) is level, \\(T_t\\) is trend, \\(S_t\\) is seasonal component, and \\(p\\) is period length.
 
-Holt-Winters updates all three components continuously, requiring O(1) time per observation and O(p) memory to store one period of seasonal factors. The period length \\(p\\) is scenario-specific: {% term(url="@/blog/2026-01-15/index.md#scenario-raven", def="47-drone surveillance swarm; loses backhaul mid-mission and must maintain coordinated operations without command authority") %}RAVEN{% end %} flight telemetry has no meaningful seasonality (\\(p = 1\\); use EWMA instead); {% term(url="@/blog/2026-01-15/index.md#scenario-convoy", def="12-vehicle autonomous ground convoy in contested mountainous terrain; active electronic warfare requires autonomous operation at every command level") %}CONVOY{% end %} uses \\(p = 24\\) hours *(illustrative value)* for communication quality and \\(p = 8\\) hours *(illustrative value)* for engine thermal cycles; {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base; sustains autonomous threat detection under sustained jamming and denied external communications") %}OUTPOST{% end %} uses \\(p = 24\\) hours *(illustrative value)* for solar and thermal cycles and \\(p = 7\\) days *(illustrative value)* for perimeter activity patterns.
+Holt-Winters updates all three components continuously, requiring O(1) time per observation and O(p) memory to store one period of seasonal factors. The period length \\(p\\) depends on the scenario. {% term(url="@/blog/2026-01-15/index.md#scenario-raven", def="47-drone surveillance swarm that loses backhaul mid-mission") %}RAVEN{% end %} flight telemetry has no meaningful seasonality (\\(p = 1\\), so EWMA is the right tool). {% term(url="@/blog/2026-01-15/index.md#scenario-convoy", def="12-vehicle autonomous ground convoy in contested mountain terrain under electronic warfare") %}CONVOY{% end %} uses \\(p = 24\\) hours *(illustrative value)* for communication quality and \\(p = 8\\) hours *(illustrative value)* for engine thermal cycles. {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base, operating under sustained jamming") %}OUTPOST{% end %} uses \\(p = 24\\) hours *(illustrative value)* for solar and thermal cycles and \\(p = 7\\) days *(illustrative value)* for perimeter activity patterns.
 
 **Isolation Forest Sketch for Multivariate**
 
-For multivariate {% term(url="#def-19", def="Per-observation test that classifies sensor readings as normal or anomalous in constant time, running locally on the edge controller without requiring cloud connectivity") %}anomaly detection{% end %} with limited memory, streaming isolation forest assigns each point an anomaly score based on how quickly it can be isolated in a random tree ensemble. The formula below maps expected isolation path length \\(E[h(x)]\\), normalized by the average path length \\(c(n)\\) in a random tree of \\(n\\) points, to a score between 0 and 1, where scores near 1 indicate anomalies that isolate unusually quickly.
+For multivariate {% term(url="#def-19", def="Constant-time local test classifying each sensor reading as normal or anomalous") %}anomaly detection{% end %} with limited memory, streaming isolation forest assigns each point an anomaly score based on how quickly it can be isolated in a random tree ensemble. The formula below maps expected isolation path length \\(E[h(x)]\\), normalized by the average path length \\(c(n)\\) in a random tree of \\(n\\) points, to a score between 0 and 1, where scores near 1 indicate anomalies that isolate unusually quickly.
 
 {% katex(block=true) %}
 \text{Anomaly Score} = 2^{-E[h(x)] / c(n)}
 {% end %}
 
-> Points that are easy to isolate (short path through random trees) score near 1: they stand apart from the crowd and are anomalies. Normal points are hard to isolate (long paths through dense regions) and score near 0.5. The exponential mapping compresses path-length ratios into a 0–1 range regardless of tree depth or dataset size.
+> Points that are easy to isolate (short paths through random trees) score near 1, because they sit apart from the crowd. Normal points take long paths through dense regions and score near 0.5. The exponential mapping compresses path-length ratios into the range 0 to 1 whatever the tree depth or dataset size.
 
 Where \\(h(x)\\) is path length to isolate \\(x\\), and \\(c(n)\\) is average path length in a random tree.
 
-Scoring each new point requires O(log n) time per query and O(t) time per tree build, with \\(O(t \times d)\\) total memory for \\(t\\) trees at depth limit \\(d\\); reservoir sampling updates the tree ensemble online without retraining from scratch.
+Scoring each new point requires O(log n) time per query and O(t) time per tree build, with \\(O(t \times d)\\) total memory for \\(t\\) trees at depth limit \\(d\\). Reservoir sampling updates the tree ensemble online without retraining from scratch.
 
-**Parameter derivation for {% term(url="@/blog/2026-01-15/index.md#scenario-convoy", def="12-vehicle autonomous ground convoy in contested mountainous terrain; active electronic warfare requires autonomous operation at every command level") %}CONVOY{% end %}**:
+**Parameter derivation for {% term(url="@/blog/2026-01-15/index.md#scenario-convoy", def="12-vehicle autonomous ground convoy in contested mountain terrain under electronic warfare") %}CONVOY{% end %}**:
 
 Under assumption set {% katex() %}\mathcal{A}_{IF}{% end %} (memory budget \\(M \leq 32\\)KB, anomaly rate \\(\pi_1 \approx 0.02\\), feature dimension \\(d = 12\\)), the three equations below derive the number of trees \\(t\\), maximum tree depth {% katex() %}d_{\max}{% end %}, and resulting memory footprint \\(M\\) from the stated constraints.
 
@@ -463,25 +461,25 @@ M &= t \times d_{\max} \times d \times 4 \text{ bytes} \approx 19.2\text{KB}
 \end{aligned}
 {% end %}
 
-**Detection rate derivation**: Under {% katex() %}\mathcal{A}_{IF}{% end %}, the formula below lower-bounds the true positive rate as a function of \\(t\\) and {% katex() %}d_{\max}{% end %}; the approximation uses {% katex() %}1-(1-p)^t \geq 1-e^{-pt}{% end %} and evaluates to about 0.18 for these parameters.
+**Detection rate derivation**: Under {% katex() %}\mathcal{A}_{IF}{% end %}, the formula below lower-bounds the true positive rate as a function of \\(t\\) and {% katex() %}d_{\max}{% end %}. The approximation uses {% katex() %}1-(1-p)^t \geq 1-e^{-pt}{% end %} and evaluates to about 0.18 for these parameters.
 
 {% katex(block=true) %}
 \text{TPR} = 1 - \left(1 - \frac{1}{2^{d_{\max}}}\right)^t \geq 1 - e^{-t/2^{d_{\max}}} \approx 0.18
 {% end %}
 
-The bound is loose. It counts only the chance that some tree isolates the point within the depth limit by random splits, and it ignores how far the anomaly sits from the bulk of the data, which is what shortens real isolation paths. It therefore guarantees a floor and leaves the operating detection rate to field validation; lifting the floor itself to 0.85 would take about 486 trees, roughly 187 KB, far beyond the 32 KB budget.
+The bound is loose. It counts only the chance that some tree isolates the point within the depth limit by random splits, and it ignores how far the anomaly sits from the bulk of the data, which is what shortens real isolation paths. It therefore guarantees a floor and leaves the operating detection rate to field validation. Lifting the floor itself to 0.85 would take about 486 trees, roughly 187 KB, far beyond the 32 KB budget.
 
 False positive rate {% katex() %}\text{FPR} = \pi_0 \cdot P(\text{anomaly score} > \theta) \approx 0.05{% end %} *(illustrative value)* for threshold at 95th percentile.
 
 **CUSUM for Change-Point Detection**
 
-When the goal is detecting *when* a change occurred (not just that it occurred), CUSUM provides optimal detection for shifts in mean {{ cite(ref="3", title="Page (1954). Continuous Inspection Schemes") }}. The statistic \\(S_t\\) accumulates evidence of a positive shift above the slack \\(k\\) relative to nominal mean \\(\mu_0\\), resetting to zero whenever evidence goes negative, and triggers an alarm when it exceeds threshold \\(h\\).
+When the goal is to detect *when* a change occurred as well as whether it did, CUSUM provides optimal detection for shifts in mean {{ cite(ref="3", title="Page (1954). Continuous Inspection Schemes") }}. The statistic \\(S_t\\) accumulates evidence of a positive shift above the slack \\(k\\) relative to nominal mean \\(\mu_0\\), resetting to zero whenever evidence goes negative, and triggers an alarm when it exceeds threshold \\(h\\).
 
 {% katex(block=true) %}
 S_t = \max(0, S_{t-1} + x_t - \mu_0 - k)
 {% end %}
 
-> \\(S_t\\) accumulates evidence of a persistent upward shift. Each sample contributes \\(x_t - \mu_0 - k\\): negative when the reading is within the allowable slack \\(k\\), positive when it consistently exceeds it. The \\(\max(0, \cdot)\\) reset forgets evidence when readings return to normal, so CUSUM only alarms when the shift is *sustained*, which makes it ideal for catching slow-onset degradation that EWMA adapts to and misses.
+> \\(S_t\\) accumulates evidence of a persistent upward shift. Each sample contributes \\(x_t - \mu_0 - k\\), which is negative while the reading stays within the slack \\(k\\) and positive when it exceeds it. The \\(\max(0, \cdot)\\) reset forgets evidence when readings return to normal, so CUSUM alarms only on a *sustained* shift. That suits slow-onset degradation, which an EWMA baseline absorbs and misses.
 
 
 where \\(\mu_0\\) is the nominal mean and \\(k\\) is the allowable slack. Alarm when \\(S_t > h\\).
@@ -492,19 +490,19 @@ where \\(\mu_0\\) is the nominal mean and \\(k\\) is the allowable slack. Alarm 
 N_{\text{CUSUM}} = \frac{h}{\delta - k} \quad \text{for } \delta > k
 {% end %}
 
-EWMA with smoothing \\(\alpha\\) detects when {% katex() %}\bar{x}_t{% end %} crosses the control limit {% katex() %}h_{\text{EWMA}} = L \cdot \sigma\sqrt{\alpha/(2-\alpha)}{% end %}. The average run length under \\(H_1\\) (ARL\\(_1\\)) depends on both \\(\delta\\) and \\(\alpha\\) and has no simple closed form; it is computed from Markov chain approximations or simulation. For standard operating parameters (\\(\delta = \sigma\\), \\(\alpha = 0.3\\), control limit \\(L = 2.5\\)), the standard ARL table entry is shown below.
+EWMA with smoothing \\(\alpha\\) detects when {% katex() %}\bar{x}_t{% end %} crosses the control limit {% katex() %}h_{\text{EWMA}} = L \cdot \sigma\sqrt{\alpha/(2-\alpha)}{% end %}. The average run length under \\(H_1\\) (ARL\\(_1\\)) depends on both \\(\delta\\) and \\(\alpha\\) and has no simple closed form. It is computed from a Markov chain approximation or by simulation. For \\(\delta = \sigma\\), \\(\alpha = 0.3\\) and control limit \\(L = 2.5\\), the Markov chain method gives the value below, with an in-control run length of about 113 samples.
 
 {% katex(block=true) %}
-\text{ARL}_1(\text{EWMA}) \approx 12.9 \text{ samples (from standard ARL tables)}
+\text{ARL}_1(\text{EWMA}) \approx 7.5 \text{ samples (Markov chain approximation)}
 {% end %}
 
 **Detection speedup analysis**:
 
-Under assumption {% katex() %}\delta \in [0.5\sigma, 1.5\sigma]{% end %}, {% katex() %}\Delta U_{\text{speed}} \in [1.15, 1.29]{% end %}. The speedup increases with shift magnitude because CUSUM is parameterized for a known step change (\\(k = \delta/2\\) is optimal for shift \\(\delta\\)) while EWMA is a general-purpose smoother not tuned to any specific shift. CUSUM's optimality for step changes (proven by Moustakides, 1986) means it dominates EWMA for the abrupt sensor failure scenario.
+Define the speedup as the ratio of EWMA to CUSUM out-of-control run lengths, with the CUSUM threshold \\(h\\) set so both detectors share the same in-control run length (about 113 samples). With the CUSUM slack tuned to the shift (\\(k = \delta/2\\)), the same Markov chain method gives {% katex() %}\Delta U_{\text{speed}} \in [1.15, 1.53]{% end %} for {% katex() %}\delta \in [0.5\sigma, 1.5\sigma]{% end %}: about 1.53 at \\(0.5\sigma\\), 1.19 at \\(\sigma\\) and 1.15 at \\(1.5\sigma\\). The speedup shrinks as the shift grows. An EWMA with \\(\alpha = 0.3\\) weights recent samples heavily, which already suits large shifts, and the shift-tuned CUSUM gains most on small ones. CUSUM's optimality for a known step change (proven by Moustakides, 1986) is why it leads EWMA for the abrupt sensor failure scenario.
 
 **Error rate derivation**:
 
-With threshold {% katex() %}\theta = z_\alpha \sigma{% end %} where \\(z_\alpha = 2.5\\) *(illustrative value)* and anomaly score {% katex() %}z_t = |x_t - \mu|/\sigma{% end %}, the two-sided normal distribution gives the following false positive and false negative rates; the FNR assumes a shift of {% katex() %}\delta = 4\sigma{% end %} from the anomalous distribution.
+With threshold {% katex() %}\theta = z_\alpha \sigma{% end %} where \\(z_\alpha = 2.5\\) *(illustrative value)* and anomaly score {% katex() %}z_t = |x_t - \mu|/\sigma{% end %}, the two-sided normal distribution gives the following false positive and false negative rates. The FNR assumes a shift of {% katex() %}\delta = 4\sigma{% end %} from the anomalous distribution.
 
 {% katex(block=true) %}
 \begin{aligned}
@@ -513,13 +511,13 @@ With threshold {% katex() %}\theta = z_\alpha \sigma{% end %} where \\(z_\alpha 
 \end{aligned}
 {% end %}
 
-**Detection latency**: EWMA effective memory spans \\(1/\alpha\\) to {% katex() %}(2-\alpha)/\alpha{% end %} observations. For \\(\alpha = 0.3\\) *(illustrative value)*: \\(N \in [3, 5]\\) *(illustrative value)* observations contribute meaningfully to the statistic.
+**Detection latency**: EWMA effective memory spans \\(1/\alpha\\) to {% katex() %}(2-\alpha)/\alpha{% end %} observations. For \\(\alpha = 0.3\\) *(illustrative value)*, about \\(N \in [3, 6]\\) observations contribute meaningfully to the statistic.
 
-{% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base; sustains autonomous threat detection under sustained jamming and denied external communications") %}OUTPOST{% end %} Sensor 47 uses EWMA for primary detection: temperature, motion intensity, battery voltage each tracked independently. Cross-sensor correlation uses a lightweight covariance estimate between Sensor 47 and its mesh neighbors.
+{% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base, operating under sustained jamming") %}OUTPOST{% end %} Sensor 47 uses EWMA for primary detection, tracking temperature, motion intensity and battery voltage independently. Cross-sensor correlation uses a lightweight covariance estimate between Sensor 47 and its mesh neighbors.
 
 ### Adaptive Change-Point Detection: From Static to Kalman-Optimal Baseline
 
-The CUSUM statistic above uses a fixed nominal mean \\(\mu_0\\). Sensor baselines drift in practice: {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base; sustains autonomous threat detection under sustained jamming and denied external communications") %}OUTPOST{% end %} thermal sensors track diurnal temperature cycles, {% term(url="@/blog/2026-01-15/index.md#scenario-convoy", def="12-vehicle autonomous ground convoy in contested mountainous terrain; active electronic warfare requires autonomous operation at every command level") %}CONVOY{% end %} engine metrics shift with load and altitude, and {% term(url="@/blog/2026-01-15/index.md#scenario-raven", def="47-drone surveillance swarm; loses backhaul mid-mission and must maintain coordinated operations without command authority") %}RAVEN{% end %} RF interference patterns change with formation geometry. A stale \\(\mu_0\\) turns baseline drift into a continuous false alarm stream. The fix is to replace the static \\(\mu_0\\) with a Kalman-optimal adaptive estimator that tracks "normal" as it evolves.
+The CUSUM statistic above uses a fixed nominal mean \\(\mu_0\\), and sensor baselines drift in practice. {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base, operating under sustained jamming") %}OUTPOST{% end %} thermal sensors track diurnal temperature cycles. {% term(url="@/blog/2026-01-15/index.md#scenario-convoy", def="12-vehicle autonomous ground convoy in contested mountain terrain under electronic warfare") %}CONVOY{% end %} engine metrics shift with load and altitude, and the {% term(url="@/blog/2026-01-15/index.md#scenario-raven", def="47-drone surveillance swarm that loses backhaul mid-mission") %}RAVEN{% end %} RF interference patterns change with formation geometry. A stale \\(\mu_0\\) turns baseline drift into a continuous stream of false alarms. The fix replaces the static \\(\mu_0\\) with a Kalman-optimal adaptive estimator that tracks "normal" as it evolves.
 
 <span id="def-20"></span>
 **Definition 20** (Adaptive Baseline Estimator). *Given a sensor time series {% katex() %}\{x_t\}{% end %}, the adaptive baseline is the Kalman-optimal estimate of the true instantaneous mean \\(\mu_t\\) under the first-order drift model {{ cite(ref="4", title="Kalman (1960). A New Approach to Linear Filtering and Prediction Problems") }}:*
@@ -554,22 +552,22 @@ z_t^K = \frac{x_t - \hat{\mu}_{t-1}}{\sqrt{\hat{P}_{t|t-1} + R}}
 - {% katex() %}r_{QR} \to 0{% end %}: baseline nearly frozen, correct for very slow drift and wrong for fast environmental shifts
 - {% katex() %}r_{QR} \to 1{% end %}: aggressive tracking that follows rapid changes, with more false alarms during genuine transients
 
-*(Notation: {% katex() %}r_{QR} = Q/R{% end %} is the drift-to-noise ratio used in this adaptive estimator. This is distinct from \\(\rho = T_d/T_s\\), the compute-to-transmit energy ratio defined in [Why Edge Is Not Cloud Minus Bandwidth](@/blog/2026-01-15/index.md)'s Notation Legend.)*
+*(Notation: {% katex() %}r_{QR} = Q/R{% end %} is the drift-to-noise ratio used in this adaptive estimator. This is distinct from \\(\rho = T_d/T_s\\), the compute-to-transmit energy ratio defined in the Notation Legend of [Why Edge Is Not Cloud Minus Bandwidth](@/blog/2026-01-15/index.md).)*
 
-**Connection to EWMA**: The update {% katex() %}\hat{\mu}_t = \hat{\mu}_{t-1} + K_t(x_t - \hat{\mu}_{t-1}){% end %} is structurally identical to the EWMA update {% katex() %}\mu_t = \alpha x_t + (1-\alpha)\mu_{t-1}{% end %}, with \\(K_t\\) in place of \\(\alpha\\). The critical difference: EWMA uses a fixed \\(\alpha\\); the Kalman gain \\(K_t\\) starts large (high initial uncertainty, learns fast) and converges to a smaller steady-state value \\(K_\infty\\) (tracks at the optimal rate for the observed noise level). Fixed-\\(\alpha\\) EWMA is a degenerate Kalman filter with {% katex() %}P_{t-1}{% end %} forced constant at \\(\alpha R/(1-\alpha)\\) every step.
+**Connection to EWMA**: The update {% katex() %}\hat{\mu}_t = \hat{\mu}_{t-1} + K_t(x_t - \hat{\mu}_{t-1}){% end %} is structurally identical to the EWMA update {% katex() %}\mu_t = \alpha x_t + (1-\alpha)\mu_{t-1}{% end %}, with \\(K_t\\) in place of \\(\alpha\\). EWMA keeps \\(\alpha\\) fixed. The Kalman gain \\(K_t\\) starts large while uncertainty is high and converges to a smaller steady-state value \\(K_\infty\\), the optimal rate for the observed noise level. Fixed-\\(\alpha\\) EWMA is a degenerate Kalman filter whose predicted variance {% katex() %}\hat{P}_{t|t-1}{% end %} is forced to \\(\alpha R/(1-\alpha)\\) at every step.
 
-> The adaptive estimator tracks the sensor's "normal" behavior using exponential smoothing. A new reading updates the mean estimate, with the learning rate \\(\alpha_q\\) scaled by how fast the sensor's underlying process drifts: when the process drifts quickly ({% katex() %}\kappa_{\mathrm{drift}}{% end %} large), the estimator adapts quickly to the new baseline. When the process is stable, it adapts slowly, preventing false alarms from random fluctuations around a steady operating point.
+> The adaptive estimator tracks the sensor's "normal" behavior. Each reading updates the mean estimate at a rate set by how fast the underlying process drifts. When the process drifts quickly ({% katex() %}\kappa_{\mathrm{drift}}{% end %} large), the estimator follows the new baseline quickly. When the process is stable, it adapts slowly, so random fluctuations around a steady operating point do not raise false alarms.
 
-> **Empirical status**: The cost ratio {% katex() %}C_{\text{FN}}/C_{\text{FP}} = 3\text{–}10{% end %} and the {% term(url="@/blog/2026-01-15/index.md#scenario-raven", def="47-drone surveillance swarm; loses backhaul mid-mission and must maintain coordinated operations without command authority") %}RAVEN{% end %} example value of 20 are engineering estimates from mission-cost analysis, not statistically derived from field data. The Neyman-Pearson threshold formula is exact given the ratio; the ratio itself requires calibration per deployment. The partition-duration escalation parameter {% katex() %}\gamma_{\text{FN}}{% end %} has no published empirical baseline; treat it as a design choice until validated in integration testing.
+> **Empirical status**: Cost ratios {% katex() %}C_{\text{FN}}/C_{\text{FP}}{% end %} of 3 to 10 and the {% term(url="@/blog/2026-01-15/index.md#scenario-raven", def="47-drone surveillance swarm that loses backhaul mid-mission") %}RAVEN{% end %} example value of 20 are engineering estimates from mission-cost analysis, with no statistical derivation from field data. The Neyman-Pearson threshold formula is exact given the ratio, and the ratio itself requires calibration per deployment. The partition-duration escalation parameter {% katex() %}\gamma_{\text{FN}}{% end %} has no published empirical baseline. Treat it as a design choice until integration testing validates it.
 
-**Compute Profile:** CPU: {% katex() %}O(1){% end %} per sample: four scalar operations (prediction, gain update, state update, variance update). Memory: {% katex() %}O(1){% end %}, a fixed-size state vector and covariance scalar at steady-state gain. The bottleneck at high sample rates is memory bandwidth from sensor DMA, ahead of filter arithmetic.
+**Compute Profile:** CPU is {% katex() %}O(1){% end %} per sample, four scalar operations (prediction, gain update, state update, variance update). Memory is {% katex() %}O(1){% end %}, a fixed-size state vector and covariance scalar. At high sample rates the bottleneck is memory bandwidth from sensor DMA, ahead of filter arithmetic.
 
-> **Analogy:** A hospital monitor tracking a patient's personal baseline vitals: it alerts when you deviate from *your own* normal instead of the population average. A fit patient with a resting heart rate of 48 bpm will not trigger an alarm at 55 bpm; the system learned that 48 is your normal and adjusts its alert window accordingly.
+> **Analogy:** A hospital monitor that tracks a patient's personal baseline alerts on deviations from that patient's normal, whatever the population average. A fit patient with a resting heart rate of 48 bpm does not trigger an alarm at 55 bpm, because the monitor has learned that 48 is normal for this patient.
 
-**Logic:** {% term(url="#def-20", def="Adaptive Baseline Estimator: Kalman-optimal estimate of the instantaneous sensor mean, replacing the fixed EWMA weight with a gain that converges to the process-noise-to-measurement-noise ratio") %}Definition 20{% end %} replaces the EWMA's fixed smoothing weight \\(\alpha\\) with a Kalman gain \\(K_t\\) that starts large (fast learning during warm-up) and converges to \\(K_\infty\\), the optimal steady-state value derived from the ratio \\(Q/R\\) of process noise to measurement noise.
+**Logic:** {% term(url="#def-20", def="Kalman estimate of the drifting sensor mean that replaces the fixed EWMA weight") %}Definition 20{% end %} replaces the EWMA's fixed smoothing weight \\(\alpha\\) with a Kalman gain \\(K_t\\). The gain starts large for fast learning during warm-up and converges to \\(K_\infty\\), the optimal steady-state value set by the ratio \\(Q/R\\) of process noise to measurement noise.
 
 <span id="prop-10"></span>
-**Proposition 10** (Kalman Baseline Convergence Rate). *The Kalman gain sequence {% katex() %}\{K_t\}{% end %} converges geometrically to the steady-state value \\(K_\infty\\), where:*
+**Proposition 5** (Kalman Baseline Convergence Rate). *The Kalman gain sequence {% katex() %}\{K_t\}{% end %} converges geometrically to the steady-state value \\(K_\infty\\), where:*
 
 *The adaptive learning rate settles to the unique value balancing process noise against sensor noise.*
 
@@ -577,23 +575,23 @@ z_t^K = \frac{x_t - \hat{\mu}_{t-1}}{\sqrt{\hat{P}_{t|t-1} + R}}
 P_\infty = \frac{-Q + \sqrt{Q^2 + 4QR}}{2}, \qquad K_\infty = \frac{P_\infty + Q}{P_\infty + Q + R}
 {% end %}
 
-Here {% katex() %}Q_{\text{proc}}{% end %} is the process noise variance and {% katex() %}R_{\text{obs}}{% end %} is the sensor noise variance; a larger ratio {% katex() %}Q_{\text{proc}}/R_{\text{obs}}{% end %} produces a gain closer to 1, meaning the filter trusts new measurements more than its own model.
+Here \\(Q\\) is the process noise variance and \\(R\\) is the sensor noise variance. A larger ratio \\(Q/R\\) produces a gain closer to 1, so the filter trusts new measurements more than its own model.
 
-*For small drift {% katex() %}r_{QR} = Q/R \ll 1{% end %}: {% katex() %}K_\infty \approx \sqrt{r_{QR}}{% end %}: the steady-state gain scales as the square root of the process-to-noise ratio. Convergence to \\(K_\infty\\) is geometric with rate {% katex() %}(1 - K_\infty)^t{% end %} from any initial \\(P_0\\), reaching steady state in approximately \\(1/K_\infty\\) samples.*
+*For small drift {% katex() %}r_{QR} = Q/R \ll 1{% end %}, {% katex() %}K_\infty \approx \sqrt{r_{QR}}{% end %}, so the steady-state gain scales as the square root of the process-to-noise ratio. Near steady state the variance error contracts by the factor {% katex() %}(1 - K_\infty)^2{% end %} per step, and the gain settles within roughly \\(1/K_\infty\\) samples.*
 
-*Proof*: Substitute {% katex() %}P_t = P_{t-1}{% end %} into the Riccati recursion {% katex() %}P_t = R(P_{t-1}+Q)/(P_{t-1}+Q+R){% end %} and solve the resulting quadratic {% katex() %}P_\infty^2 + QP_\infty - QR = 0{% end %}. Convergence rate follows from linearization of the recursion near \\(P_\infty\\). \\(\square\\)
+*Proof*: Substitute {% katex() %}P_t = P_{t-1}{% end %} into the Riccati recursion {% katex() %}P_t = R(P_{t-1}+Q)/(P_{t-1}+Q+R){% end %} and solve the resulting quadratic {% katex() %}P_\infty^2 + QP_\infty - QR = 0{% end %}. The quadratic has one positive root, which is \\(P_\infty\\). The derivative of the recursion at \\(P_\infty\\) is \\((R/(P_\infty+Q+R))^2 = (1-K_\infty)^2 < 1\\), which gives the local geometric rate. \\(\square\\)
 
-**Design consequence**: After a transient of approximately \\(1/K_\infty\\) samples, the false positive rate for the Kalman anomaly score is *exactly* \\(2\Phi(-\theta^\*)\\), with no approximation. The EWMA-based score with fixed \\(\alpha\\) is only asymptotically calibrated and may carry excess false-alarm rate during the warm-up period.
+**Design consequence**: After a transient of approximately \\(1/K_\infty\\) samples, the false positive rate for the Kalman anomaly score is exactly \\(2\Phi(-\theta^\*)\\) when the model holds (Gaussian white noise with known \\(Q\\) and \\(R\\)). The EWMA-based score with fixed \\(\alpha\\) is calibrated only asymptotically and may carry an excess false-alarm rate during warm-up.
 
-**Validity condition (white noise assumption)**: The Kalman gain convergence (Prop 10) and the \\(H_0\\) distribution {% katex() %}z_t^K \sim N(0,1){% end %} both require measurement noise \\(v_t\\) to be approximately i.i.d. Gaussian with stationary variance \\(R\\). Real MEMS sensors violate this: \\(1/f\\) noise dominates below ~1 Hz; variance is temperature-correlated ({% katex() %}R(T) \approx R_0(1 + \beta_T \cdot \Delta T){% end %} for thermistors, where \\(\beta_T\\) is the temperature sensitivity coefficient, distinct from the Holt-Winters trend coefficient \\(\beta_{\text{hw}}\\) above and the bandwidth asymmetry ratio \\(\beta\\) later in this article); aging causes slow \\(R\\) drift.
+**Validity condition (white noise assumption)**: The Kalman gain convergence (Prop 5) and the \\(H_0\\) distribution {% katex() %}z_t^K \sim N(0,1){% end %} both require measurement noise \\(v_t\\) to be approximately i.i.d. Gaussian with stationary variance \\(R\\). Real MEMS sensors violate this. Below about 1 Hz, \\(1/f\\) noise dominates. Variance is temperature-correlated ({% katex() %}R(T) \approx R_0(1 + \beta_T \cdot \Delta T){% end %} for thermistors, where \\(\beta_T\\) is the temperature sensitivity coefficient, distinct from the Holt-Winters trend coefficient \\(\beta_{\text{hw}}\\) above and the bandwidth asymmetry ratio \\(\beta\\) later in this article), and aging causes slow \\(R\\) drift.
 
-The false-alarm guarantee is void if \\(R\\) is off by more than 50% *(threshold: requires accurately calibrated sensor noise variance)*; the actual false-alarm rate scales as {% katex() %}P(|N(0,1)| > \theta \cdot \sqrt{R_{\text{assumed}}/R_{\text{actual}}}){% end %}.
+A miscalibrated \\(R\\) changes the false-alarm rate to {% katex() %}P(|N(0,1)| > \theta \cdot \sqrt{R_{\text{assumed}}/R_{\text{actual}}}){% end %}. At \\(\theta = 2.5\\), an \\(R\\) that is 50% higher than assumed raises the rate from 1.2% to 4.1%. This post treats a 50% error in \\(R\\) as the working limit beyond which the guarantee is void *(threshold: requires accurately calibrated sensor noise variance)*.
 
-**{% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base; sustains autonomous threat detection under sustained jamming and denied external communications") %}OUTPOST{% end %} calibration**: Temperature sensors drift at {% katex() %}\approx 1\,^\circ\text{C}\,\text{day}^{-1}{% end %} *(illustrative value)* with sensor noise {% katex() %}\sigma_{\text{sens}} = 0.1\,^\circ\text{C}{% end %} *(illustrative value)*. At {% katex() %}f_s = 1\,\text{Hz}{% end %} (sensor sampling rate): {% katex() %}Q = (1/86400)^2 \approx 1.3 \times 10^{-10}\,\text{K}^2/\text{sample}{% end %} *(illustrative value)*, \\(R = 0.01\\,\text{K}^2\\) *(illustrative value)*, giving {% katex() %}r_{QR} \approx 1.3 \times 10^{-8}{% end %} *(illustrative value)* and {% katex() %}K_\infty \approx 1.1 \times 10^{-4}{% end %} *(illustrative value)*. Baseline adapts on a timescale of {% katex() %}1/K_\infty \approx 9000\,\text{s} \approx 2.5\,\text{h}{% end %} *(illustrative value)*, slow enough to track seasonal drift without following measurement noise.
+**{% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base, operating under sustained jamming") %}OUTPOST{% end %} calibration**: Temperature sensors drift at {% katex() %}\approx 1\,^\circ\text{C}\,\text{day}^{-1}{% end %} *(illustrative value)* with sensor noise {% katex() %}\sigma_{\text{sens}} = 0.1\,^\circ\text{C}{% end %} *(illustrative value)*. At {% katex() %}f_s = 1\,\text{Hz}{% end %} (sensor sampling rate), {% katex() %}Q = (1/86400)^2 \approx 1.3 \times 10^{-10}\,\text{K}^2/\text{sample}{% end %} *(illustrative value)*, \\(R = 0.01\\,\text{K}^2\\) *(illustrative value)*, giving {% katex() %}r_{QR} \approx 1.3 \times 10^{-8}{% end %} and {% katex() %}K_\infty \approx 1.2 \times 10^{-4}{% end %}. The baseline adapts on a timescale of {% katex() %}1/K_\infty \approx 8600\,\text{s} \approx 2.4\,\text{h}{% end %}, slow enough to track seasonal drift without following measurement noise. This \\(Q\\) squares the per-sample drift step, a working choice that treats the drift as slow and steady. A random walk that spreads 1 °C per day in standard deviation would need \\(Q = 1/86400\\,\text{K}^2\\) per sample, giving \\(K_\infty \approx 0.033\\) and a timescale of about 30 s.
 
-> **Empirical status**: The steady-state formulas for \\(P_\infty\\) and \\(K_\infty\\) are exact given \\(Q\\) and \\(R\\). The {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base; sustains autonomous threat detection under sustained jamming and denied external communications") %}OUTPOST{% end %} drift figure of {% katex() %}1\,^\circ\text{C}\,\text{day}^{-1}{% end %} and \\(R = 0.01\\,\text{K}^2\\) are representative sensor-datasheet values; actual calibration requires pre-deployment measurement. The "50% \\(R\\) misestimation voids the false-alarm guarantee" bound is analytically derived, not empirically measured.
+> **Empirical status**: The steady-state formulas for \\(P_\infty\\) and \\(K_\infty\\) are exact given \\(Q\\) and \\(R\\). The {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base, operating under sustained jamming") %}OUTPOST{% end %} drift figure of {% katex() %}1\,^\circ\text{C}\,\text{day}^{-1}{% end %} and \\(R = 0.01\\,\text{K}^2\\) are representative sensor-datasheet values, and actual calibration requires pre-deployment measurement. The 50% limit on \\(R\\) misestimation is a design threshold read off the false-alarm formula above, with no empirical measurement behind it.
 
-\\(K_\infty\\) and the \\((1-K_\infty)^t\\) convergence rate both assume stationary measurement variance \\(R\\); if temperature or aging drives \\(R\\) beyond 50% of its calibrated value, the steady-state gain is miscalibrated and the false-alarm rate guarantee from the Design Consequence paragraph does not hold until \\(R\\) is re-estimated.
+\\(K_\infty\\) and its convergence rate both assume stationary measurement variance \\(R\\). If temperature or aging moves \\(R\\) more than 50% from its calibrated value, the steady-state gain is miscalibrated, and the false-alarm guarantee of the design consequence above fails until \\(R\\) is re-estimated.
 
 <span id="def-21"></span>
 **Definition 21** (Bayesian Surprise Metric). *The Bayesian Surprise statistic {% katex() %}S_t^K{% end %} is the adaptive-baseline generalization of CUSUM, accumulating Kalman log-likelihood ratios:*
@@ -610,34 +608,32 @@ S_t^K = \max\!\left(0,\; S_{t-1}^K + \Lambda_t^K - \kappa\right)
 
 *and \\(\kappa > 0\\) is the allowance that prevents indefinite accumulation. Alert condition: {% katex() %}S_t^K > h{% end %} for threshold \\(h\\).*
 
-When the Kalman filter tracks a drifting baseline, each day's {% katex() %}\Lambda_t^K{% end %} stays near zero even as the raw sensor mean climbs; the accumulator fires when a genuine anomaly diverges from the tracked trend and stays quiet when the trend itself shifts.
+When the Kalman filter tracks a drifting baseline, each day's {% katex() %}\Lambda_t^K{% end %} stays near zero even as the raw sensor mean climbs. The accumulator fires when a genuine anomaly diverges from the tracked trend and stays quiet when the trend itself shifts.
 
-**Difference from static CUSUM**: The static form {% katex() %}S_t = \max(0, S_{t-1} + x_t - \mu_0 - k){% end %} uses a fixed \\(\mu_0\\). {% term(url="#def-21", def="Bayesian Surprise Metric: per-reading surprise score measuring deviation from the adaptive baseline in standard-deviation units") %}Definition 21{% end %} replaces \\(x_t - \mu_0\\) with {% katex() %}\Lambda_t^K{% end %}, computed from the Kalman innovation {% katex() %}z_t^K{% end %} normalized by the current innovation variance {% katex() %}\hat{P}_{t|t-1} + R{% end %}. When the baseline drifts by \\(5\\,^\circ\text{C}\\) over a season, {% katex() %}\Lambda_t^K \approx 0{% end %} throughout (the Kalman filter tracks the drift), while the static form accumulates \\(S_t \propto 5/\sigma\\), triggering continuous false alarms.
+**Difference from static CUSUM**: The static form {% katex() %}S_t = \max(0, S_{t-1} + x_t - \mu_0 - k){% end %} uses a fixed \\(\mu_0\\). {% term(url="#def-21", def="Kalman-based CUSUM that accumulates log-likelihood ratios against the adaptive baseline") %}Definition 21{% end %} replaces \\(x_t - \mu_0\\) with {% katex() %}\Lambda_t^K{% end %}, computed from the Kalman innovation {% katex() %}z_t^K{% end %} normalized by the current innovation variance {% katex() %}\hat{P}_{t|t-1} + R{% end %}. When the baseline drifts by \\(5\\,^\circ\text{C}\\) over a season, {% katex() %}\Lambda_t^K \approx 0{% end %} throughout because the Kalman filter tracks the drift. The static form accumulates \\(S_t \propto 5/\sigma\\) and raises continuous false alarms.
 
-**Bayesian interpretation**: {% katex() %}S_t^K{% end %} is a discounted accumulation of log Bayes factors {{ cite(ref="5", title="Gelman et al. (2003). Bayesian Data Analysis") }}. An alarm at {% katex() %}S_t^K > h{% end %} corresponds to posterior odds {% katex() %}P(\text{change} \mid x_{1:t})/P(\text{no change}) > e^h{% end %}: the detector declares a change when the Bayesian evidence ratio exceeds \\(e^h\\).
+**Bayesian interpretation**: {% katex() %}S_t^K{% end %} is a reset accumulation of log Bayes factors {{ cite(ref="5", title="Gelman et al. (2003). Bayesian Data Analysis") }}, less the allowance \\(\kappa\\) per step. An alarm at {% katex() %}S_t^K > h{% end %} means that, for the most likely change point, the likelihood ratio of change against no change exceeds \\(e^h\\). Under even prior odds that is the condition {% katex() %}P(\text{change} \mid x_{1:t})/P(\text{no change}) > e^h{% end %}.
 
 <span id="prop-11"></span>
-**Proposition 11** (Sensor Death Override Condition). *The Brownian diffusion confidence interval ({% term(url="#prop-14", def="Maximum Useful Staleness: bound on gossip record age beyond which stale data increases the false-positive rate faster than fresh gossip would decrease it") %}Proposition 14{% end %}) is derived under the assumption that the sensor innovation {% katex() %}z_t^K{% end %} is {% katex() %}\mathcal{N}(0,1){% end %}. Two sensor death modes violate this assumption in opposite directions; both are detected by the sample chi-squared statistic over window \\(w\\):*
-
-*A stuck or exploding sensor is caught by checking whether recent innovation variance is too small or too large.*
+**Sensor death override condition.** The diffusion confidence interval of the {% term(url="#prop-14", def="Observation age at which the diffusion confidence interval reaches the decision precision") %}maximum useful staleness bound{% end %} relies on a live sensor whose innovation {% katex() %}z_t^K{% end %} is {% katex() %}\mathcal{N}(0,1){% end %}. Two sensor death modes break this in opposite directions, and the sample chi-squared statistic over a window of \\(w\\) samples catches both. A stuck or exploding sensor shows recent innovation variance that is too small or too large.
 
 {% katex(block=true) %}
 \chi^2_w(t) = \frac{1}{w} \sum_{s=t-w+1}^{t} \left(z_s^K\right)^2
 {% end %}
 
-*Under \\(H_0\\) (alive sensor): {% katex() %}\mathbb{E}[\chi^2_w] = 1{% end %}. The diffusion model is overridden, and the node is flagged P_CRITICAL regardless of staleness, whenever:*
+Under \\(H_0\\) (alive sensor), {% katex() %}\mathbb{E}[\chi^2_w] = 1{% end %}. The diffusion model is overridden, and the node is flagged P_CRITICAL regardless of staleness, whenever:
 
 {% katex(block=true) %}
 \chi^2_w(t) \notin [\delta_{\text{flat}},\; \delta_{\text{noise}}]
 {% end %}
 
-*Failure modes detected:*
-- *{% katex() %}\chi^2_w < \delta_{\text{flat}}{% end %}*: **Flatline death**: sensor stuck at constant value, innovations collapse to zero. The diffusion model produces an artificially narrow CI suggesting high confidence, but the reading is uninformative.
-- *{% katex() %}\chi^2_w > \delta_{\text{noise}}{% end %}*: **Noise death**: sensor producing random garbage, innovations explode. The diffusion model produces a wide CI suggesting uncertainty, but the reading is adversarially misleading.
+Failure modes detected:
+- {% katex() %}\chi^2_w < \delta_{\text{flat}}{% end %}, **flatline death**: the sensor is stuck at a constant value and its innovations collapse to zero. The diffusion model produces an artificially narrow CI that suggests high confidence, while the reading carries no information.
+- {% katex() %}\chi^2_w > \delta_{\text{noise}}{% end %}, **noise death**: the sensor produces random garbage and its innovations explode. The diffusion model produces a wide CI that reads as genuine uncertainty, while the reading itself is misleading.
 
-*Proof*: Under \\(H_0\\), {% katex() %}z_s^K \overset{\text{i.i.d.}}{\sim} \mathcal{N}(0,1){% end %} asymptotically ({% term(url="#prop-10", def="Kalman Baseline Convergence Rate: adaptive EWMA baseline converges to the true mean within a target tolerance in a number of steps proportional to the inverse drift rate") %}Proposition 10{% end %}), so {% katex() %}w \cdot \chi^2_w \sim \chi^2_w{% end %} (chi-squared with \\(w\\) degrees of freedom). For window \\(w = 30\\): {% katex() %}P(\chi^2_{30}/30 < 0.1) = P(\chi^2_{30} < 3) \approx 8 \times 10^{-11}{% end %} and {% katex() %}P(\chi^2_{30}/30 > 10) = P(\chi^2_{30} > 300) \approx 3 \times 10^{-46}{% end %}, so false override rates are negligible. \\(\square\\)
+The false-override rate is negligible. Under \\(H_0\\), {% katex() %}z_s^K \overset{\text{i.i.d.}}{\sim} \mathcal{N}(0,1){% end %} asymptotically ({% term(url="#prop-10", def="Kalman gain converges geometrically to a steady state set by process and sensor noise") %}Proposition 5{% end %}), so {% katex() %}w \cdot \chi^2_w \sim \chi^2_w{% end %} (chi-squared with \\(w\\) degrees of freedom). For window \\(w = 30\\): {% katex() %}P(\chi^2_{30}/30 < 0.1) = P(\chi^2_{30} < 3) \approx 8 \times 10^{-11}{% end %} and {% katex() %}P(\chi^2_{30}/30 > 10) = P(\chi^2_{30} > 300) \approx 3 \times 10^{-46}{% end %}.
 
-**Calibration**: Set {% katex() %}\delta_{\text{flat}} = 0.1{% end %} *(illustrative value)*, {% katex() %}\delta_{\text{noise}} = 10{% end %} *(illustrative value)*, {% katex() %}w = \max(30, \tau_{\max} \cdot f_s){% end %} (\\(\tau_\text{max}\\) is the Maximum Useful Staleness bound, formally derived at {% term(url="#prop-14", def="Maximum Useful Staleness: the age beyond which an observation's uncertainty has grown too wide to distinguish normal from anomalous, derived from Brownian diffusion volatility and required decision precision") %}Proposition 14{% end %} later in this article; a provisional calibration value of {% katex() %}\tau_\text{max} = 45\,\text{s}{% end %} is used here for OUTPOST parameters), where \\(f_s\\) is the sensor sampling rate in Hz. The window must span at least {% katex() %}\tau_{\max}{% end %} seconds (Prop 14) to ensure the chi-squared test has power against slow-onset flatline failures.
+**Calibration**: Set {% katex() %}\delta_{\text{flat}} = 0.1{% end %} *(illustrative value)*, {% katex() %}\delta_{\text{noise}} = 10{% end %} *(illustrative value)*, {% katex() %}w = \max(30, \tau_{\max} \cdot f_s){% end %} where \\(f_s\\) is the sensor sampling rate in Hz and \\(\tau_\text{max}\\) is the {% term(url="#prop-14", def="Observation age at which the diffusion confidence interval reaches the decision precision") %}maximum useful staleness bound{% end %} derived later in this article. A provisional value of {% katex() %}\tau_\text{max} = 45\,\text{s}{% end %} is used here for OUTPOST. The window must span at least {% katex() %}\tau_{\max}{% end %} seconds so that the chi-squared test has power against slow-onset flatline failures.
 
 | Failure mode | \\(\chi^2_w(t)\\) signature | CI behavior | Override effect |
 | :--- | :--- | :--- | :--- |
@@ -645,39 +641,39 @@ When the Kalman filter tracks a drifting baseline, each day's {% katex() %}\Lamb
 | Flatline death | \\(\to 0\\) | Falsely narrow (high false confidence) | Flags P_CRITICAL |
 | Noise death | \\(\gg 1\\) | Wide but misleading | Flags P_CRITICAL |
 
-**{% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base; sustains autonomous threat detection under sustained jamming and denied external communications") %}OUTPOST{% end %} scenario**: In the 127-sensor perimeter mesh, flatline and noise deaths are taken as the two most common hardware failure modes in the scenario, making this chi-squared override the primary health guard for sensor trust decisions.
+**{% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base, operating under sustained jamming") %}OUTPOST{% end %} scenario**: Flatline and noise deaths are taken as the two most common hardware failure modes in the 127-sensor mesh. The chi-squared override is therefore the primary health guard for sensor trust decisions.
 
-> **Empirical status**: The thresholds {% katex() %}\delta_{\text{flat}} = 0.1{% end %} and {% katex() %}\delta_{\text{noise}} = 10{% end %} and window \\(w = 30\\) are analytically justified by chi-squared tail probabilities (\\(<10^{-10}\\) false-override rate). The claim that flatline and noise deaths dominate {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base; sustains autonomous threat detection under sustained jamming and denied external communications") %}OUTPOST{% end %} failure modes is a scenario illustration, not a measured failure-mode frequency from field data.
+> **Empirical status**: The thresholds {% katex() %}\delta_{\text{flat}} = 0.1{% end %} and {% katex() %}\delta_{\text{noise}} = 10{% end %} and window \\(w = 30\\) follow from chi-squared tail probabilities (false-override rate below \\(10^{-10}\\)). The claim that flatline and noise deaths dominate {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base, operating under sustained jamming") %}OUTPOST{% end %} failure modes is a scenario illustration, with no measured failure-mode frequency behind it.
 
-The chi-squared tail probabilities in the proof assume \\(z_t^K \overset{\text{i.i.d.}}{\sim} \mathcal{N}(0,1)\\), which holds only after the Kalman gain has converged (Proposition 10); during warm-up, the chi-squared statistic is inflated, so the override fires with higher probability than the \\(<10^{-10}\\) bound implies.
+The chi-squared tail probabilities in the proof assume \\(z_t^K \overset{\text{i.i.d.}}{\sim} \mathcal{N}(0,1)\\), which holds only after the Kalman gain has converged (Proposition 5). During warm-up the chi-squared statistic is inflated, so the override fires more often than the \\(10^{-10}\\) bound implies.
 
 The minimum viable sensor set required for continued operation, and the transition to reduced capability as the P_CRITICAL count grows, are questions this post leaves open.
 
 ### Optional: Game-Theoretic Extension: Adversarial Threshold Selection
 
-{% term(url="#prop-9", def="Optimal Anomaly Threshold: minimizes total misclassification cost by balancing false-positive and false-negative penalties") %}Proposition 9{% end %} derives \\(\theta^\*\\) against a non-strategic anomaly distribution. An adversary who controls a compromised sensor (as in the {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base; sustains autonomous threat detection under sustained jamming and denied external communications") %}OUTPOST{% end %} scenario) can output {% katex() %}z_t = \theta^* - \varepsilon{% end %} continuously, evading detection with zero effort. The correct defense is a **randomized threshold**, the Nash equilibrium of the inspection game.
+{% term(url="#prop-9", def="Cost-optimal threshold where the likelihood ratio equals the ratio of error costs") %}Proposition 4{% end %} derives \\(\theta^\*\\) against a non-strategic anomaly distribution. An adversary who controls a compromised sensor (as in the {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base, operating under sustained jamming") %}OUTPOST{% end %} scenario) can output {% katex() %}z_t = \theta^* - \varepsilon{% end %} continuously and evade detection with no effort. The defense is a **randomized threshold**, the Nash equilibrium of the inspection game.
 
-**Inspection game**: Inspector selects threshold \\(\theta\\) (possibly mixed strategy \\(\pi(\theta)\\)); evader selects signal pattern {% katex() %}a \in \mathcal{U}{% end %} to minimize detection probability.
+**Inspection game**: The inspector selects a threshold \\(\theta\\), possibly by a mixed strategy \\(\pi(\theta)\\), and the evader selects a signal pattern {% katex() %}a \in \mathcal{U}{% end %} to minimize detection probability.
 
-At the Nash equilibrium \\((\pi^\*, a^\*)\\), the inspector is indifferent over all thresholds in the support of \\(\pi^\*\\), and the evader is indifferent over all evasion strategies. The equation below states the equilibrium condition: the mixed threshold strategy \\(\pi^\*(\theta)\\) must produce the same expected detection probability against every evasion action \\(a\\) the adversary might choose, so the adversary gains nothing by switching strategies.
+At the Nash equilibrium \\((\pi^\*, a^\*)\\), the inspector is indifferent over all thresholds in the support of \\(\pi^\*\\), and the evader is indifferent over all evasion strategies. In the equilibrium condition below, the mixed threshold strategy \\(\pi^\*(\theta)\\) yields the same expected detection probability against every evasion action \\(a\\), so the adversary gains nothing by switching.
 
 {% katex(block=true) %}
 \int_{\theta} P(\text{detect} \mid \theta, a) \, \pi^*(\theta) \, d\theta = \text{const} \quad \forall a \in \mathcal{U}
 {% end %}
 
-> A fixed threshold of \\(\theta^\* = 2.5\sigma\\) is an open invitation: an adversary-controlled sensor need only output exactly \\(2.4\sigma\\) indefinitely. Using a *randomized* threshold drawn fresh each round forces the adversary to erase any calibration advantage: they cannot tune their evasion signal to a moving target. The Nash equilibrium mixes over a range of thresholds so that every evasion strategy faces the same expected detection probability, closing the calibration exploit entirely.
+> A fixed threshold of \\(\theta^\* = 2.5\sigma\\) is an open invitation, because an adversary-controlled sensor need only output \\(2.4\sigma\\) indefinitely. A *randomized* threshold drawn fresh each round removes the fixed target the evasion signal was tuned to. The equilibrium mixes over a range of thresholds so that every evasion strategy faces the same expected detection probability, and calibrating to one threshold no longer pays.
 
-**Cross-sensor defense**: For the {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base; sustains autonomous threat detection under sustained jamming and denied external communications") %}OUTPOST{% end %} mesh, cross-sensor consistency (checking whether sensor \\(i\\)'s report is consistent with what \\(i\\)'s neighbors' models predict) defeats the threshold-calibration attack, since exploiting it requires simultaneous compromise of multiple sensors.
+**Cross-sensor defense**: For the {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base, operating under sustained jamming") %}OUTPOST{% end %} mesh, cross-sensor consistency checks sensor \\(i\\)'s report against what the models of its neighbors predict. It blunts the threshold-calibration attack, because evading it requires compromising several neighboring sensors at once.
 
-**Practical implication**: In adversarial settings, draw {% katex() %}\theta_t \sim \pi^*{% end %} fresh each detection round rather than using a fixed \\(\theta^\*\\). For {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base; sustains autonomous threat detection under sustained jamming and denied external communications") %}OUTPOST{% end %}'s 127-sensor mesh, cross-sensor consistency checks are the primary {% term(url="#def-27", def="Node that deviates arbitrarily from the protocol: it sends false data, drops messages, or colludes with other compromised nodes to corrupt shared state") %}Byzantine{% end %} detection layer; randomized thresholds are a secondary defense for individual sensor evaluation.
+**Practical implication**: In adversarial settings, draw a fresh {% katex() %}\theta_t \sim \pi^*{% end %} each detection round. In the 127-sensor {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base, operating under sustained jamming") %}OUTPOST{% end %} mesh, cross-sensor consistency checks are the primary {% term(url="#def-27", def="Node that may deviate arbitrarily from the protocol") %}Byzantine{% end %} detection layer. Randomized thresholds are a secondary defense for individual sensor evaluation.
 
 ### Distinguishing Failure Modes
 
 Detection answers "is something wrong?" Diagnosis answers "what is wrong?"
 
-For Sensor 47's silence, the fusion node must distinguish four failure modes. Sensor hardware failure shows gradual degradation before silence (increasing noise, drifting calibration) with neighboring sensors unaffected and unusual power consumption before failure. Communication failure shows abrupt silence with no prior degradation, multiple sensors in the same mesh region affected, and common relay nodes degraded. Environmental occlusion affects specific sensor types (e.g., optical but not acoustic) in a geographic pattern (flooding, debris) with intermittent function as conditions change. Adversarial action shows precise silence with no RF emissions, a tactical pattern (sensors on approach path silenced), and timing coordinated with other events.
+For Sensor 47's silence, the fusion node must distinguish four failure modes. Sensor hardware failure shows gradual degradation before silence (increasing noise, drifting calibration) with neighboring sensors unaffected and unusual power consumption before failure. Communication failure shows abrupt silence with no prior degradation, multiple sensors in the same mesh region affected, and common relay nodes degraded. Environmental occlusion affects specific sensor types (optical but not acoustic, for example) in a geographic pattern (flooding, debris) with intermittent function as conditions change. Adversarial action shows precise silence with no RF emissions, a tactical pattern (sensors on approach path silenced), and timing coordinated with other events.
 
-The fusion node maintains **causal models** for each failure mode. Given observed evidence \\(E\\), the formula below applies Bayes' theorem to compute the posterior probability of each candidate cause, combining the prior likelihood of that failure mode with the likelihood of observing the evidence given that cause.
+The fusion node maintains **causal models** for each failure mode. Given observed evidence \\(E\\), the formula below applies Bayes' theorem to compute the posterior probability of each candidate cause, combining the prior probability of that failure mode with the likelihood of observing the evidence given that cause.
 
 {% katex(block=true) %}
 P(\text{cause} | E) = \frac{P(E | \text{cause}) \cdot P(\text{cause})}{P(E)}
@@ -685,9 +681,9 @@ P(\text{cause} | E) = \frac{P(E | \text{cause}) \cdot P(\text{cause})}{P(E)}
 
 Priors {% katex() %}P(\text{cause}){% end %} come from historical failure rates. Likelihoods {% katex() %}P(E | \text{cause}){% end %} come from the signature patterns.
 
-For Sensor 47, the abrupt silence with no degradation weights against hardware failure; neighbors functioning normally weights against communication failure; a single sensor affected weights against environmental occlusion; and its location on the approach path weights toward adversarial action.
+For Sensor 47, the abrupt silence with no degradation weighs against gradual hardware failure. Neighbors functioning normally weigh against communication failure, and a single affected sensor weighs against environmental occlusion. Its location on the approach path weighs toward adversarial action.
 
-The diagnosis is probabilistic. Self-measurement provides confidence levels, short of ground truth.
+The diagnosis is probabilistic: self-measurement yields confidence levels and never ground truth.
 
 ### Machine Learning Approaches for Edge Anomaly Detection
 
@@ -695,9 +691,9 @@ ML extends detection to multivariate anomalies under edge constraints (<1MB mode
 
 **Lightweight Autoencoder for Multivariate Anomaly Detection**
 
-Autoencoders learn to compress and reconstruct normal behavior; anomalies produce high reconstruction error.
+Autoencoders learn to compress and reconstruct normal behavior, so anomalies produce high reconstruction error.
 
-Architecture for edge deployment; the bottleneck at the latent layer (dim=3) forces the encoder to discard information that cannot be recovered by the decoder, so reconstruction error is high precisely when the input lies outside the learned normal manifold.
+In the edge architecture below, the bottleneck at the latent layer (dim=3) forces the encoder to discard information that cannot be recovered by the decoder, so reconstruction error is high precisely when the input lies outside the learned normal manifold.
 
 {% mermaid() %}
 graph LR
@@ -721,7 +717,7 @@ graph LR
 
 > **Read the diagram**: Sensor readings enter as a 12-dimensional vector. The encoder compresses them through layers of decreasing width down to a 3-number latent summary (highlighted). The decoder then tries to reconstruct the original 12 values from those 3 numbers alone. When the system operates normally, reconstruction is accurate and the error is small. When something is wrong, the decoder cannot recover the anomalous pattern, and the reconstruction error becomes the anomaly score.
 
-For {% term(url="@/blog/2026-01-15/index.md#scenario-convoy", def="12-vehicle autonomous ground convoy in contested mountainous terrain; active electronic warfare requires autonomous operation at every command level") %}CONVOY{% end %} (12-sensor vehicle telemetry), the model takes a 12-dimensional input (engine temp, oil pressure, RPM, coolant, transmission temp, brake pressure, fuel flow, battery voltage, alternator output, exhaust temp, vibration, GPS quality), passes it through the {% katex() %}12 \to 8 \to 4 \to 3 \to 4 \to 8 \to 12{% end %} architecture, totaling {% katex() %}12\times8 + 8\times4 + 4\times3 + 3\times4 + 4\times8 + 8\times12 = 280{% end %} weights, 280 bytes *(illustrative value)* when quantized to INT8, with inference requiring 280 multiply-adds at under 0.1 ms *(illustrative value)* on ARM Cortex-M4.
+For {% term(url="@/blog/2026-01-15/index.md#scenario-convoy", def="12-vehicle autonomous ground convoy in contested mountain terrain under electronic warfare") %}CONVOY{% end %} (12-sensor vehicle telemetry), the model takes a 12-dimensional input: engine temp, oil pressure, RPM, coolant, transmission temp, brake pressure, fuel flow, battery voltage, alternator output, exhaust temp, vibration and GPS quality. It passes the input through the {% katex() %}12 \to 8 \to 4 \to 3 \to 4 \to 8 \to 12{% end %} architecture, totaling {% katex() %}12\times8 + 8\times4 + 4\times3 + 3\times4 + 4\times8 + 8\times12 = 280{% end %} weights. That is 280 bytes when quantized to INT8. Inference takes 280 multiply-adds, under 0.1 ms *(illustrative value)* on an ARM Cortex-M4.
 
 The anomaly score for input \\(x\\) is the squared reconstruction error \\(\|x - \hat{x}\|^2\\) normalized by the baseline variance {% katex() %}\sigma^2_{\text{baseline}}{% end %} estimated from validation data, so that a score near 1 indicates normal behavior and scores well above 1 indicate anomaly.
 
@@ -731,9 +727,11 @@ The anomaly score for input \\(x\\) is the squared reconstruction error \\(\|x -
 
 where {% katex() %}\hat{x} = \text{Decoder}(\text{Encoder}(x)){% end %} and {% katex() %}\sigma^2_{\text{baseline}}{% end %} is computed from validation data.
 
-The edge autoencoder is trained offline on historical normal data with INT8 quantization-aware training to avoid accuracy loss under fixed-point arithmetic. Detection threshold calibration occurs on-device from the first 1000 observations *(illustrative value)* after the model is active. This is an operational constant instead of a design parameter, because the ambient noise floor and sensor characteristics are only fully observable in-deployment.
+The edge autoencoder is trained offline on historical normal data with INT8 quantization-aware training to avoid accuracy loss under fixed-point arithmetic. Detection threshold calibration occurs on-device from the first 1000 observations *(illustrative value)* after the model is active. The threshold is therefore an operational constant set in the field, because the ambient noise floor and sensor characteristics are only fully observable in-deployment.
 
-**Performance bounds** (derived from model capacity analysis): Under assumption set {% katex() %}\mathcal{A}_{perf}{% end %} (anomaly distribution \\(P_1\\) separable from normal \\(P_0\\) with overlap \\(\epsilon\\), model capacity \\(C_m\\), sample complexity \\(n\\)), the table below gives worst-case precision and recall bounds, per-inference computational complexity, memory footprint, and drift protection mechanism for each edge-viable detector family.
+**Performance bounds** (derived from model capacity analysis): Assumption set {% katex() %}\mathcal{A}_{perf}{% end %} takes an anomaly distribution \\(P_1\\) separable from normal \\(P_0\\) with overlap \\(\epsilon\\), model capacity \\(C_m\\) and sample complexity \\(n\\). Under it, the table below gives worst-case precision and recall bounds, per-inference complexity, memory footprint and drift protection for each edge-viable detector family.
+
+<div class="illustrative">
 
 | Method | Precision Bound | Recall Bound | Complexity | Memory | Drift Protection |
 | :--- | :--- | :--- | :--- | ---: | :--- |
@@ -743,7 +741,9 @@ The edge autoencoder is trained offline on historical normal data with INT8 quan
 | One-Class SVM | \\(1 - \nu\\) | {% katex() %}1 - \text{VC}(d)/(n\nu){% end %} | \\(O(d)\\) | 20 bytes | {% katex() %}\lambda_{\text{reg}} + \rho(\mathbf{J}_w) < 1{% end %} |
 | Ensemble | {% katex() %}\max(P_i) + \delta_{\text{ensemble}}{% end %} | {% katex() %}1 - \prod(1-R_i){% end %} | {% katex() %}O(\sum C_i){% end %} | 916 bytes | Component-wise drift checks |
 
-**Utility improvement of autoencoder over EWMA**: The net utility gain \\(\Delta U\\) decomposes into a precision improvement term (joint detection catches more true positives per alarm) minus a recall-reciprocal term penalizing the relative miss rate of each detector weighted by the false-negative cost {% katex() %}C_{\text{FN}}{% end %}.
+</div>
+
+**Utility improvement of autoencoder over EWMA**: The net utility gain \\(\Delta U\\) decomposes into a precision improvement term, since joint detection catches more true positives per alarm, minus a recall-reciprocal term. The second term penalizes each detector's relative miss rate, weighted by the false-negative cost {% katex() %}C_{\text{FN}}{% end %}.
 
 {% katex(block=true) %}
 \Delta U = U_{\text{AE}} - U_{\text{EWMA}} = (P_{\text{AE}} - P_{\text{EWMA}}) \cdot V_{\text{TP}} - (R_{\text{AE}}^{-1} - R_{\text{EWMA}}^{-1}) \cdot C_{\text{FN}}
@@ -759,34 +759,34 @@ Beyond detection, classification identifies *which* failure mode is occurring. T
 P(\text{failure\_type} | \text{anomaly\_vector}) = \text{softmax}(W_2 \cdot \text{ReLU}(W_1 \cdot x + b_1) + b_2)
 {% end %}
 
-The {% term(url="@/blog/2026-01-15/index.md#scenario-raven", def="47-drone surveillance swarm; loses backhaul mid-mission and must maintain coordinated operations without command authority") %}RAVEN{% end %} failure classifier takes an 8-dimensional anomaly feature vector (motor currents, IMU residuals, GPS error, battery voltage deviation), classifies into 5 output classes (motor degradation, sensor drift, communication fault, power issue, unknown) through an {% katex() %}8 \to 6 \to 5{% end %} architecture, with {% katex() %}8\times6 + 6\times5 = 78{% end %} weights totaling 78 bytes in INT8.
+The {% term(url="@/blog/2026-01-15/index.md#scenario-raven", def="47-drone surveillance swarm that loses backhaul mid-mission") %}RAVEN{% end %} failure classifier takes an 8-dimensional anomaly feature vector (motor currents, IMU residuals, GPS error, battery voltage deviation). It assigns one of 5 classes (motor degradation, sensor drift, communication fault, power issue, unknown) through an {% katex() %}8 \to 6 \to 5{% end %} architecture, with {% katex() %}8\times6 + 6\times5 = 78{% end %} weights totaling 78 bytes in INT8.
 
-**Classification accuracy bound**: The bound below gives the minimum guaranteed classification accuracy as a function of the number of fault classes \\(K\\) (distinct from the Kalman gain \\(K_t\\) in this article), the VC dimension of the hidden layer {% katex() %}\text{VC}(h){% end %}, the training sample count \\(n\\), and the confidence parameter \\(\delta\\).
+**Classification accuracy bound**: The bound below gives the minimum guaranteed classification accuracy. Its inputs are the number of fault classes \\(K\\) (distinct from the Kalman gain \\(K_t\\)), the VC dimension of the hidden layer {% katex() %}\text{VC}(h){% end %}, the training sample count \\(n\\) and the confidence parameter \\(\delta\\).
 
 {% katex(block=true) %}
 \text{Accuracy} \geq 1 - \frac{K \cdot \text{VC}(h)}{n} - \sqrt{\frac{\ln(1/\delta)}{2n}}
 {% end %}
 
-For sufficient training samples (\\(n > 100 \cdot K\\) *(illustrative value)*) and well-separated failure modes, the lower bound exceeds \\(0.9\\).
+The bound clears \\(0.9\\) only when \\(n\\) is large against \\(K \cdot \text{VC}(h)\\). At \\(K = 5\\) and \\(\delta = 0.05\\), taking \\(\text{VC}(h)\\) near the 78 weights of this network calls for about 5,000 labeled samples. With \\(n = 100 \cdot K = 500\\) it holds only if \\(\text{VC}(h)\\) is below about 5, so treat the bound as a sizing guide for the training set.
 
-> **Diagnosis-to-action mapping.** Classification without a prescribed response is observational theater. Each fault class maps directly to a prescribed autonomic action; without this mapping, the classifier is inert.
+> **Diagnosis-to-action mapping.** Classification without a prescribed response is observational theater. Each fault class therefore maps directly to a prescribed autonomic action.
 
-**Fault class to autonomic action.** Priority order for simultaneous faults: Power issue > Communication fault > Motor degradation > Sensor drift > Unknown. The highest-priority fault's prescribed action governs the current MAPE-K tick; lower-severity actions are deferred to the next tick, preventing action thrashing.
+**Fault class to autonomic action.** Priority order for simultaneous faults: Power issue > Communication fault > Motor degradation > Sensor drift > Unknown. The highest-priority fault's prescribed action governs the current MAPE-K tick. Lower-severity actions wait for the next tick, which prevents action thrashing.
 
 | Fault class | Immediate action | Autonomic consequence |
 |-------------|-----------------|----------------------|
 | Motor degradation | Reduce mission authority | Fall back to L2 degraded-operation behavior |
 | Sensor drift | Reweight sensor to 50% confidence in aggregation | Escalate gossip priority for this metric |
-| Communication fault | Increase retry window for peer contacts | Assume local isolation; do not propagate stale data |
+| Communication fault | Increase retry window for peer contacts | Assume local isolation and do not propagate stale data |
 | Power issue | Trigger load shedding | Enter L1 capability level |
-| Unknown | Enter Safety Mode | Freeze actuator outputs; await self-test pass on two consecutive MAPE-K ticks |
-| Multiple faults simultaneously | Apply highest-severity action above; defer lower-severity actions to next tick | Priority order as above |
+| Unknown | Enter Safety Mode | Freeze actuator outputs and await a self-test pass on two consecutive MAPE-K ticks |
+| Multiple faults simultaneously | Apply the highest-priority action above and defer the others to the next tick | Priority order as above |
 
 > Safety Mode entry (Unknown fault class) persists until two consecutive MAPE-K ticks pass with all signals within normal thresholds and no new anomalies detected.
 
 **One-Class SVM for Novelty Detection**
 
-When anomalies are rare and diverse, one-class SVM learns the boundary of normal behavior. The objective below finds the weight vector \\(w\\) and margin \\(\rho\\) that enclose the training data as tightly as possible, with the hyperparameter \\(\nu \in (0,1)\\) bounding the fraction of training points allowed outside the boundary and \\(\phi(x_i)\\) the feature mapping for point \\(x_i\\). (\\(\rho\\) here is the SVM margin hyperparameter. Later in this article \\(\rho(\cdot)\\) denotes spectral radius of the weight-update Jacobian, \\(\rho_i[j]\\) denotes the gossip observation-age tracker, and \\(\rho_{\text{max}}\\) denotes the anti-flood rate ceiling; subscripts and function notation differentiate all four at every occurrence.)
+When anomalies are rare and diverse, one-class SVM learns the boundary of normal behavior. The objective below finds the weight vector \\(w\\) and margin \\(\rho\\) that enclose the training data as tightly as possible, with the hyperparameter \\(\nu \in (0,1)\\) bounding the fraction of training points allowed outside the boundary and \\(\phi(x_i)\\) the feature mapping for point \\(x_i\\). (\\(\rho\\) here is the SVM margin hyperparameter. Later in this article \\(\rho(\cdot)\\) denotes spectral radius of the weight-update Jacobian, \\(\rho_i[j]\\) denotes the gossip observation-age tracker, and \\(\rho_{\text{max}}\\) denotes the anti-flood rate ceiling. Subscripts and function notation tell the four apart.)
 
 {% katex(block=true) %}
 \min_{w, \rho} \frac{1}{2}\|w\|^2 - \rho + \frac{1}{\nu n} \sum_{i=1}^{n} \max(0, \rho - w^T \phi(x_i))
@@ -809,7 +809,7 @@ This 5-dimensional feature space captures statistical summaries, enabling effici
 \nabla_w \mathcal{L}_{\text{reg}} = \frac{\partial \mathcal{L}}{\partial w} + \lambda_{\text{reg}} \cdot (w_t - w_0)
 {% end %}
 
-where {% katex() %}\lambda_{\text{reg}} = \alpha \cdot \|x_t - x_{t-1}\|^2{% end %} scales with local input variation as an edge-practical proxy for distributional shift. (This is a point-to-point heuristic; a sliding-window variance estimate is more robust when compute permits.)
+where {% katex() %}\lambda_{\text{reg}} = \alpha \cdot \|x_t - x_{t-1}\|^2{% end %} scales with local input variation as an edge-practical proxy for distributional shift. (This is a point-to-point heuristic. A sliding-window variance estimate is steadier when compute permits.)
 
 **Jacobian stability check**: Define the weight update map {% katex() %}\Phi: w_{t-1} \mapsto w_t = w_{t-1} - \eta \nabla_w \mathcal{L}_{\text{reg}}(w_{t-1}){% end %}. Its Jacobian is {% katex() %}\mathbf{J}_w = I - \eta H_{\text{reg}}{% end %}, where {% katex() %}H_{\text{reg}} = \partial^2\mathcal{L}/\partial w^2 + \lambda_{\text{reg}} I{% end %} is the regularized Hessian. The autonomic layer becomes a noise generator when the spectral radius exceeds 1:
 
@@ -817,7 +817,7 @@ where {% katex() %}\lambda_{\text{reg}} = \alpha \cdot \|x_t - x_{t-1}\|^2{% end
 \rho(\mathbf{J}_w) = \max_i \lvert\lambda_i(\mathbf{J}_w)\rvert = \max_i \lvert 1 - \eta\,\lambda_i(H_{\text{reg}})\rvert < 1
 {% end %}
 
-*(\\(\rho(\cdot)\\) here is the spectral radius; see the \\(\rho\\) notation note at the one-class SVM objective above for the full disambiguation. For \\(\lambda\\) disambiguation (gossip contact rate, Weibull scale, L2 regularization, distributional shift, eigenvalue, and shadow price), see the \\(\lambda\\) notation legend in the Notation note above.)*
+*(\\(\rho(\cdot)\\) here is the spectral radius, as in the \\(\rho\\) note at the one-class SVM objective above. The rate and scale symbols follow the notation legend above.)*
 
 If {% katex() %}\rho(\mathbf{J}_w) > 1 + \varepsilon{% end %}, weights are diverging and the SVM must be recalibrated or reverted to \\(w_0\\). For edge deployment with limited compute, estimate the dominant eigenvalue via power iteration:
 
@@ -830,7 +830,7 @@ v_{k+1} &= \mathbf{J}_w v_k \;/\; \|\mathbf{J}_w v_k\| \\
 
 Convergence rate is {% katex() %}O(\log(1/\varepsilon)\,/\,\log(\lambda_1/\lambda_2)){% end %}, where {% katex() %}\lambda_1/\lambda_2{% end %} is the dominant spectral gap. For \\(d = 5\\) features with well-separated eigenvalues, typically fewer than 10 iterations *(illustrative value)*.
 
-**Detection rate derivation for {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base; sustains autonomous threat detection under sustained jamming and denied external communications") %}OUTPOST{% end %}**:
+**Detection rate derivation for {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base, operating under sustained jamming") %}OUTPOST{% end %}**:
 
 For one-class SVM with \\(\nu\\)-parameterization, the fraction of training points outside the boundary is at most \\(\nu\\). Setting \\(\nu = 0.02\\) *(illustrative value)* (the expected anomaly rate), the bounds below give the worst-case false positive rate and the minimum true positive rate as a function of VC dimension {% katex() %}\text{VC}(d){% end %} and training size \\(n\\).
 
@@ -838,7 +838,7 @@ For one-class SVM with \\(\nu\\)-parameterization, the fraction of training poin
 \text{FPR} \leq \nu = 0.02, \quad \text{TPR} \geq 1 - \frac{\text{VC}(d)}{n} \cdot \nu^{-1}
 {% end %}
 
-For \\(d=5\\) features and \\(n > 1{,}500\\) training samples *(illustrative value)*: {% katex() %}\text{TPR} \geq 0.80{% end %} *(theoretical bound)*. The low FPR is critical for battery-constrained sensors where false positives waste power {% katex() %}P_{\text{alert}}{% end %} on unnecessary transmissions.
+For \\(d=5\\) features and \\(n > 1{,}500\\) training samples *(illustrative value)*: {% katex() %}\text{TPR} \geq 0.80{% end %}, taking \\(\text{VC}(d) = d + 1 = 6\\). The TPR formula is a heuristic capacity bound, without a formal derivation. The low FPR is critical for battery-constrained sensors where false positives waste power {% katex() %}P_{\text{alert}}{% end %} on unnecessary transmissions.
 
 **Drift detection trigger**: Recalibrate or revert SVM weights when either condition holds:
 
@@ -846,7 +846,7 @@ For \\(d=5\\) features and \\(n > 1{,}500\\) training samples *(illustrative val
 \rho(\mathbf{J}_w) > 1 + \varepsilon \quad \lor \quad \|w_t - w_{t-1}\| > \delta_{\max}
 {% end %}
 
-Typical parameters: \\(\varepsilon = 0.1\\) *(illustrative value)*, {% katex() %}\delta_{\max} = 0.5 \cdot \|w_0\|{% end %} *(illustrative value)*. The spectral condition catches divergence before it compounds; the weight-norm condition catches slow persistent drift that Jacobian monitoring alone may miss.
+Typical parameters: \\(\varepsilon = 0.1\\) *(illustrative value)*, {% katex() %}\delta_{\max} = 0.5 \cdot \|w_0\|{% end %} *(illustrative value)*. The spectral condition catches divergence before it compounds, and the weight-norm condition catches slow persistent drift that Jacobian monitoring alone may miss.
 
 **RFF Extension: Non-Linear Boundary Approximation**
 
@@ -861,7 +861,7 @@ z(\phi) = \sqrt{\frac{2}{D}} \begin{bmatrix} \cos(W_1^T \phi + b_1) \\ \vdots \\
 
 *The one-class SVM operates on \\(z(\phi)\\) in place of \\(\phi\\) with the same linear objective (above), yielding decision value {% katex() %}f(\phi) = w^T z(\phi) - \rho{% end %}. By Bochner's theorem, {% katex() %}\mathbb{E}[z(\phi)^T z(\psi)] = k(\phi, \psi){% end %} for all \\(\phi, \psi\\), so a linear classifier in RFF space approximates the full RBF kernel classifier.*
 
-At D=4 on an edge MCU *(illustrative value)*, the working set comprises \\(5 \times 4 = 20\\) Q15 values for W (40 bytes SRAM), 4 values for b (8 bytes), and 4 values for w (8 bytes), 56 bytes total, larger than the 20-byte linear weight budget but within a 128-byte SRAM block allocation. The kernel bandwidth is set to {% katex() %}\gamma_{\text{rbf}} = 1/(2\,\hat{\sigma}_\phi^2){% end %} where {% katex() %}\hat{\sigma}_\phi^2{% end %} is the empirical variance of \\(\phi\\) on clean training data; for {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base; sustains autonomous threat detection under sustained jamming and denied external communications") %}OUTPOST{% end %} sensors this gives {% katex() %}\gamma_{\text{rbf}} \approx 0.5{% end %} *(illustrative value)*. When RFF code overhead is unacceptable, a Decision Stump Forest of five single-threshold stumps (one per \\(\phi_i\\) at 4 bytes each: 2-byte Q15 threshold, 1-bit direction, 1-byte signed weight, for 20 bytes total) provides a piecewise-constant boundary with zero trigonometric computation.
+At D=4 on an edge MCU *(illustrative value)*, the working set holds \\(5 \times 4 = 20\\) Q15 values for W (40 bytes SRAM), 4 values for b (8 bytes) and 4 values for w (8 bytes). The 56-byte total exceeds the 20-byte linear weight budget and fits within a 128-byte SRAM block. The kernel bandwidth is set to {% katex() %}\gamma_{\text{rbf}} = 1/(2\,\hat{\sigma}_\phi^2){% end %} where {% katex() %}\hat{\sigma}_\phi^2{% end %} is the empirical variance of \\(\phi\\) on clean training data. For {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base, operating under sustained jamming") %}OUTPOST{% end %} sensors this gives {% katex() %}\gamma_{\text{rbf}} \approx 0.5{% end %} *(illustrative value)*. When RFF code overhead is unacceptable, a Decision Stump Forest of five single-threshold stumps provides a piecewise-constant boundary with no trigonometric computation. Each stump covers one \\(\phi_i\\) in 4 bytes (a 2-byte Q15 threshold, a direction bit and a 1-byte signed weight), 20 bytes in all.
 
 <span id="def-23"></span>
 **Definition 23** (Q15 Pre-Scaling for RF Feature Dimensions). *Before any classification step, each of the five feature dimensions is normalized to the fixed-point range {% katex() %}[-1, +1]{% end %} using stored per-dimension statistics {% katex() %}\mu_i{% end %} (Q15 mean) and {% katex() %}\texttt{inv3s}_i{% end %} (Q15 encoding of {% katex() %}1/(3\sigma_i){% end %}):*
@@ -872,40 +872,44 @@ At D=4 on an edge MCU *(illustrative value)*, the working set comprises \\(5 \ti
 
 *All subsequent arithmetic (RFF projection, dot product, confidence comparison) operates on 16-bit signed integers. No floating-point unit is required.*
 
-Q15 fixed-point is chosen because a 16-bit multiply followed by an arithmetic right-shift in ARM Thumb-2 is exactly two instructions; division by {% katex() %}3\sigma_i{% end %} is precomputed as {% katex() %}\texttt{inv3s}[i]{% end %} at calibration time, so inference is multiply-shift only. The calibration constants {% katex() %}\mu[5]{% end %} and {% katex() %}\texttt{inv3s}[5]{% end %} require only 20 bytes and may reside in flash, leaving SRAM free for working buffers. The 3-sigma clamp also improves classification: concentrating 99.7% of normal-condition samples across the full {% katex() %}[-1, +1]{% end %} dynamic range pushes anomalous samples to the rail and increases the decision margin for both the linear and RFF classifiers without touching training data.
+Q15 fixed-point is chosen because a 16-bit multiply followed by an arithmetic right-shift in ARM Thumb-2 is exactly two instructions. Division by {% katex() %}3\sigma_i{% end %} is precomputed as {% katex() %}\texttt{inv3s}[i]{% end %} at calibration time, so inference is multiply-shift only. The calibration constants {% katex() %}\mu[5]{% end %} and {% katex() %}\texttt{inv3s}[5]{% end %} require only 20 bytes and may reside in flash, leaving SRAM free for working buffers. The 3-sigma clamp also improves classification: concentrating 99.7% of normal-condition samples across the full {% katex() %}[-1, +1]{% end %} dynamic range pushes anomalous samples to the rail and increases the decision margin for both the linear and RFF classifiers without touching training data.
 
 **Confidence Gate and Safety Mode Fallthrough**
 
 The decision value {% katex() %}f(\phi) = w^T z(\phi) - \rho{% end %} is a signed margin distance. On ambiguous RF conditions (partial jamming onset, marginal connectivity, sensor degradation), the value may be non-negative but small, indicating a boundary-straddling sample. Acting on an inconclusive score risks both false positives (wasted power on spurious transmissions) and false negatives (missed threat transitions).
 
-*Fallthrough rule*: The Q15 integer equivalent of a 0.6 confidence threshold is {% katex() %}\lfloor 0.6 \times 32767 \rfloor = 19660{% end %}. When the scaled decision value falls below this gate, the node does not act on the current classification, treating it as inconclusive, and enters Safety Mode by freezing actuator outputs at their last confirmed-safe state, reducing MAPE-K to its minimum viable tick rate, and suppressing non-critical radio transmissions. After one refractory window, if the confidence gate is passed on two consecutive ticks the node resumes normal operation; otherwise it escalates to a terminal safety state that holds actuators frozen.
+*Fallthrough rule*: The Q15 integer equivalent of a 0.6 confidence threshold is {% katex() %}\lfloor 0.6 \times 32767 \rfloor = 19660{% end %}. When the scaled decision value falls below this gate, the node treats the classification as inconclusive and does not act on it. It enters Safety Mode: actuator outputs freeze at their last confirmed-safe state, MAPE-K drops to its minimum viable tick rate and non-critical radio transmissions stop. After one refractory window, if the confidence gate passes on two consecutive ticks, the node resumes normal operation. Otherwise it stays in Safety Mode for another refractory window.
 
-*If the confidence gate has not cleared within \\(N_\\text{ref,max} = 5\\) consecutive refractory cycles, the node elevates to the lowest-cost available safe posture locally: it freezes its anomaly classifier outputs (returning only the last known classification), logs a stale-output flag in its health vector, and defers escalation to the terminal safety state until the next connectivity window. This local dwell bound prevents indefinite Safety Mode persistence during prolonged partitions.*
+*If the confidence gate has not cleared within \\(N_\\text{ref,max} = 5\\) consecutive refractory cycles, the node moves to the lowest-cost safe posture available locally. It freezes its anomaly classifier outputs, returning only the last known classification, and logs a stale-output flag in its health vector. Escalation to the terminal safety state waits for the next connectivity window. This local dwell bound keeps Safety Mode from persisting indefinitely during long partitions.*
 
-Wall-clock maximum: regardless of connectivity state, if the node has been in Safety Mode for longer than {% katex() %}T_\text{safe,max} = 4 \times T_\text{quarantine,max}{% end %} (default: 4 hours), it must declare a local emergency state and freeze all outputs at their last known-good values pending connectivity recovery or manual intervention. This prevents indefinite Safety Mode persistence during multi-hour denied-regime partitions.
+Wall-clock maximum: in any connectivity state, a node that has spent longer than {% katex() %}T_\text{safe,max} = 4 \times T_\text{quarantine,max}{% end %} (default 4 hours) in Safety Mode declares a local emergency state. It freezes all outputs at their last known-good values until connectivity returns or an operator intervenes.
 
-Once a node enters the local emergency state, four behaviors engage unconditionally. The physical-layer heartbeat (L0 watchdog ping) is never suspended, even in emergency state: a silent node is indistinguishable from a dead node, and the heartbeat allows the fleet to distinguish "alive but isolated" from "failed." All actuator command outputs hold at the last confirmed-safe value; no new classifications, setpoints, or control actions are issued until the state is exited, and outputs marked stale-output in the health vector remain frozen. A compact distress packet (node ID, \\(T_\text{acc}\\), last health score) is broadcast on every available radio channel once per \\(T_\text{quarantine}\\), rate-limited to prevent collapsing the bandwidth budget during fleet-wide emergencies. The emergency state clears automatically when the connectivity regime returns to *degraded* or *connected* (i.e., \\(T_\text{acc}\\) resets) or when an authenticated operator override is received; on exit, the node resumes the normal MAPE-K loop from its frozen state, not from the initial baseline, and applies the reconnection recovery rule for \\(\theta^*(t)\\).
+Once a node enters the local emergency state, four behaviors engage unconditionally. The physical-layer heartbeat (L0 watchdog ping) is never suspended, even in emergency state. A silent node looks exactly like a dead one, and the heartbeat lets the fleet tell "alive but isolated" from "failed." All actuator command outputs hold at the last confirmed-safe value. No new classifications, setpoints or control actions are issued until the state is exited, and outputs marked stale-output in the health vector remain frozen. A compact distress packet (node ID, \\(T_\text{acc}\\), last health score) goes out on every available radio channel once per \\(T_\text{quarantine}\\), rate-limited so that a fleet-wide emergency cannot exhaust the bandwidth budget. The emergency state clears automatically when the connectivity regime returns to *degraded* or *connected* (so \\(T_\text{acc}\\) resets) or when an authenticated operator override arrives. On exit, the node resumes the normal MAPE-K loop from its frozen state and applies the reconnection recovery rule for \\(\theta^*(t)\\).
 
-The 0.6 threshold *(illustrative value)* is calibrated empirically: at \\(\nu = 0.02\\) and \\(n > 500\\) training samples *(illustrative value)*, the margin distribution of normal samples has a median near 0.85 *(illustrative value)* in the normalized scale; 0.6 sits two standard deviations below the median, catching genuine boundary straddlers while passing well-separated normal readings.
+The 0.6 threshold *(illustrative value)* is set from the margin distribution. At \\(\nu = 0.02\\) and \\(n > 500\\) training samples *(illustrative value)*, normal samples have a median margin near 0.85 *(illustrative value)* on the normalized scale. A gate at 0.6, two standard deviations below the median, catches genuine boundary straddlers and passes well-separated normal readings.
 
 **RFF Inference Pipeline: Code Budget Verification**
 
 The three sequential stages (pre-scale, RFF projection, and classification with confidence gate) occupy fewer than 150 bytes *(illustrative value)* of compiled ARM Thumb-2 code. The budget is verified by enumerating the dominant instruction patterns per stage.
 
+<div class="illustrative">
+
 | Stage | Algorithm | Thumb-2 instructions | Code budget |
 | :--- | :--- | :--- | :--- |
 | Pre-scale (Definition 23) | 5 Q15 multiply-shifts followed by saturating clamp to \\([-32767, +32767]\\) | \\(\approx 10\\) | 20 B |
-| RFF projection (Definition 22) | 4 inner products \\(W_j^T \varphi + b_j\\) (Q15 multiply-accumulate, 5 terms each); 16-entry symmetric cosine LUT with 2-bit quadrant sign flip | \\(\approx 28\\) | 56 B |
-| Classify + confidence gate | Inner product \\(w_{\mathrm{svm}}^T z\\) (Q15, 4 terms); compare to 19660 (\\(\lfloor 0.6 \times 32767 \rfloor\\)); tail-call to Safety Mode if below gate | \\(\approx 30\\) | 60 B |
+| RFF projection (Definition 22) | 4 inner products \\(W_j^T \varphi + b_j\\) (Q15 multiply-accumulate, 5 terms each), then a 16-entry symmetric cosine LUT with 2-bit quadrant sign flip | \\(\approx 28\\) | 56 B |
+| Classify + confidence gate | Inner product \\(w_{\mathrm{svm}}^T z\\) (Q15, 4 terms), compared to 19660 (\\(\lfloor 0.6 \times 32767 \rfloor\\)), with a tail-call to Safety Mode below the gate | \\(\approx 30\\) | 60 B |
 | **Total** | | **\\(\approx 68\\)** | **136 B: below the 150 B target** |
+
+</div>
 
 Stack during classification (freed on return): 5 pre-scaled Q15 values \\(\varphi[5]\\) = 10 B plus 4 RFF features \\(z[4]\\) = 8 B = **18 B stack**. The Safety Mode call is a tail-call with no additional frame. Non-stack SRAM (parameters W, b, w\_svm, cosine LUT) totals 88 B and may reside in flash read-only data.
 
-*Implementation notes*: (i) `cos_lut[16]` holds one symmetric quarter-period of cosine in Q15 (values from cos(0)=32767 down to cos(\\(\pi/2\\))=0); full-period wrapping uses bits 14–15 of the index for sign. The 16 entries are spaced \\(\pi/30\\) apart, so the maximum nearest-entry error is half a step times the steepest slope, {% katex() %}\sin(\pi/2) \cdot \pi/60 \approx 0.05{% end %}, reached near \\(\pi/2\\); near \\(\cos(0)\\) it is only about 0.004. Both are well above Q15 quantization noise ({% katex() %}1/32768 \approx 3 \times 10^{-5}{% end %}). Each of the four features can therefore be off by up to 0.05, which moves the SVM score by at most {% katex() %}0.05\,\lVert w_{\mathrm{svm}} \rVert_1{% end %}. Only observations whose score lies within that band of the 0.6 gate can change side; a deployment that needs a sharper gate can enlarge the table to 64 entries (error about 0.012, 128 B of read-only data) with the same index arithmetic. (ii) `enter_safety_mode()` is a tail-call and does not add to the classification code budget. (iii) Instruction counts assume ARM Cortex-M0+ (no single-cycle 32-bit multiply); Cortex-M4 is cheaper by roughly 30% due to the hardware MAC unit in `rff_map`.
+*Implementation notes*: (i) `cos_lut[16]` holds one symmetric quarter-period of cosine in Q15 (values from cos(0)=32767 down to cos(\\(\pi/2\\))=0). Full-period wrapping uses bits 14 and 15 of the index for sign. The 16 entries are spaced \\(\pi/30\\) apart, so the maximum nearest-entry error is half a step times the steepest slope, {% katex() %}\sin(\pi/2) \cdot \pi/60 \approx 0.05{% end %}, reached near \\(\pi/2\\). Near \\(\cos(0)\\) it is only about 0.004. Both are well above Q15 quantization noise ({% katex() %}1/32768 \approx 3 \times 10^{-5}{% end %}). Each of the four features can therefore be off by up to 0.05, which moves the SVM score by at most {% katex() %}0.05\,\lVert w_{\mathrm{svm}} \rVert_1{% end %}. Only observations whose score lies within that band of the 0.6 gate can change side. A deployment that needs a sharper gate can enlarge the table to 64 entries (error about 0.012, 128 B of read-only data) with the same index arithmetic. (ii) `enter_safety_mode()` is a tail-call and does not add to the classification code budget. (iii) Instruction counts assume ARM Cortex-M0+ (no single-cycle 32-bit multiply). Cortex-M4 is cheaper by roughly 30% due to the hardware MAC unit in `rff_map`.
 
 **Temporal Convolutional Network (TCN) for Sequence Anomalies**
 
-Some anomalies are only visible in temporal patterns: normal individual readings but abnormal sequences. The diagram below shows the tiny TCN architecture: three dilated Conv1D layers with exponentially increasing dilation rates (1, 2, 4) extend the receptive field to 15 timesteps without adding parameters, followed by global average pooling and a sigmoid output that produces an anomaly probability.
+Some anomalies are visible only in temporal patterns, where each reading looks normal and the sequence does not. The diagram below shows the tiny TCN architecture. Three dilated Conv1D layers with dilation rates 1, 2 and 4 extend the receptive field to 15 timesteps without adding parameters. Global average pooling and a sigmoid output then produce an anomaly probability.
 
 {% mermaid() %}
 graph LR
@@ -927,11 +931,11 @@ graph LR
     style C3 fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px
 {% end %}
 
-> **Read the diagram**: A 32-timestep window of 4 sensor channels enters from the left. Three dilated convolution layers process it with increasing gaps between positions (dilation 1, 2, 4), letting each layer see longer temporal context without adding parameters; the receptive field grows to 15 timesteps at no extra cost. Global average pooling collapses the temporal dimension into a single summary vector; the final sigmoid outputs an anomaly probability between 0 and 1.
+> **Read the diagram**: A 32-timestep window of 4 sensor channels enters from the left. Three dilated convolution layers process it with increasing gaps between positions (dilation 1, 2, 4), so each layer sees longer temporal context without adding parameters, and the receptive field grows to 15 timesteps. Global average pooling collapses the temporal dimension into a single summary vector, and the final sigmoid outputs an anomaly probability between 0 and 1.
 
-The TCN takes \\(32\\) timesteps \\(\times 4\\) channels (128 samples, 6.4 s at 5 Hz) as input, achieves a receptive field of \\(1 + 2\times(1+2+4) = 15\\) timesteps (3 seconds), requires 388 bytes *(illustrative value)* of parameters plus a 128-byte ring buffer for a total footprint of approximately 520 bytes *(illustrative value)*, and runs inference in under 1 ms on Cortex-M4 *(illustrative value)*.
+The TCN takes \\(32\\) timesteps \\(\times 4\\) channels (128 samples, 6.4 s at 5 Hz) as input and reaches a receptive field of \\(1 + 2\times(1+2+4) = 15\\) timesteps (3 seconds). It needs 388 bytes of parameters plus a 128-byte ring buffer, about 520 bytes in all, and runs inference in under 1 ms on a Cortex-M4 *(illustrative value)*.
 
-**Energy feasibility on {% term(url="@/blog/2026-01-15/index.md#scenario-raven", def="47-drone surveillance swarm; loses backhaul mid-mission and must maintain coordinated operations without command authority") %}RAVEN{% end %}**: {% term(url="@/blog/2026-01-15/index.md#def-2", def="Energy-per-Decision Metric: total energy cost combines compute and transmit costs; one radio packet costs roughly one thousand times a local compute operation") %}Definition 2{% end %} establishes local dominance when \\(n_c < T_s/T_d\\). For the {% term(url="@/blog/2026-01-15/index.md#scenario-raven", def="47-drone surveillance swarm; loses backhaul mid-mission and must maintain coordinated operations without command authority") %}RAVEN{% end %} platform (\\(T_d = 50\\,\mu\text{J}\\), {% katex() %}T_s = 5\,\text{mJ}{% end %}) the threshold is \\(n_c < 100\\) inference passes. The TCN uses \\(n_c = 1\\), one forward pass per anomaly check, and the 9,000 internal MACs determine the *cost of that pass*, not the value of \\(n_c\\). At approximately 5 nJ per MAC on a Cortex-M4, one TCN inference costs {% katex() %}E_{\text{TCN}} \approx 9000 \times 5\,\text{nJ} = 45\,\mu\text{J}{% end %}. The energy ratio versus a single radio transmission is:
+**Energy feasibility on {% term(url="@/blog/2026-01-15/index.md#scenario-raven", def="47-drone surveillance swarm that loses backhaul mid-mission") %}RAVEN{% end %}**: the {% term(url="@/blog/2026-01-15/index.md#prop-1", def="Local compute beats radio offload for decisions needing fewer than T_s/T_d compute cycles") %}compute-transmit dominance threshold{% end %} of [Why Edge Is Not Cloud Minus Bandwidth](@/blog/2026-01-15/index.md#prop-1) establishes local dominance when \\(n_c < T_s/T_d\\). For the {% term(url="@/blog/2026-01-15/index.md#scenario-raven", def="47-drone surveillance swarm that loses backhaul mid-mission") %}RAVEN{% end %} platform (\\(T_d = 50\\,\mu\text{J}\\), {% katex() %}T_s = 5\,\text{mJ}{% end %}) the threshold is \\(n_c < 100\\) inference passes. The TCN uses \\(n_c = 1\\), one forward pass per anomaly check. Its roughly 9,000 internal MACs set the *cost of that pass* and leave \\(n_c\\) at one. At approximately 5 nJ per MAC on a Cortex-M4, one TCN inference costs {% katex() %}E_{\text{TCN}} \approx 9000 \times 5\,\text{nJ} = 45\,\mu\text{J}{% end %}. The energy ratio versus a single radio transmission is:
 
 {% katex(block=true) %}
 \frac{E_{\text{TCN}}}{T_s} = \frac{9000 \cdot e_{\text{MAC}}}{T_s} \approx \frac{45\,\mu\text{J}}{5\,\text{mJ}} = 0.009 \ll 1
@@ -939,20 +943,20 @@ The TCN takes \\(32\\) timesteps \\(\times 4\\) channels (128 samples, 6.4 s at 
 
 Running at 5 Hz, the continuous inference power is {% katex() %}45\,\mu\text{J} \times 5\,\text{Hz} = 225\,\mu\text{W}{% end %}. Avoiding a single unnecessary radio transmission (5 mJ) recovers 22 seconds of continuous inference, a favorable exchange whenever detection accuracy suppresses even one spurious transmission per 22-second window.
 
-**Energy-adaptive scheduling**: For deployments where the energy margin is tighter than the {% term(url="@/blog/2026-01-15/index.md#scenario-raven", def="47-drone surveillance swarm; loses backhaul mid-mission and must maintain coordinated operations without command authority") %}RAVEN{% end %} reference, scale anomaly detection frequency with the [connectivity regime](@/blog/2026-01-15/index.md#def-6). The radio-savings justification weakens as connectivity degrades; inference frequency should follow:
+**Energy-adaptive scheduling**: For deployments where the energy margin is tighter than the {% term(url="@/blog/2026-01-15/index.md#scenario-raven", def="47-drone surveillance swarm that loses backhaul mid-mission") %}RAVEN{% end %} reference, scale anomaly detection frequency with the connectivity regime, Definition 6 of [Why Edge Is Not Cloud Minus Bandwidth](@/blog/2026-01-15/index.md#def-6). The radio-savings justification weakens as connectivity degrades, so inference frequency should follow the table below.
 
 | Regime | Detection rate | Primary method | Energy logic |
 | :--- | :--- | :--- | :--- |
-| Connected (\\(C \approx 1.0\\)) | 5 Hz | TCN ensemble | Radio available as fallback; ML precision maximizes detection quality |
-| Degraded (\\(C \approx 0.5\\)) | 1 Hz | TCN + EWMA | Reduced inference budget; EWMA fills inter-TCN intervals |
+| Connected (\\(C \approx 1.0\\)) | 5 Hz | TCN ensemble | Radio available as fallback, and ML precision maximizes detection quality |
+| Degraded (\\(C \approx 0.5\\)) | 1 Hz | TCN + EWMA | Reduced inference budget, with EWMA filling the intervals between TCN runs |
 | Intermittent (\\(C \approx 0.25\\)) | 0.2 Hz | EWMA + CUSUM | Conserve for mission-critical windows only |
-| None (\\(C = 0\\)) | On-demand | CUSUM only | Minimal power; inference triggers only when CUSUM threshold is crossed |
+| None (\\(C = 0\\)) | On-demand | CUSUM only | Minimal power, with inference triggered only when the CUSUM threshold is crossed |
 
-This schedule keeps {% katex() %}E_{\text{TCN}}/T_s < 1{% end %} across all connectivity states by reducing inference frequency proportionally with the radio-savings justification.
+This schedule lowers average inference power as the radio-savings justification weakens. The per-pass ratio {% katex() %}E_{\text{TCN}}/T_s{% end %} stays near 0.009 in every state, because frequency changes how often the cost is paid and leaves the cost of each pass unchanged.
 
-**Application**: {% term(url="@/blog/2026-01-15/index.md#scenario-raven", def="47-drone surveillance swarm; loses backhaul mid-mission and must maintain coordinated operations without command authority") %}RAVEN{% end %} motor {% term(url="#def-19", def="Per-observation test that classifies sensor readings as normal or anomalous in constant time, running locally on the edge controller without requiring cloud connectivity") %}anomaly detection{% end %}. Individual current readings appear normal, but the temporal signature of a failing bearing shows characteristic oscillation.
+**Application**: {% term(url="@/blog/2026-01-15/index.md#scenario-raven", def="47-drone surveillance swarm that loses backhaul mid-mission") %}RAVEN{% end %} motor {% term(url="#def-19", def="Constant-time local test classifying each sensor reading as normal or anomalous") %}anomaly detection{% end %}. Individual current readings appear normal, but the temporal signature of a failing bearing shows characteristic oscillation.
 
-**Utility improvement of TCN over EWMA**: The formula expresses the gain entirely as a recall improvement, since both models produce the same value per true positive, the difference is how many additional anomalies the TCN catches by exploiting temporal context that the per-sample EWMA cannot see.
+**Utility improvement of TCN over EWMA**: The formula expresses the gain entirely as a recall improvement. Both models produce the same value per true positive, so the difference is how many extra anomalies the TCN catches from temporal context that the per-sample EWMA cannot see.
 
 {% katex(block=true) %}
 \Delta U_{\text{TCN}} = U_{\text{TCN}} - U_{\text{EWMA}} = (R_{\text{TCN}} - R_{\text{EWMA}}) \cdot V_{\text{detect}}
@@ -970,6 +974,8 @@ Production edge systems combine multiple models into a single weighted anomaly s
 
 The table below shows the weights learned via logistic regression on validation anomalies, together with the rationale for each model's relative contribution.
 
+<div class="illustrative">
+
 | Model | Weight | Rationale |
 | :--- | ---: | :--- |
 | EWMA | 0.25 | Fast, catches obvious anomalies |
@@ -977,9 +983,11 @@ The table below shows the weights learned via logistic regression on validation 
 | TCN | 0.25 | Catches temporal patterns |
 | One-class SVM | 0.15 | Catches novel out-of-distribution |
 
+</div>
+
 **Ensemble utility derivation**:
 
-For \\(K\\) independent models with per-model recall \\(R_i\\), the ensemble recall under the union rule is strictly at least as high as the best individual model's recall, because a true anomaly is detected if *any* model flags it.
+For \\(K\\) independent models with per-model recall \\(R_i\\), the ensemble recall under the union rule is at least as high as the best individual model's recall, because a true anomaly is detected if *any* model flags it.
 
 {% katex(block=true) %}
 R_{\text{ensemble}} = 1 - \prod_{i=1}^{K}(1 - R_i) \geq \max_i R_i
@@ -991,15 +999,15 @@ R_{\text{ensemble}} = 1 - \prod_{i=1}^{K}(1 - R_i) \geq \max_i R_i
 \Delta U_{\text{ensemble}} = (R_{\text{ensemble}} - \max_i R_i) \cdot V_{\text{detect}} - C_{\text{overhead}}
 {% end %}
 
-{% katex() %}\text{sign}(\Delta U) > 0{% end %} when models detect different anomaly subsets (low {% katex() %}\rho_{ij}{% end %} correlation). For \\(K=4\\) models *(illustrative value)* with \\(R_i \approx 0.8\\) *(illustrative value)* and {% katex() %}\rho_{ij} < 0.5{% end %} *(illustrative value)*: {% katex() %}R_{\text{ensemble}} \geq 0.92{% end %} *(theoretical bound)*.
+{% katex() %}\text{sign}(\Delta U) > 0{% end %} when models detect different anomaly subsets (low {% katex() %}\rho_{ij}{% end %} correlation). For \\(K=4\\) models *(illustrative value)* with \\(R_i \approx 0.8\\) *(illustrative value)* and {% katex() %}\rho_{ij} < 0.5{% end %} *(illustrative value)*: {% katex() %}R_{\text{ensemble}} \geq 0.92{% end %} is a conservative working estimate. Fully independent models would reach \\(1 - 0.2^4 \approx 0.998\\), and correlation pulls the figure down toward the 0.8 of a single model.
 
 **Model Update and Drift Management**
 
-Edge models degrade as operating conditions change. Detecting and managing model drift:
+Edge models degrade as operating conditions change, so drift has to be detected and managed on the device.
 
-Three drift indicators signal when a model needs updating: reconstruction error baseline shift (mean reconstruction error increasing more than 20% over 7 days suggests a stale model), false positive rate increase (tracked via operator feedback loop), and confidence calibration drift (predicted probabilities should match empirical rates).
+Three drift indicators signal when a model needs updating. The first is a shift in the reconstruction error baseline: a mean error rising more than 20% over 7 days suggests a stale model. The second is a rising false positive rate, tracked through the operator feedback loop. The third is confidence calibration drift, where predicted probabilities stop matching empirical rates.
 
-**Update strategies**: The table orders four responses by increasing intervention severity; the Connectivity Required column is the key constraint: the first two strategies work entirely offline, while the last requires a connected interval.
+**Update strategies**: The table orders four responses by increasing intervention severity. The Connectivity Required column carries the key constraint: the first two strategies work entirely offline, and the last needs a connected interval.
 
 | Strategy | Trigger | Method | Connectivity Required |
 | :--- | :--- | :--- | :--- |
@@ -1010,13 +1018,13 @@ Three drift indicators signal when a model needs updating: reconstruction error 
 
 **Drift handling strategy derivation**:
 
-When covariate shift occurs ({% katex() %}P_{\text{deploy}}(X) \neq P_{\text{train}}(X){% end %}), detection accuracy degrades exponentially with the KL-divergence between deployment and training distributions, as shown below; {% katex() %}\xi_{\text{shift}}{% end %} is the sensitivity of the particular model to distributional shift.
+When covariate shift occurs ({% katex() %}P_{\text{deploy}}(X) \neq P_{\text{train}}(X){% end %}), this post models detection accuracy as decaying exponentially with the KL divergence between deployment and training distributions. The model below is a working assumption, and {% katex() %}\xi_{\text{shift}}{% end %} is the sensitivity of the particular model to distributional shift.
 
 {% katex(block=true) %}
 \text{Accuracy}(t) = \text{Accuracy}_0 \cdot e^{-\xi_{\text{shift}} \cdot D_{KL}(P_{\text{deploy}} \| P_{\text{train}})}
 {% end %}
 
-Local threshold adjustment (recomputing \\(\theta\\) from recent \\(X\\)) restores accuracy when \\(P(Y|X)\\) is unchanged. Full retraining required when \\(P(Y|X)\\) shifts.
+Local threshold adjustment (recomputing \\(\theta\\) from recent \\(X\\)) restores accuracy when \\(P(Y|X)\\) is unchanged. Full retraining is required when \\(P(Y|X)\\) shifts.
 
 > **Cognitive Map**: Local anomaly detection scales from a 2-line EWMA update (constant time, constant memory) through CUSUM (optimal for step changes and sustained drift), Kalman adaptive baselines (optimal when the "normal" baseline itself evolves), and ML ensembles (optimal for correlated multi-sensor faults that no single-sensor method catches). The threshold \\(\theta^\*\\) tightens automatically as partition age grows, and has a hard lower bound at the stability-region guard band \\(\delta_q\\). Every algorithm in this section except the Isolation Forest fits in under 1 KB and runs on a microcontroller. Next: gossip protocols aggregate these local health scores across the fleet without any central coordinator.
 
@@ -1030,18 +1038,18 @@ Phase-0 attestation is the initial fleet commissioning window. Every node regist
 
 Individual nodes detect local anomalies. Fleet-wide health requires aggregation without a central coordinator.
 
-> **Scope note, H\\(^\\text{fleet}\\) vs H\\(^\\text{node}\\)**: The fleet health vector {% katex() %}\mathbf{H}^\text{fleet} = [h_1, \ldots, h_n] \in [0,1]^n{% end %} in this definition is indexed over the \\(n\\) *nodes* in the fleet, distinct from the per-component \\(\\mathbf{H}^\\text{node}(t)\\) in *Why Edge Is Not Cloud Minus Bandwidth*, which is indexed over the subsystems within a single node (antenna, battery, CPU, etc.). For RAVEN: \\(\\mathbf{H}^\\text{fleet}\\) has 47 elements; \\(\\mathbf{H}^\\text{node}(t)\\) has 6 elements. Do not confuse these when sizing gossip payloads or CRDT health-state records.
+> **Scope note, H\\(^\\text{fleet}\\) vs H\\(^\\text{node}\\)**: The fleet health vector {% katex() %}\mathbf{H}^\text{fleet} = [h_1, \ldots, h_n] \in [0,1]^n{% end %} in this definition is indexed over the \\(n\\) *nodes* in the fleet, distinct from the per-component \\(\\mathbf{H}^\\text{node}(t)\\) in *Why Edge Is Not Cloud Minus Bandwidth*, which is indexed over the subsystems within a single node (antenna, battery, CPU, etc.). For RAVEN, \\(\\mathbf{H}^\\text{fleet}\\) has 47 elements and \\(\\mathbf{H}^\\text{node}(t)\\) has 6. Do not confuse these when sizing gossip payloads or CRDT health-state records.
 
 <span id="def-24"></span>
-**Definition 24** ({% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}Gossip{% end %} Health Protocol). *A {% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}gossip{% end %} health protocol is a tuple \\((\mathbf{H}, f_g, M, T)\\) where {{ cite(ref="1", title="Demers et al. (1987). Epidemic Algorithms for Replicated Database Maintenance") }}:*
+**Definition 24** ({% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}Gossip{% end %} Health Protocol). *A {% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}gossip{% end %} health protocol is a tuple \\((\mathbf{H}, f_g, M, T)\\) where {{ cite(ref="1", title="Demers et al. (1987). Epidemic Algorithms for Replicated Database Maintenance") }}:*
 - *{% katex() %}\mathbf{H}^{\text{fleet}} = [h_1, \ldots, h_n] \in [0,1]^n{% end %} is the fleet-wide health vector indexed over \\(n\\) nodes (distinct from the per-component {% katex() %}\mathbf{H}^{\text{node}}(t){% end %} vector in [Why Edge Is Not Cloud Minus Bandwidth](@/blog/2026-01-15/index.md), which is indexed over subsystems within a single node)*
-- *\\(f_g > 0\\) is the {% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}gossip{% end %} rate (exchanges per second per node)*
+- *\\(f_g > 0\\) is the {% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}gossip{% end %} rate (exchanges per second per node)*
 - *{% katex() %}M: [0,1]^n \times [0,1]^n \rightarrow [0,1]^n{% end %} is the merge function*
-- *{% katex() %}T: \mathbb{R}^+ \rightarrow \mathbb{R}^+{% end %} is the {% term(url="#def-26", def="Age of the most recent observation from a remote node; anomaly confidence is discounted proportionally as staleness grows, preventing stale data from triggering healing decisions") %}staleness{% end %} decay function*
+- *{% katex() %}T: \mathbb{R}^+ \rightarrow \mathbb{R}^+{% end %} is the {% term(url="#def-26", def="Time elapsed since an observation was made") %}staleness{% end %} decay function*
 
-In other words, every node keeps a score between 0 and 1 for each fleet member, periodically swaps that list with a random neighbor, and combines the two copies using a merge rule that discounts older entries via the {% term(url="#def-26", def="Age of the most recent observation from a remote node; anomaly confidence is discounted proportionally as staleness grows, preventing stale data from triggering healing decisions") %}staleness{% end %} function \\(T\\).
+In other words, every node keeps a score between 0 and 1 for each fleet member and periodically swaps that list with a random neighbor. It combines the two copies with a merge rule that discounts older entries through the {% term(url="#def-26", def="Time elapsed since an observation was made") %}staleness{% end %} function \\(T\\).
 
-> **Algebraic contract on M.** For gossip to converge regardless of message ordering, the merge function must be commutative, associative, and idempotent. Simple averaging and last-write-wins both fail at least one property under out-of-order delivery.
+> **Algebraic contract on M.** For gossip to converge regardless of message ordering, the merge function must be commutative, associative, and idempotent. Simple averaging fails associativity, and last-write-wins ordered by arrival fails commutativity.
 
 **Required properties of the merge function M.** Conservative merge \\(M(h_a, h_b) = \max(h_a, h_b)\\) satisfies all three. Staleness-weighted blend {% katex() %}M_\tau(h_a, h_b) = (w_a h_a + w_b h_b)/(w_a + w_b){% end %} with {% katex() %}w_i = e^{-\gamma_s \tau_i}{% end %} is idempotent and commutative but not associative.
 
@@ -1051,19 +1059,23 @@ In other words, every node keeps a score between 0 and 1 for each fleet member, 
 | **Associativity** | \\(M(H_a, M(H_b, H_c)) = M(M(H_a, H_b), H_c)\\) | Three messages that cross mid-network resolve to the same state regardless of arrival order |
 | **Idempotence** | \\(M(H, H) = H\\) | Duplicate messages from gossip fan-out do not shift the estimate |
 
-**Metadata overhead analysis.** Each gossip packet carries two mandatory overhead fields: a Unified Autonomic Header (UAH, ~20 bytes, constant per packet) and a Dotted Version Vector (DVV, \\(2 \times N\\) bytes, scaling with fleet size). For RAVEN (N = 47), total overhead is ~114 bytes *(illustrative value)*; a 10-byte temperature payload achieves only ~8% *(illustrative value)* protocol efficiency. For OUTPOST (N = 127), efficiency drops to ~4% *(illustrative value)*.
+**Metadata overhead analysis.** Each gossip packet carries two mandatory overhead fields: a Unified Autonomic Header (UAH, ~20 bytes, constant per packet) and a Dotted Version Vector (DVV, \\(2 \times N\\) bytes, scaling with fleet size). For RAVEN (N = 47), total overhead is ~114 bytes, so a 10-byte temperature payload achieves only ~8% protocol efficiency. For OUTPOST (N = 127), overhead is ~274 bytes and efficiency drops to ~3.5%.
 
-> **DVV scaling warning.** Above \\(N \approx 100\\), the DVV alone can exceed LoRaWAN/BLE MTUs (\\(\leq 255\\) bytes). Evaluate Bloom-clock or epoch-scoped DVV when fleet size N > 100 and typical health payload size < 20 bytes. The autonomic detection logic is independent of this choice; the overhead affects *transport*, not *detection*.
+> **DVV scaling warning.** Above about \\(N = 118\\), the header and DVV together exceed LoRaWAN/BLE MTUs (\\(\leq 255\\) bytes) before any payload. Evaluate Bloom-clock or epoch-scoped DVV when fleet size N > 100 and typical health payload size < 20 bytes. The autonomic detection logic is independent of this choice, because the overhead affects only *transport*.
 
 **DVV strategy comparison.**
 
+<div class="illustrative">
+
 | Strategy | DVV size | Trade-off |
 |----------|---------|-----------|
-| Full DVV | 2N bytes | Exact causal ordering; impractical above N \\(\\approx\\) 100 |
-| Bloom-clock (probabilistic) | 16–32 bytes fixed | 0.1–1% false-positive causal violation rate |
-| Epoch-scoped DVV (partition-local) | \\(2 \\times K\\) bytes (K = partition subgroup size) | Exact within partition; requires epoch reconciliation on reconnect |
+| Full DVV | 2N bytes | Exact causal ordering, impractical above N \\(\\approx\\) 100 |
+| Bloom-clock (probabilistic) | 16 to 32 bytes fixed | 0.1 to 1% false-positive causal violation rate |
+| Epoch-scoped DVV (partition-local) | \\(2 \\times K\\) bytes (K = partition subgroup size) | Exact within partition, with epoch reconciliation on reconnect |
 
-**Compute Profile:** CPU: {% katex() %}O(n){% end %} per gossip round: merge of two {% katex() %}n{% end %}-entry health vectors plus staleness weight computation. Memory: {% katex() %}O(n){% end %}, one health vector per node. The binding cost at large {% katex() %}n{% end %} is the DVV comparison, not merge arithmetic.
+</div>
+
+**Compute Profile:** CPU: {% katex() %}O(n){% end %} per gossip round: merge of two {% katex() %}n{% end %}-entry health vectors plus staleness weight computation. Memory: {% katex() %}O(n){% end %}, one health vector per node. At large {% katex() %}n{% end %} the binding cost is the DVV comparison, ahead of merge arithmetic.
 
 <span id="def-proxy-observer"></span>
 <span id="def-24b"></span>
@@ -1082,11 +1094,11 @@ H_{\text{proxy}}(t) = w_I \cdot I_{\text{norm}}(t) + w_V \cdot V_{\text{norm}}(t
 
 *The proxy confidence bound is {% katex() %}C_{\text{proxy}}(t) = 1 - \sigma_{\text{proxy}} / H_{\text{proxy}}(t){% end %} where {% katex() %}\sigma_{\text{proxy}}{% end %} is estimated from calibration measurements. The legacy device is admitted to the autonomic fleet when {% katex() %}C_{\text{proxy}}(t) \geq C_{\text{threshold}}{% end %} and {% katex() %}H_{\text{proxy}}(t) \geq H_{\min}{% end %}, establishing Phase 0 (Hardware Trust) without requiring a native self-health API.*
 
-*Typical deployments: Modbus RTU sensors, Serial/RS-485 actuators, GPIO-only embedded controllers. Current draw and heartbeat timeout are available from virtually any embedded device; vibration is optional; if it is absent, {% katex() %}H_{\text{norm}}{% end %} takes over its weight ({% katex() %}w_H = 0.5{% end %}).*
+*Typical deployments: Modbus RTU sensors, Serial/RS-485 actuators, GPIO-only embedded controllers. Current draw and heartbeat timeout are available from virtually any embedded device. Vibration is optional, and if it is absent, {% katex() %}H_{\text{norm}}{% end %} takes over its weight ({% katex() %}w_H = 0.5{% end %}).*
 
-The protocol operates in rounds: node \\(i\\) updates \\(h_i\\) based on local {% term(url="#def-19", def="Per-observation test that classifies sensor readings as normal or anomalous in constant time, running locally on the edge controller without requiring cloud connectivity") %}anomaly detection{% end %}, selects a random peer \\(j\\), the two nodes exchange health vectors, and each merges the received vector with its local knowledge.
+The protocol operates in rounds. Node \\(i\\) updates \\(h_i\\) from local {% term(url="#def-19", def="Constant-time local test classifying each sensor reading as normal or anomalous") %}anomaly detection{% end %}, and selects a random peer \\(j\\). The two nodes exchange health vectors, and each merges the received vector with its local knowledge.
 
-The diagram below illustrates a single {% term(url="#def-24", def="Peer-to-peer protocol where each node periodically exchanges state with random neighbors; health information spreads fleet-wide with mathematically bounded delay and no central coordinator") %}gossip{% end %} exchange: before the exchange each node holds only its own health vector, and after the merge both nodes hold the combined view of the pair.
+The diagram below illustrates a single {% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}gossip{% end %} exchange: before the exchange each node holds only its own health vector, and after the merge both nodes hold the combined view of the pair.
 
 {% mermaid() %}
 graph LR
@@ -1107,7 +1119,7 @@ graph LR
     style B2 fill:#ddd6fe,stroke:#7c3aed,stroke-width:2px
 {% end %}
 
-> **Read the diagram**: Before the exchange (left), Node A knows only its own health and Node B knows only its own. Both send their full vector to the other. After the merge (right), both nodes hold the union of what either knew; each exchange doubles the amount of current knowledge held at each endpoint. Repeat this across the fleet and health propagates like an epidemic.
+> **Read the diagram**: Before the exchange (left), Node A knows only its own health and Node B knows only its own. Both send their full vector to the other. After the merge (right), both nodes hold the union of what either knew. Repeat this across the fleet and health propagates like an epidemic.
 
 The merge function must handle three challenges: staleness (older observations are less reliable), conflicts (different nodes may observe different values), and adversarial injection (compromised nodes may inject false health values).
 
@@ -1119,16 +1131,16 @@ h_k^{\text{merged}} = \frac{w_A \cdot h_k^A + w_B \cdot h_k^B}{w_A + w_B}
 
 > When two nodes disagree on a third node's health, neither report is simply discarded. Both estimates are blended, with the fresher estimate counting more. A 1-second-old reading outweighs a 30-second-old reading by the ratio of their exponential weights.
 
-The weight assigned to each observation decays exponentially with its staleness \\(\tau_\text{stale}\\) ({% term(url="#def-26", def="Staleness: elapsed time since an observation was made; anomaly confidence is discounted proportionally as staleness grows, preventing stale data from triggering healing decisions") %}Definition 26{% end %}) at rate \\(\gamma_s\\), so a 10-second-old reading contributes far less than a fresh one.
+The weight assigned to each observation decays exponentially with its staleness \\(\tau_\text{stale}\\) ({% term(url="#def-26", def="Time elapsed since an observation was made") %}Definition 26{% end %}) at rate \\(\gamma_s\\), so a 10-second-old reading contributes far less than a fresh one.
 
 {% katex(block=true) %}
 w = e^{-\gamma_s \tau_{\text{stale}}}
 {% end %}
 
-With \\(\tau_\text{stale}\\) as time since observation ({% term(url="#def-26", def="Staleness: elapsed time since an observation was made; anomaly confidence is discounted proportionally as staleness grows, preventing stale data from triggering healing decisions") %}Definition 26{% end %}) and \\(\gamma_s\\) as decay rate (distinct from the {% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}gossip{% end %} rate \\(f_g\\), from {% katex() %}\gamma_{\mathrm{FN}}{% end %} the false-negative cost escalation rate in {% term(url="#prop-9", def="Optimal Anomaly Threshold: minimizes total misclassification cost by balancing false-positive and false-negative penalties") %}Proposition 9{% end %}, and from the Holt-Winters seasonal smoothing coefficient {% katex() %}s_{\text{hw}}{% end %} above).
+Here \\(\tau_\text{stale}\\) is the time since observation ({% term(url="#def-26", def="Time elapsed since an observation was made") %}Definition 26{% end %}). The decay rate \\(\gamma_s\\) differs from the {% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}gossip{% end %} rate \\(f_g\\). It also differs from {% katex() %}\gamma_{\mathrm{FN}}{% end %} the false-negative cost escalation rate in {% term(url="#prop-9", def="Cost-optimal threshold where the likelihood ratio equals the ratio of error costs") %}Proposition 4{% end %} and from the Holt-Winters seasonal smoothing coefficient {% katex() %}s_{\text{hw}}{% end %} above.
 
 <span id="prop-12"></span>
-**Proposition 12** ({% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}Gossip{% end %} Convergence). *For a {% term(url="#def-24", def="Peer-to-peer protocol where each node periodically exchanges state with random neighbors; health information spreads fleet-wide with mathematically bounded delay and no central coordinator") %}gossip protocol{% end %} with contact rate \\(f_g\\) and \\(n\\) nodes in a fully-connected network (any node can reach any other), the expected time for information originating at one node to reach all nodes is {{ cite(ref="6", title="Kermarrec et al. (2003). Probabilistic Reliable Dissemination in Large-Scale Systems") }}:*
+**Proposition 6** ({% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}Gossip{% end %} Convergence). *For a {% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}gossip protocol{% end %} with contact rate \\(f_g\\) and \\(n\\) nodes in a fully connected network, the expected time for information from one node to reach all nodes is {{ cite(ref="6", title="Kermarrec et al. (2003). Probabilistic Reliable Dissemination in Large-Scale Systems") }}:*
 
 *The expected time for information to reach all n nodes is \\(O(\\ln n / f_g)\\). For a \\(1 - 1/n\\) high-probability guarantee (via Markov's inequality), plan for {% katex() %}n \cdot O(\ln n / f_g) = O(n \ln n / f_g){% end %}.*
 
@@ -1136,35 +1148,33 @@ With \\(\tau_\text{stale}\\) as time since observation ({% term(url="#def-26", d
 \mathbb{E}[T_{\text{convergence}}] = O\left(\frac{\ln n}{f_g}\right)
 {% end %}
 
-> Doubling the fleet adds only {% katex() %}2\ln 2 / f_g \approx 1.4/f_g{% end %} seconds to convergence, far less than double the time. At {% katex() %}f_g = 0.2\,\text{Hz}{% end %}, adding 47 drones to a 47-drone swarm adds roughly 7 seconds *(illustrative value)* to health convergence, not the 39 seconds *(illustrative value)* a linear model would predict.
+> Doubling the fleet adds only {% katex() %}2\ln 2 / f_g \approx 1.4/f_g{% end %} seconds to convergence, far less than double the time. At {% katex() %}f_g = 0.2\,\text{Hz}{% end %}, adding 47 drones to a 47-drone swarm adds roughly 7 seconds to health convergence. A linear model would predict about 38 seconds, the whole convergence time of the original swarm.
 
-In other words, fleet-wide awareness scales only logarithmically with fleet size: doubling the number of nodes adds a fixed {% katex() %}O(\ln 2 / f_g){% end %} seconds to convergence, not a proportional delay.
+> **Analogy:** A rumor in an office reaches everyone within about \\(\log_2(N)\\) rounds, even if each person tells only one other per round, because every informed person becomes a new spreader. The information doubles with each round, so the total time grows only logarithmically with headcount.
 
-> **Analogy:** Rumor spreading in an office, even if each person only tells two others, within \\(\log_2(N)\\) rounds everyone knows, because every informed person becomes a new spreader. The information doubles with each round, so the total time grows only logarithmically with headcount.
-
-**Logic:** {% term(url="#prop-12", def="Gossip Convergence: expected time for information to spread fleet-wide is logarithmic in fleet size, because the informed set grows via logistic dynamics") %}Proposition 12{% end %} shows \\(\mathbb{E}[T_{\text{convergence}}] = O(\ln n / f_g)\\) because each gossip round the informed set grows as \\(dI/dt = f_g I(1-I)\\), logistic dynamics whose solution reaches 1 in logarithmic time.
+**Logic:** {% term(url="#prop-12", def="Fleet-wide spread time of order ln n over the gossip rate in a full mesh") %}Proposition 6{% end %} shows \\(\mathbb{E}[T_{\text{convergence}}] = O(\ln n / f_g)\\) because each gossip round the informed set grows as \\(dI/dt = f_g I(1-I)\\), logistic dynamics whose solution reaches \\(1 - 1/n\\) in logarithmic time.
 
 *For sparse topologies with network diameter \\(D\\), convergence scales as {% katex() %}O(D \cdot \ln n / f_g){% end %} since information must traverse \\(D\\) hops.*
 
 *Proof sketch*: The information spread follows logistic dynamics \\(dI/dt = f_g I(1 - I)\\) where \\(I\\) is the fraction of informed nodes. Solving with initial condition \\(I(0) = 1/n\\) and computing time to reach \\(I = 1 - 1/n\\) yields {% katex() %}T = (2 \ln(n-1))/f_g{% end %}.
-**Corollary 2**. *Doubling swarm size adds only {% katex() %}O(\ln 2 / f_g) \approx 1.39/f_g{% end %} seconds to convergence time, making {% term(url="#def-24", def="Peer-to-peer protocol where each node periodically exchanges state with random neighbors; health information spreads fleet-wide with mathematically bounded delay and no central coordinator") %}gossip protocol{% end %}s inherently scalable for edge fleets.*
+Doubling swarm size therefore adds only {% katex() %}O(\ln 2 / f_g) \approx 1.39/f_g{% end %} seconds to convergence time, which is why {% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}gossip protocols{% end %} scale well for edge fleets.
 
-The lossless fully-connected model of {% term(url="#prop-12", def="Gossip Convergence: all nodes reach consistent health state in logarithmically many rounds under the Gossip Health Protocol") %}Proposition 12{% end %} is a lower bound. Real edge meshes are sparse and contested: {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base; sustains autonomous threat detection under sustained jamming and denied external communications") %}OUTPOST{% end %} operates on a 127-sensor mesh with diameter \\(D \approx 8\\) hops under sustained jamming at {% katex() %}p_{\text{loss}} = 0.35{% end %}. The actual convergence time is not \\(O(\ln n / f_g)\\) but a function of both topology and loss rate.
+The lossless fully-connected model of {% term(url="#prop-12", def="Fleet-wide spread time of order ln n over the gossip rate in a full mesh") %}Proposition 6{% end %} is a lower bound. Real edge meshes are sparse and contested. {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base, operating under sustained jamming") %}OUTPOST{% end %} operates on a 127-sensor mesh with diameter \\(D \approx 8\\) hops under sustained jamming at {% katex() %}p_{\text{loss}} = 0.35{% end %}. Its actual convergence time depends on both topology and loss rate.
 
-> **Empirical status**: The \\(O(\ln n / f_g)\\) bound is a mathematically proven result for fully-connected lossless networks. The {% term(url="@/blog/2026-01-15/index.md#scenario-raven", def="47-drone surveillance swarm; loses backhaul mid-mission and must maintain coordinated operations without command authority") %}RAVEN{% end %} figure of adding ~3.5 s for 47 additional drones at \\(f_g = 0.2\\,\text{Hz}\\) is a direct application of the formula and was never measured. Actual gossip convergence in field deployments depends on radio topology and interference; treat this as a lower bound.
+> **Empirical status**: The \\(O(\ln n / f_g)\\) bound is a mathematically proven result for fully-connected lossless networks. The {% term(url="@/blog/2026-01-15/index.md#scenario-raven", def="47-drone surveillance swarm that loses backhaul mid-mission") %}RAVEN{% end %} figure of about 7 s added for 47 more drones at \\(f_g = 0.2\\,\text{Hz}\\) applies the formula directly and was never measured. Actual gossip convergence in the field depends on radio topology and interference, so treat it as a lower bound.
 
-The \\(O(\ln n / f_g)\\) bound assumes a fully-connected topology with no packet loss; in contested meshes with diameter \\(D > 1\\) and loss probability \\(p_{\text{loss}} > 0\\), the correct bound is \\(O(D \ln n / (f_g(1-p_{\text{loss}})))\\) (Proposition 13), which can be larger by orders of magnitude; using the fully-connected bound for a sparse contested topology produces dangerously optimistic convergence estimates.
+The \\(O(\ln n / f_g)\\) bound assumes a fully connected topology with no packet loss. In contested meshes with diameter \\(D > 1\\) and loss probability \\(p_{\text{loss}} > 0\\), the bound becomes \\(O(D \ln n / (f_g(1-p_{\text{loss}})))\\) (Proposition 7), which can be larger by an order of magnitude or more. Applying the fully connected bound to a sparse contested topology gives dangerously optimistic convergence estimates.
 
 <span id="prop-13"></span>
-**Proposition 13** ({% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}Gossip{% end %} Convergence on Lossy Sparse Mesh). *Let \\(G = (V, E)\\) be a connected graph with \\(n\\) nodes, average degree \\(\bar{d}\\), and degree-normalized edge conductance:*
+**Proposition 7** ({% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}Gossip{% end %} Convergence on Lossy Sparse Mesh). *Let \\(G = (V, E)\\) be a connected graph with \\(n\\) nodes, average degree \\(\bar{d}\\), and degree-normalized edge conductance:*
 
-*Sparse topology and packet loss slow gossip multiplicatively; the bottleneck is graph conductance more than fleet size.*
+*Sparse topology and packet loss slow gossip multiplicatively, and the bottleneck is graph conductance more than fleet size.*
 
 {% katex(block=true) %}
 \Phi = \min_{\substack{S \subseteq V \\ 0 < |S| \leq n/2}} \frac{|E(S,\, V \setminus S)|}{\bar{d} \cdot |S| \cdot (n - |S|)/n}
 {% end %}
 
-*Under push-pull {% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}gossip{% end %} with contact rate \\(f_g\\) and independent per-message loss probability {% katex() %}p_{\text{loss}} \in [0, 1){% end %}, the expected convergence time satisfies:*
+*Under push-pull {% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}gossip{% end %} with contact rate \\(f_g\\) and independent per-message loss probability {% katex() %}p_{\text{loss}} \in [0, 1){% end %}, the expected convergence time satisfies:*
 
 {% katex(block=true) %}
 \mathbb{E}[T_{\text{convergence}}] \leq \frac{2\ln n}{f_g \cdot (1 - p_{\text{loss}}) \cdot \Phi}
@@ -1176,11 +1186,11 @@ The \\(O(\ln n / f_g)\\) bound assumes a fully-connected topology with no packet
 \mathbb{E}[T_{\text{convergence}}] \leq \frac{2 D \ln n}{f_g \cdot (1 - p_{\text{loss}})}
 {% end %}
 
-*Proof sketch*: Let \\(S_t\\) denote the informed set at {% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}gossip{% end %} round \\(t\\), with \\(|S_t| = k\\). By definition of \\(\Phi\\), the number of boundary edges is at least \\(\Phi \bar{d} \cdot k(n-k)/n\\). Each boundary edge activates (an informed node contacts an uninformed neighbor and the message arrives) with probability {% katex() %}(1-p_{\text{loss}})/\bar{d}{% end %} per round (\\(\bar{d}\\) = average degree). The expected growth satisfies {% katex() %}\mathbb{E}[|S_{t+1}| - |S_t|] \geq (1-p_{\text{loss}}) \cdot \Phi \cdot k(n-k)/n{% end %}.*
+*Proof sketch*: Let \\(S_t\\) denote the informed set at {% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}gossip{% end %} round \\(t\\), with \\(|S_t| = k\\). By definition of \\(\Phi\\), the number of boundary edges is at least \\(\Phi \bar{d} \cdot k(n-k)/n\\). Each boundary edge activates (an informed node contacts an uninformed neighbor and the message arrives) with probability {% katex() %}(1-p_{\text{loss}})/\bar{d}{% end %} per round (\\(\bar{d}\\) = average degree). The expected growth satisfies {% katex() %}\mathbb{E}[|S_{t+1}| - |S_t|] \geq (1-p_{\text{loss}}) \cdot \Phi \cdot k(n-k)/n{% end %}.*
 
-*This is the discrete logistic equation with rate {% katex() %}r = (1-p_{\text{loss}})\Phi{% end %}. The logistic ODE solution \\(dI/dt = r \cdot I(1-I)\\) reaches \\(I = 1 - 1/n\\) from \\(I = 1/n\\) in \\(T = (2\ln(n-1))/r\\). Applying \\(\Phi \geq 1/D\\) gives the diameter bound. That step is an assumption about the deployed mesh and does not hold for every connected graph: two \\(n/2\\)-node cliques joined by a single edge have \\(D = 3\\) and \\(\Phi \approx 8/n^2\\), so a mesh whose clusters meet at one bridge must use the conductance form directly.*
+*This is the discrete logistic equation with rate {% katex() %}r = (1-p_{\text{loss}})\Phi{% end %}. The logistic ODE solution \\(dI/dt = r \cdot I(1-I)\\) reaches \\(I = 1 - 1/n\\) from \\(I = 1/n\\) in \\(T = (2\ln(n-1))/r\\). Applying \\(\Phi \geq 1/D\\) gives the diameter bound. That step is an assumption about the deployed mesh and fails for some connected graphs. Two \\(n/2\\)-node cliques joined by a single edge have \\(D = 3\\) and \\(\Phi \approx 8/n^2\\), so a mesh whose clusters meet at one bridge must use the conductance form directly.*
 
-*The bound holds in expectation; the stopping time is a non-negative random variable, so by Markov's inequality {% katex() %}P(T > c \cdot \mathbb{E}[T]) \leq 1/c{% end %}. For operational planning, use {% katex() %}3 \times \mathbb{E}[T_{\text{convergence}}]{% end %} as the minimum safety budget; budget {% katex() %}n \times \mathbb{E}[T_{\text{convergence}}]{% end %} when \\(1-1/n\\) coverage is required. Chernoff-style analysis with bounded increments improves the tail to {% katex() %}\mathbb{E}[T] + O(\sqrt{\mathbb{E}[T] \log n}){% end %}. \\(\square\\)*
+*The bound holds in expectation. The stopping time is a non-negative random variable, so by Markov's inequality {% katex() %}P(T > c \cdot \mathbb{E}[T]) \leq 1/c{% end %}. For operational planning, use {% katex() %}3 \times \mathbb{E}[T_{\text{convergence}}]{% end %} as the minimum safety budget, and budget {% katex() %}n \times \mathbb{E}[T_{\text{convergence}}]{% end %} when \\(1-1/n\\) coverage is required. Chernoff-style analysis with bounded increments improves the tail to {% katex() %}\mathbb{E}[T] + O(\sqrt{\mathbb{E}[T] \log n}){% end %}. \\(\square\\)*
 
 **Probability tail caveat: Markov vs. Chernoff.**
 
@@ -1194,34 +1204,38 @@ For a high-probability bound at the \\(O(\ln n / f_g)\\) scale, the correct tool
 P\!\left(T_{\text{convergence}} > (1 + \delta)\,\mathbb{E}[T]\right) \leq \exp\!\bigl(-\Omega(\delta^2 n)\bigr)
 {% end %}
 
-**Practical implication**: budget {% katex() %}3 \times \mathbb{E}[T_{\text{convergence}}]{% end %} as the \\(1-1/n\\) operational target; the factor-3 overhead covers the gap between median convergence time and the high-probability tail. The {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base; sustains autonomous threat detection under sustained jamming and denied external communications") %}OUTPOST{% end %} calibration table below uses the correct diameter bound directly; the \\(1-1/n\\) language in the proposition statement should be read as an asymptotic characterization, not a tight guarantee at {% katex() %}\mathbb{E}[T]{% end %}.
+**Practical implication**: budget {% katex() %}3 \times \mathbb{E}[T_{\text{convergence}}]{% end %} as the operational planning margin. Markov's inequality alone guarantees only a two-thirds chance of convergence within it, and the concentration bound above is what makes the margin generous in practice. The {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base, operating under sustained jamming") %}OUTPOST{% end %} calibration table below uses the diameter bound directly. Read the \\(1-1/n\\) language in the proposition statement as an asymptotic description, without a tight guarantee at {% katex() %}\mathbb{E}[T]{% end %}.
 
 **Specializations**:
 
+<div class="illustrative">
+
 | Graph topology | \\(\Phi\\) | Expected convergence |
 | :--- | :--- | :--- |
-| Fully connected, lossless | \\(n/(n-1) \approx 1\\) | {% katex() %}O(\ln n / f_g){% end %}: recovers Prop 12 |
+| Fully connected, lossless | \\(n/(n-1) \approx 1\\) | {% katex() %}O(\ln n / f_g){% end %}: recovers Prop 6 |
 | \\(k\\)-regular expander, lossless | \\(\Omega(1)\\) | {% katex() %}O(\ln n / f_g){% end %} |
 | Grid ({% katex() %}\sqrt{n} \times \sqrt{n}{% end %}), lossless | {% katex() %}\Omega(1/\sqrt{n}){% end %} | {% katex() %}O(\sqrt{n}\ln n / f_g){% end %} |
 | OUTPOST mesh (\\(D=8\\), {% katex() %}p_{\text{loss}}=0.35{% end %}) | \\(\geq 1/8\\) (assumed) | {% katex() %}\leq 2 \cdot 8 \cdot \ln(127)/(f_g \cdot 0.65) \approx 119/f_g\,\text{s}{% end %} |
 
-**{% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base; sustains autonomous threat detection under sustained jamming and denied external communications") %}OUTPOST{% end %} calibration gap**: At {% katex() %}f_g = 0.5\,\text{Hz}{% end %}, {% term(url="#prop-12", def="Gossip Convergence: all nodes reach consistent health state in logarithmically many rounds under the Gossip Health Protocol") %}Proposition 12{% end %} predicts \\(T \approx 19.3\\,\text{s}\\); {% term(url="#prop-13", def="Gossip Convergence on Lossy Sparse Mesh: convergence time bound for gossip when packet loss stays below fifty percent; degrades gracefully with increasing loss") %}Proposition 13{% end %} predicts {% katex() %}T \leq 238\,\text{s} \approx 4\,\text{min}{% end %} *(theoretical bound under the illustrative \\(D=8\\), \\(p_\text{loss}=0.35\\) parameters)* under jamming. Designing for 20-second health awareness and receiving 4-minute convergence is a mission-critical gap. The two propositions formalize the cost of contested topology: every doubling of diameter or packet loss fraction drives the bound linearly wider.
+</div>
 
-> **{% term(url="#prop-12", def="Gossip Convergence: all nodes reach consistent health state in logarithmically many rounds under the Gossip Health Protocol") %}Proposition 12{% end %} vs. {% term(url="#prop-13", def="Gossip Convergence on Lossy Sparse Mesh: convergence time bound for gossip when packet loss stays below fifty percent; degrades gracefully with increasing loss") %}Proposition 13{% end %}.** In a lab environment (full mesh, negligible packet loss), health converges in \\(O(\ln n / f_g)\\) seconds per {% term(url="#prop-12", def="Gossip Convergence: all nodes reach consistent health state in logarithmically many rounds under the Gossip Health Protocol") %}Proposition 12{% end %}. In field conditions (contested mesh, jamming, sparse links), convergence is {% katex() %}O(D \cdot \ln n / (f_g \cdot (1 - p_\text{loss}))){% end %} per {% term(url="#prop-13", def="Gossip Convergence on Lossy Sparse Mesh: convergence time bound for gossip when packet loss stays below fifty percent; degrades gracefully with increasing loss") %}Proposition 13{% end %}, where \\(D\\) is mesh diameter. {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base; sustains autonomous threat detection under sustained jamming and denied external communications") %}OUTPOST{% end %} example: \\(D = 8\\) hops *(illustrative value)*, \\(p_\text{loss} = 0.35\\) *(illustrative value)*, \\(f_g = 0.5\\) Hz transforms {% term(url="#prop-12", def="Gossip Convergence: all nodes reach consistent health state in logarithmically many rounds under the Gossip Health Protocol") %}Proposition 12{% end %}'s predicted 19.3 s into {% term(url="#prop-13", def="Gossip Convergence on Lossy Sparse Mesh: convergence time bound for gossip when packet loss stays below fifty percent; degrades gracefully with increasing loss") %}Proposition 13{% end %}'s theoretical bound of 238 s *(theoretical bound under the illustrative parameters above)* (4 minutes).
+**{% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base, operating under sustained jamming") %}OUTPOST{% end %} calibration gap**: At {% katex() %}f_g = 0.5\,\text{Hz}{% end %}, {% term(url="#prop-12", def="Fleet-wide spread time of order ln n over the gossip rate in a full mesh") %}Proposition 6{% end %} predicts \\(T \approx 19.3\\,\text{s}\\). {% term(url="#prop-13", def="Convergence bound for sparse lossy meshes, scaled by conductance and delivery probability") %}Proposition 7{% end %} predicts {% katex() %}T \leq 238\,\text{s} \approx 4\,\text{min}{% end %} under jamming, for the illustrative \\(D=8\\) and \\(p_\text{loss}=0.35\\). Designing for 20-second health awareness and receiving 4-minute convergence is a mission-critical gap. The bound grows linearly with diameter and as \\(1/(1-p_{\text{loss}})\\) with loss, so doubling the loss from 0.35 to 0.7 multiplies it by about 2.2.
 
-The bound assumes independent Bernoulli packet loss at each edge; correlated loss events, burst jamming or synchronized interference that silences multiple edges simultaneously, violate the independence assumption underlying the conductance argument, causing actual convergence time to exceed the diameter formula.
+> **{% term(url="#prop-12", def="Fleet-wide spread time of order ln n over the gossip rate in a full mesh") %}Proposition 6{% end %} vs. {% term(url="#prop-13", def="Convergence bound for sparse lossy meshes, scaled by conductance and delivery probability") %}Proposition 7{% end %}.** In a lab environment (full mesh, negligible packet loss), health converges in \\(O(\ln n / f_g)\\) seconds per {% term(url="#prop-12", def="Fleet-wide spread time of order ln n over the gossip rate in a full mesh") %}Proposition 6{% end %}. In field conditions (contested mesh, jamming, sparse links), convergence is {% katex() %}O(D \cdot \ln n / (f_g \cdot (1 - p_\text{loss}))){% end %} per {% term(url="#prop-13", def="Convergence bound for sparse lossy meshes, scaled by conductance and delivery probability") %}Proposition 7{% end %}, where \\(D\\) is mesh diameter. {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base, operating under sustained jamming") %}OUTPOST{% end %} example: \\(D = 8\\) hops *(illustrative value)*, \\(p_\text{loss} = 0.35\\) *(illustrative value)*, \\(f_g = 0.5\\) Hz transforms {% term(url="#prop-12", def="Fleet-wide spread time of order ln n over the gossip rate in a full mesh") %}Proposition 6{% end %}'s predicted 19.3 s into {% term(url="#prop-13", def="Convergence bound for sparse lossy meshes, scaled by conductance and delivery probability") %}Proposition 7{% end %}'s theoretical bound of 238 s *(theoretical bound under the illustrative parameters above)* (4 minutes).
 
-**Corollary 3** (Loss-Rate {% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}Gossip{% end %} Budget). *To maintain convergence within target time \\(T^\*\\) under loss probability {% katex() %}p_{\text{loss}}{% end %} on a diameter-\\(D\\) mesh, the minimum {% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}gossip{% end %} rate is:*
+The bound assumes independent Bernoulli packet loss at each edge. Correlated loss events, such as burst jamming or synchronized interference that silences several edges at once, break the independence behind the conductance argument, and actual convergence then exceeds the diameter formula.
+
+**Loss-rate {% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}gossip{% end %} budget.** Solving the diameter bound for the contact rate gives the minimum {% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}gossip{% end %} rate for a target time \\(T^\*\\). It holds under loss probability {% katex() %}p_{\text{loss}}{% end %} on a diameter-\\(D\\) mesh:
 
 {% katex(block=true) %}
 f_g^* \geq \frac{2 D \ln n}{T^* \cdot (1 - p_{\text{loss}})}
 {% end %}
 
-The \\(1/(1-p_{\text{loss}})\\) scaling factor assumes loss probability is the same on every edge; in adversarial environments where a jammer targets the bottleneck edges connecting different sub-clusters, a few edges dominate convergence time and the network-average \\(p_{\text{loss}}\\) systematically underestimates the required gossip rate; measure per-edge loss on the critical path instead of fleet-average loss when sizing the gossip budget.
+The \\(1/(1-p_{\text{loss}})\\) scaling factor assumes the same loss probability on every edge. When a jammer targets the bottleneck edges between sub-clusters, a few edges dominate convergence time, and the network-average \\(p_{\text{loss}}\\) underestimates the required gossip rate. Size the gossip budget from per-edge loss on the critical path.
 
-**{% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}Gossip{% end %} Rate Selection: Formal Optimization**
+**{% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}Gossip{% end %} Rate Selection: Formal Optimization**
 
-**Objective Function**: The formula finds the {% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}gossip{% end %} rate \\(f_g^\*\\) that best balances convergence speed (which benefits from higher \\(f_g\\)) against communication power cost (which scales linearly with \\(f_g\\)).
+**Objective Function**: The formula finds the {% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}gossip{% end %} rate \\(f_g^\*\\) that best balances convergence speed (which benefits from higher \\(f_g\\)) against communication power cost (which scales linearly with \\(f_g\\)).
 
 {% katex(block=true) %}
 f_g^* = \arg\max_{f_g \in [f_{g,\min}, f_{g,\max}]} \left[ -w_1 \cdot T_{\text{converge}}(f_g) - w_2 \cdot P_{\text{comm}}(f_g) \right]
@@ -1250,7 +1264,7 @@ f_g^* &= \min\left(f_g^{\max},\ \max\left(f_g^{\min},\ \sqrt{\frac{2 w_1 \ln n}{
 
 > Power and bandwidth each set a ceiling on the gossip rate, and freshness sets a floor. If the floor sits above the lower ceiling, no rate meets all three, and the freshness target or the fleet size has to give. Otherwise take the rate that balances convergence against power and clip it into the window. When convergence speed is weighted heavily, that rate lies above the ceiling, and the tighter of the power and bandwidth limits sets {% katex() %}f_g^*{% end %}.
 
-**State Transition Model**: The rule below describes how a node's {% term(url="#def-26", def="Age of the most recent observation from a remote node; anomaly confidence is discounted proportionally as staleness grows, preventing stale data from triggering healing decisions") %}staleness{% end %} either resets to zero (when a fresh {% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}gossip{% end %} exchange occurs, with probability proportional to rate \\(f_g\\)) or grows by \\(\Delta t\\) when no exchange happens in the current interval.
+**State Transition Model**: In the rule below, a node's {% term(url="#def-26", def="Time elapsed since an observation was made") %}staleness{% end %} resets to zero when a fresh {% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}gossip{% end %} exchange occurs, with probability proportional to rate \\(f_g\\). It grows by \\(\Delta t\\) when no exchange happens in the current interval.
 
 {% katex(block=true) %}
 \tau_{\text{staleness}}(t+1) = \begin{cases}
@@ -1259,39 +1273,39 @@ f_g^* &= \min\left(f_g^{\max},\ \max\left(f_g^{\min},\ \sqrt{\frac{2 w_1 \ln n}{
 \end{cases}
 {% end %}
 
-For tactical parameters (\\(n \sim 50\\), \\(f_g \sim 0.2\\) Hz), {% term(url="#prop-12", def="Gossip Convergence: all nodes reach consistent health state in logarithmically many rounds under the Gossip Health Protocol") %}Proposition 12{% end %} gives \\(T = 2\ln(49)/0.2 \approx 39\\) seconds *(illustrative value)*, convergence within 30–40 seconds *(illustrative value)*, fast enough to establish fleet-wide health awareness within a single mission phase. Broadcast approaches scale linearly with \\(n\\), which is why {% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}gossip{% end %} wins at scale.
+For tactical parameters (\\(n \sim 50\\), \\(f_g \sim 0.2\\) Hz), {% term(url="#prop-12", def="Fleet-wide spread time of order ln n over the gossip rate in a full mesh") %}Proposition 6{% end %} gives \\(T = 2\ln(49)/0.2 \approx 39\\) seconds, fast enough to establish fleet-wide health awareness within a single mission phase. Broadcast approaches scale linearly with \\(n\\), which is why {% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}gossip{% end %} wins at scale.
 
 For strategic health reporting scenarios where nodes have incentives to misreport, see below.
 
-> **Empirical status**: The {% term(url="#prop-13", def="Gossip Convergence on Lossy Sparse Mesh: convergence time bound for gossip when packet loss stays below fifty percent; degrades gracefully with increasing loss") %}Proposition 13{% end %} bound {% katex() %}T \leq 2D\ln n / (f_g(1-p_{\text{loss}})){% end %} is analytically derived. The {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base; sustains autonomous threat detection under sustained jamming and denied external communications") %}OUTPOST{% end %} values \\(D = 8\\), {% katex() %}p_{\text{loss}} = 0.35{% end %} are scenario parameters, not measured from a deployed system. The "\\(3\\times\\) overhead" recommendation for operational planning is a conservative engineering heuristic, not derived from measured tail distributions in adversarial radio environments.
+> **Empirical status**: The {% term(url="#prop-13", def="Convergence bound for sparse lossy meshes, scaled by conductance and delivery probability") %}Proposition 7{% end %} bound {% katex() %}T \leq 2D\ln n / (f_g(1-p_{\text{loss}})){% end %} is derived analytically. The {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base, operating under sustained jamming") %}OUTPOST{% end %} values \\(D = 8\\), {% katex() %}p_{\text{loss}} = 0.35{% end %} are scenario parameters with no measurement from a deployed system. The \\(3\times\\) planning margin is a conservative engineering heuristic, with no measured tail distribution from adversarial radio environments behind it.
 
 ### Optional: Game-Theoretic Extensions
 
 #### Strategic Health Reporting
 
-The {% term(url="#def-24", def="Peer-to-peer protocol where each node periodically exchanges state with random neighbors; health information spreads fleet-wide with mathematically bounded delay and no central coordinator") %}gossip{% end %} merge assumes truthful health reporting. Nodes competing for limited healing resources have incentives to under-report health (appear more sick) to attract healing attention.
+The {% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}gossip{% end %} merge assumes truthful health reporting. Nodes competing for limited healing resources have an incentive to under-report health, appearing sicker to attract healing attention.
 
 **Cheap-talk game** (Crawford-Sobel): Node \\(i\\) with true health \\(h_i\\) sends report \\(\hat{h}_i\\). Healing resources are allocated proportional to reported sickness \\(1 - \hat{h}_i\\). If node \\(i\\) values healing resources, the equilibrium report satisfies \\(\hat{h}_i < h_i\\), which means systematic under-reporting.
 
-**Crawford-Sobel equilibrium**: With \\(k\\) nodes, reports are only coarsely informative: the equilibrium partitions the health space into \\(k\\) intervals, revealing only which interval each node's health falls in, not the exact value.
+**Crawford-Sobel equilibrium**: Reports are only coarsely informative. The equilibrium partitions the health space into a finite number of intervals and reveals only which interval each node's health falls in. The number of intervals shrinks as the node's interest diverges further from the allocator's.
 
-**Incentive-compatible allocation**: Replace proportional allocation with a **Groves mechanism** for healing priority: each node reports health and the mechanism allocates healing proportional to the *marginal value of healing* (not reported sickness). Truthful reporting becomes a dominant strategy when the node's healing benefit is fully internalized.
+**Incentive-compatible allocation**: Replace proportional allocation with a **Groves mechanism** for healing priority: each node reports health, and the mechanism allocates healing in proportion to the *marginal value of healing*, whatever the reported sickness. Truthful reporting becomes a dominant strategy when the node's healing benefit is fully internalized.
 
-Comparative health reporting, where nodes rank their own health relative to neighbors instead of reporting absolute values, resists strategic manipulation and preserves the ordering needed for healing priority assignment while removing the incentive for absolute-value inflation.
+Comparative health reporting, where nodes rank their own health relative to neighbors and send no absolute value, resists strategic manipulation and preserves the ordering needed for healing priority assignment while removing the incentive for absolute-value inflation.
 
 #### Gossip as a Public Goods Game
 
-The {% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}gossip{% end %} rate optimization assumes a central planner selects \\(f_g\\). In an autonomous fleet, each node independently selects its {% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}gossip{% end %} rate, and {% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}gossip{% end %} is a **public good**: each message costs the sender (power, bandwidth) but benefits all nodes' health awareness.
+The {% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}gossip{% end %} rate optimization assumes a central planner selects \\(f_g\\). In an autonomous fleet, each node selects its own {% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}gossip{% end %} rate. {% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}Gossip{% end %} is then a **public good**: each message costs the sender power and bandwidth and benefits the health awareness of every node.
 
-**Public goods game**: Node \\(i\\) selects rate \\(f_{g,i} \geq 0\\). The formula below expresses aggregate health quality \\(Q\\) as a function of the mean {% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}gossip{% end %} rate {% katex() %}\bar{f}_g{% end %} across all \\(n\\) nodes, where \\(t\\) is elapsed time; quality rises toward 1 as {% katex() %}\bar{f}_g{% end %} increases but each individual node bears the full cost of its own transmissions while sharing the benefit equally with all peers.
+**Public goods game**: Node \\(i\\) selects rate \\(f_{g,i} \geq 0\\). The formula below expresses aggregate health quality \\(Q\\) as a function of the mean {% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}gossip{% end %} rate {% katex() %}\bar{f}_g{% end %} across all \\(n\\) nodes, where \\(t\\) is elapsed time. Quality rises toward 1 as {% katex() %}\bar{f}_g{% end %} increases. Each node bears the full cost of its own transmissions and shares the benefit equally with all peers.
 
 {% katex(block=true) %}
 Q(\mathbf{f}_g) = 1 - e^{-\bar{f}_g t}, \quad \bar{f}_g = \frac{1}{n}\sum_i f_{g,i}
 {% end %}
 
-> Fleet health quality is a shared resource that approaches 1 as the average gossip rate rises, but each node pays the full radio and battery cost of its own transmissions while the benefit is split equally among all \\(n\\) nodes. Every selfish node has an incentive to under-gossip and free-ride on neighbors' transmissions, exactly as in a public goods game. The result is a fleet that under-monitors itself in the absence of explicit coordination.
+> Fleet health quality is a shared resource that approaches 1 as the average gossip rate rises, but each node pays the full radio and battery cost of its own transmissions while the benefit is split equally among all \\(n\\) nodes. Every selfish node has an incentive to under-gossip and free-ride on its neighbors' transmissions, as in any public goods game. Without explicit coordination, the fleet under-monitors itself.
 
-Node \\(i\\) captures only \\(1/n\\) of the benefit of its own {% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}gossip{% end %}. The Nash equilibrium satisfies {% katex() %}\frac{\partial Q}{\partial f_{g,i}}\big|_{\text{NE}} = \frac{t}{n} e^{-\bar{f}_g^{\text{NE}} t} = c_i'(f_{g,i}){% end %}, while the social optimum satisfies {% katex() %}t \cdot e^{-\bar{f}_g^{\text{OPT}} t} = c_i'(f_{g,i}){% end %}. Since \\(1/n < 1\\), the equilibrium rate falls short of the social optimum. With a constant marginal cost \\(c'\\), taking logarithms of the two conditions gives the size of the shortfall, an additive gap of \\(\ln n / t\\):
+Node \\(i\\) captures only \\(1/n\\) of the benefit of its own {% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}gossip{% end %}. The Nash equilibrium satisfies {% katex() %}\frac{\partial Q}{\partial f_{g,i}}\big|_{\text{NE}} = \frac{t}{n} e^{-\bar{f}_g^{\text{NE}} t} = c_i'(f_{g,i}){% end %}, while the social optimum satisfies {% katex() %}t \cdot e^{-\bar{f}_g^{\text{OPT}} t} = c_i'(f_{g,i}){% end %}. Since \\(1/n < 1\\), the equilibrium rate falls short of the social optimum. With a constant marginal cost \\(c'\\), taking logarithms of the two conditions gives the size of the shortfall, an additive gap of \\(\ln n / t\\):
 
 {% katex(block=true) %}
 \bar{f}_g^{\text{NE}} = \max\left(0,\ \bar{f}_g^{\text{OPT}} - \frac{\ln n}{t}\right) < \bar{f}_g^{\text{OPT}}
@@ -1299,23 +1313,23 @@ Node \\(i\\) captures only \\(1/n\\) of the benefit of its own {% term(url="#def
 
 > Left to their own devices, autonomous nodes gossip below the rate that maximizes fleet health quality. The shortfall \\(\ln n / t\\) grows with fleet size and shrinks with the horizon over which health quality counts. When the optimal rate is smaller than \\(\ln n / t\\), the equilibrium collapses to zero: every node free-rides and nobody gossips. That collapse makes coordination subsidies economically justified even at significant per-message overhead cost.
 
-For {% term(url="@/blog/2026-01-15/index.md#scenario-raven", def="47-drone surveillance swarm; loses backhaul mid-mission and must maintain coordinated operations without command authority") %}RAVEN{% end %} (\\(n = 47\\)), the autonomous {% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}gossip{% end %} shortfall is \\(\ln 47 / t \approx 3.85/t\\). If the social optimum is the 0.2 Hz design rate, any horizon shorter than about 19 s drives the equilibrium rate to zero, and at \\(t = 60\\) s *(illustrative value)* the equilibrium rate is about 0.14 Hz, roughly two thirds of the optimum.
+For {% term(url="@/blog/2026-01-15/index.md#scenario-raven", def="47-drone surveillance swarm that loses backhaul mid-mission") %}RAVEN{% end %} (\\(n = 47\\)), the autonomous {% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}gossip{% end %} shortfall is \\(\ln 47 / t \approx 3.85/t\\). If the social optimum is the 0.2 Hz design rate, any horizon shorter than about 19 s drives the equilibrium rate to zero. At \\(t = 60\\) s *(illustrative value)* the equilibrium rate is about 0.14 Hz, roughly two thirds of the optimum.
 
-**VCG mechanism**: A Groves mechanism assigns task-allocation transfers to nodes proportional to their {% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}gossip{% end %} contribution: nodes that {% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}gossip{% end %} more receive fewer computational tasks (reducing effective cost). Under this mechanism, truthful power-budget reporting is a dominant strategy and the social optimum is achieved.
+**VCG mechanism**: A Groves mechanism assigns task-allocation transfers to nodes proportional to their {% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}gossip{% end %} contribution. Nodes that {% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}gossip{% end %} more receive fewer computational tasks and pay a lower effective cost. Under this mechanism, truthful power-budget reporting is a dominant strategy and the social optimum is achieved.
 
-> Reward high gossip contributors with lighter computational workloads; the battery cost of extra transmissions is offset by fewer CPU-intensive inference tasks. A node reporting a tight power budget gets fewer gossip assignments but also fewer heavy tasks; reporting a false low battery gains nothing because the coordinator sees through it and assigns proportionally. During the next connected window, these rate targets are distributed fleet-wide and hold through the following partition.
+> Reward high gossip contributors with lighter computational workloads, so the battery cost of extra transmissions is offset by fewer CPU-intensive inference tasks. A node reporting a tight power budget gets fewer gossip assignments and also fewer heavy tasks. Reporting a false low battery gains nothing, because the transfers make the truthful report the best one. During the next connected window, these rate targets are distributed fleet-wide and hold through the following partition.
 
-**Practical implication**: During connected intervals, compute {% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}gossip{% end %} rate assignments centrally and distribute them as target rates. The VCG transfer (differential task assignment) incentivizes nodes to maintain their assigned rates during partition. Priority {% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}gossip{% end %} multipliers should be set to cover the \\(1/n\\) free-rider discount, not arbitrary priority levels.
+**Practical implication**: During connected intervals, compute {% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}gossip{% end %} rate assignments centrally and distribute them as target rates. The VCG transfer (differential task assignment) incentivizes nodes to maintain their assigned rates during partition. Priority {% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}gossip{% end %} multipliers should be set to cover the \\(1/n\\) free-rider discount, with no arbitrary priority levels.
 
 <span id="scenario-autodelivery"></span>
 
-### Commercial Application: {% term(url="#scenario-autodelivery", def="Autonomous last-mile delivery fleet in an urban metro area; urban connectivity gaps and GPS spoofing risk require local fleet-health management") %}AUTODELIVERY{% end %} Fleet Health
+### Commercial Application: {% term(url="#scenario-autodelivery", def="Autonomous last-mile delivery fleet in a metro area with patchy cellular coverage and GPS spoofing risk") %}AUTODELIVERY{% end %} Fleet Health
 
-{% term(url="#scenario-autodelivery", def="Autonomous last-mile delivery fleet in an urban metro area; urban connectivity gaps and GPS spoofing risk require local fleet-health management") %}AUTODELIVERY{% end %} operates autonomous delivery vehicles across a metropolitan area. Vehicles navigate urban canyons, parking structures, and dense commercial districts with intermittent cellular connectivity. Each vehicle must maintain fleet health awareness (vehicle availability, road conditions, charging status) without continuous cloud connectivity.
+{% term(url="#scenario-autodelivery", def="Autonomous last-mile delivery fleet in a metro area with patchy cellular coverage and GPS spoofing risk") %}AUTODELIVERY{% end %} operates autonomous delivery vehicles across a metropolitan area. Vehicles navigate urban canyons, parking structures, and dense commercial districts with intermittent cellular connectivity. Each vehicle must maintain fleet health awareness (vehicle availability, road conditions, charging status) without continuous cloud connectivity.
 
-The {% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}gossip{% end %} architecture implements hierarchical health propagation: local {% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}gossip{% end %} between nearby vehicles, zone aggregation at hub gateways, and fleet-wide propagation when connected.
+The {% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}gossip{% end %} architecture implements hierarchical health propagation: local {% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}gossip{% end %} between nearby vehicles, zone aggregation at hub gateways, and fleet-wide propagation when connected.
 
-**Local {% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}gossip{% end %}** (vehicle-to-vehicle): Vehicles within DSRC range (approximately 300 meters in urban environments) exchange health vectors at 0.5 Hz. Each vehicle maintains the fields below; the Staleness Threshold column gives the maximum age at which each field still supports useful decisions; longer-lived fields like charging station status remain valid for 10 minutes because infrastructure changes slowly.
+**Local {% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}gossip{% end %}** (vehicle-to-vehicle): Vehicles within DSRC range (approximately 300 meters in urban environments) exchange health vectors at 0.5 Hz. Each vehicle maintains the fields below. The Staleness Threshold column gives the maximum age at which each field still supports useful decisions, and longer-lived fields like charging station status remain valid for 10 minutes because infrastructure changes slowly.
 
 | Health Field | Size | Update Frequency | Staleness Threshold |
 | :--- | ---: | :--- | ---: |
@@ -1325,15 +1339,15 @@ The {% term(url="#def-24", def="Epidemic dissemination protocol where each node 
 | Road Hazard Reports | 16 bytes | On detection | 300s |
 | Charging Station Status | 8 bytes | On visit | 600s |
 
-**Zone-level aggregation**: Hub gateways (vehicles stationed at distribution centers) aggregate zone health and {% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}gossip{% end %} between zones via longer-range V2X communication. Zone summaries include:
-- Available vehicles by {% term(url="@/blog/2026-01-15/index.md#term-capability-level", def="Operational capability tier from heartbeat-only survival at the base level to full fleet integration at the top; each level requires minimum connectivity and consumes proportionally more energy") %}capability level{% end %}
+**Zone-level aggregation**: Hub gateways (vehicles stationed at distribution centers) aggregate zone health and {% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}gossip{% end %} between zones via longer-range V2X communication. Zone summaries include:
+- Available vehicles by {% term(url="@/blog/2026-01-15/index.md#term-capability-level", def="Operational tier from heartbeat-only survival up to full fleet integration") %}capability level{% end %}
 - Coverage gaps (areas with no vehicle within 10 minutes)
 - Charging infrastructure status
 - Road condition summaries
 
-**Fleet-wide propagation**: From {% term(url="#prop-12", def="Gossip Convergence: all nodes reach consistent health state in logarithmically many rounds under the Gossip Health Protocol") %}Proposition 12{% end %}, {% katex() %}T = 2\ln(n)/f_g{% end %}, so typical metropolitan fleets achieve full health convergence in under a minute, enabling real-time rebalancing of delivery assignments.
+**Fleet-wide propagation**: From {% term(url="#prop-12", def="Fleet-wide spread time of order ln n over the gossip rate in a full mesh") %}Proposition 6{% end %}, {% katex() %}T = 2\ln(n)/f_g{% end %}, so typical metropolitan fleets achieve full health convergence in under a minute, enabling real-time rebalancing of delivery assignments.
 
-**Position validation in urban environments**: {% term(url="#scenario-autodelivery", def="Autonomous last-mile delivery fleet in an urban metro area; urban connectivity gaps and GPS spoofing risk require local fleet-health management") %}AUTODELIVERY{% end %} faces spoofing risks from GPS multipath in urban canyons and potential adversarial spoofing from competitors or theft attempts. The function below classifies each vehicle's claimed position \\(p_i\\) as true (corroborated by a nearby peer), suspect (no peer within validation range), or false (contradicted by a peer's observation beyond the kinematically possible travel distance).
+**Position validation in urban environments**: {% term(url="#scenario-autodelivery", def="Autonomous last-mile delivery fleet in a metro area with patchy cellular coverage and GPS spoofing risk") %}AUTODELIVERY{% end %} faces spoofing risks from GPS multipath in urban canyons and potential adversarial spoofing from competitors or theft attempts. The function below classifies each vehicle's claimed position \\(p_i\\) as true (corroborated by a nearby peer), suspect (no peer within validation range), or false (contradicted by a peer's observation beyond the kinematically possible travel distance).
 
 {% katex(block=true) %}
 \text{Valid}(p_i) = \begin{cases}
@@ -1348,39 +1362,39 @@ where \\(\epsilon = 50m\\) *(illustrative value)* is the validation tolerance an
 Vehicles with sustained position validation failures are flagged for operational review and excluded from sensitive tasks (high-value deliveries, access to secure facilities).
 
 **Delivery coordination under partition**: When a vehicle enters an underground parking garage (complete cellular blackout), it continues operating with cached task assignments. Upon emergence:
-1. {% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}Gossip{% end %} exchange with first encountered peer
+1. {% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}Gossip{% end %} exchange with first encountered peer
 2. Receive updates accumulated during blackout
 3. Reconcile any conflicting task assignments (first-commit-wins semantics)
-4. Resume normal {% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}gossip{% end %} participation
+4. Resume normal {% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}gossip{% end %} participation
 
-Average underground dwell time: 4.2 minutes *(illustrative value)*, or 252 s. That exceeds the 30–120 s {% term(url="#def-26", def="Age of the most recent observation from a remote node; anomaly confidence is discounted proportionally as staleness grows, preventing stale data from triggering healing decisions") %}staleness{% end %} thresholds for position, battery and task status, so vehicles emerge needing a refresh of those fields, while road hazard reports (300 s) and charging station status (600 s) remain within the maximum useful {% term(url="#def-26", def="Age of the most recent observation from a remote node; anomaly confidence is discounted proportionally as staleness grows, preventing stale data from triggering healing decisions") %}staleness{% end %} for task rebalancing decisions.
+Average underground dwell time: 4.2 minutes *(illustrative value)*, or 252 s. That exceeds the 30 to 120 s {% term(url="#def-26", def="Time elapsed since an observation was made") %}staleness{% end %} thresholds for position, battery and task status, so vehicles emerge needing a refresh of those fields. Road hazard reports (300 s) and charging station status (600 s) remain within the maximum useful {% term(url="#def-26", def="Time elapsed since an observation was made") %}staleness{% end %} for task rebalancing decisions.
 
 ### Priority-Weighted Gossip Extension
 
-Standard {% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}gossip{% end %} treats all health updates equally. In tactical environments, critical health changes (node failure, resource exhaustion, adversarial detection) should propagate faster than routine updates.
+Standard {% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}gossip{% end %} treats all health updates equally. In tactical environments, critical health changes (node failure, resource exhaustion, adversarial detection) should propagate faster than routine updates.
 
 **Priority classification**:
-- {% katex() %}P_{CRITICAL}{% end %} (priority 3): Node failure, {% term(url="#def-27", def="Node that deviates arbitrarily from the protocol: it sends false data, drops messages, or colludes with other compromised nodes to corrupt shared state") %}Byzantine{% end %} detection, adversarial alert
+- {% katex() %}P_{CRITICAL}{% end %} (priority 3): Node failure, {% term(url="#def-27", def="Node that may deviate arbitrarily from the protocol") %}Byzantine{% end %} detection, adversarial alert
 - {% katex() %}P_{URGENT}{% end %} (priority 2): Resource exhaustion (<10%), capability downgrade
 - {% katex() %}P_{NORMAL}{% end %} (priority 1): Routine health updates, minor degradation
 
 **Accelerated propagation protocol**:
 
-The {% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}gossip{% end %} rate \\(\lambda_p\\) for priority-\\(p\\) messages scales the base rate by a factor proportional to priority level, where \\(\eta\\) is the acceleration coefficient and \\(p = 1, 2, 3\\) for normal, urgent, and critical messages respectively.
+The {% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}gossip{% end %} rate \\(\lambda_p\\) for priority-\\(p\\) messages scales the base rate by a factor proportional to priority level, where \\(\eta\\) is the acceleration coefficient and \\(p = 1, 2, 3\\) for normal, urgent, and critical messages respectively.
 
 {% katex(block=true) %}
 \lambda_p = \lambda_{\text{base}} \cdot (1 + \eta \cdot (p - 1))
 {% end %}
 
-where \\(\eta\\) is the acceleration factor (typically 1–3 *(illustrative value)*). With \\(\eta = 1\\), critical messages {% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}gossip{% end %} at \\(3\times\\) normal rate.
+where \\(\eta\\) is the acceleration factor (typically 1–3 *(illustrative value)*). With \\(\eta = 1\\), critical messages {% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}gossip{% end %} at \\(3\times\\) normal rate.
 
 **Message prioritization in constrained bandwidth**:
 
-When bandwidth is limited, each {% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}gossip{% end %} exchange prioritizes by urgency. The protocol proceeds as follows:
+When bandwidth is limited, each {% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}gossip{% end %} exchange prioritizes by urgency. The protocol proceeds as follows:
 
 **Step 1**: Merge local and peer health vectors into a unified update set.
 
-**Step 2**: Sort updates by priority (descending), then by {% term(url="#def-26", def="Age of the most recent observation from a remote node; anomaly confidence is discounted proportionally as staleness grows, preventing stale data from triggering healing decisions") %}staleness{% end %} (ascending) within each priority class.
+**Step 2**: Sort updates by priority (descending), then by {% term(url="#def-26", def="Time elapsed since an observation was made") %}staleness{% end %} (ascending) within each priority class.
 
 **Step 3**: Transmit updates in sorted order until the bandwidth budget is exhausted. The condition below permits update \\(u_i\\) only when all previously selected updates plus \\(u_i\\) itself still fit within {% katex() %}B_{\text{budget}}{% end %}.
 
@@ -1394,15 +1408,15 @@ When bandwidth is limited, each {% term(url="#def-24", def="Epidemic disseminati
 \text{priority}(u) = P_{\text{CRITICAL}} \implies \text{transmit}(u) = \text{true}
 {% end %}
 
-This ensures safety-critical information propagates regardless of bandwidth constraints, accepting temporary budget overrun. In each gossip round, at most {% katex() %}C_{\text{max}}{% end %} concurrent \\(P_\text{CRITICAL}\\) overrides are processed (default: {% katex() %}C_{\text{max}} = 5{% end %} *(illustrative value)*); excess critical messages queue for the next round. This aggregate cap prevents a burst of simultaneous critical events from collapsing the bandwidth budget entirely while still guaranteeing timely propagation of every critical message within {% katex() %}\lceil N_\text{crit} / C_{\text{max}} \rceil{% end %} additional rounds, where \\(N_\text{crit}\\) is the number of queued critical messages.
+Safety-critical information then propagates whatever the bandwidth constraints, at the price of a temporary budget overrun. In each gossip round, at most {% katex() %}C_{\text{max}}{% end %} concurrent \\(P_\text{CRITICAL}\\) overrides are processed (default {% katex() %}C_{\text{max}} = 5{% end %}, an illustrative value), and excess critical messages queue for the next round. The cap keeps a burst of simultaneous critical events from exhausting the bandwidth budget and still delivers every critical message within {% katex() %}\lceil N_\text{crit} / C_{\text{max}} \rceil{% end %} additional rounds, where \\(N_\text{crit}\\) is the number of queued critical messages.
 
-**Convergence improvement**: For {% term(url="@/blog/2026-01-15/index.md#scenario-raven", def="47-drone surveillance swarm; loses backhaul mid-mission and must maintain coordinated operations without command authority") %}RAVEN{% end %} with \\(\eta = 1\\), priority-weighted {% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}gossip{% end %} triples the effective critical {% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}gossip{% end %} rate, as the formula below shows by substituting {% katex() %}P_{\text{CRITICAL}} = 3{% end %} into the general rate equation.
+**Convergence improvement**: For {% term(url="@/blog/2026-01-15/index.md#scenario-raven", def="47-drone surveillance swarm that loses backhaul mid-mission") %}RAVEN{% end %} with \\(\eta = 1\\), priority-weighted {% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}gossip{% end %} triples the effective critical {% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}gossip{% end %} rate. The formula below substitutes {% katex() %}P_{\text{CRITICAL}} = 3{% end %} into the general rate equation.
 
 {% katex(block=true) %}
 \lambda_{\text{crit}} = \lambda_{\text{base}} \cdot (1 + \eta \cdot (P_{\text{CRITICAL}} - 1)) = \lambda_{\text{base}} \cdot 3
 {% end %}
 
-Since convergence time scales inversely with effective rate, the ratio of normal to critical convergence times equals the ratio of critical to normal {% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}gossip{% end %} rates, giving a theoretical 3x speedup for \\(n = 47\\) drones.
+Convergence time scales inversely with effective rate, so the ratio of normal to critical convergence times equals the ratio of critical to normal {% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}gossip{% end %} rates. The theoretical speedup is 3x whatever the fleet size.
 
 {% katex(block=true) %}
 \frac{T_{\text{norm}}}{T_{\text{crit}}} = \frac{\lambda_{\text{crit}}}{\lambda_{\text{norm}}} = 3.0 \text{ (theoretical)}
@@ -1410,7 +1424,7 @@ Since convergence time scales inversely with effective rate, the ratio of normal
 
 Accounting for message overhead and collision backoff, the expected speedup is approximately \\(2.6\times\\) *(illustrative value)*. Under the assumptions {% katex() %}\mathcal{A}_{\text{gossip}}{% end %} (uniform message sizes, bounded collision probability), critical updates converge in {% katex() %}O(D \cdot \delta_{\text{crit}}){% end %} versus {% katex() %}O(D \cdot \delta_{\text{norm}}){% end %} for normal updates, where \\(D\\) is network diameter.
 
-**Anti-flood protection**: To prevent priority abuse by a {% term(url="#def-27", def="Node that may deviate arbitrarily from protocol, including sending conflicting values") %}Byzantine node{% end %} that floods {% katex() %}P_{\text{CRITICAL}}{% end %} messages, the node's historical rate of critical messages must not exceed {% katex() %}\rho_{\text{max}}{% end %}; the condition below enforces this per-source rate limit.
+**Anti-flood protection**: To prevent priority abuse by a {% term(url="#def-27", def="Node that may deviate arbitrarily from the protocol") %}Byzantine node{% end %} that floods {% katex() %}P_{\text{CRITICAL}}{% end %} messages, the node's historical rate of critical messages must stay below {% katex() %}\rho_{\text{max}}{% end %}. The condition below enforces this per-source rate limit.
 
 {% katex(block=true) %}
 \text{Allow } P_{\text{CRITICAL}} \text{ from node } i \text{ iff } \frac{N_{\text{crit}}^i(t)}{t - t_{\text{start}}} < \rho_{\text{max}}
@@ -1422,7 +1436,7 @@ Combined fleet critical-message rate bound: with \\(n\\) nodes each at the per-s
 
 ### Bandwidth Asymmetry and Ingress Filtering
 
-The {% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}gossip{% end %} prioritization above assumes backhaul bandwidth is scarce but nonzero. At the extreme, when the radio link is a tiny fraction of the local sensor bus, prioritization alone is insufficient. The node must also decide which metrics are worth transmitting at all.
+The {% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}gossip{% end %} prioritization above assumes backhaul bandwidth is scarce but nonzero. At the extreme, when the radio link is a tiny fraction of the local sensor bus, prioritization alone is insufficient. The node must also decide which metrics are worth transmitting at all.
 
 Define the **bandwidth asymmetry ratio**:
 
@@ -1430,9 +1444,9 @@ Define the **bandwidth asymmetry ratio**:
 \beta = \frac{B_b}{B_l}
 {% end %}
 
-where \\(B_b\\) is backhaul bandwidth (radio uplink) and \\(B_l\\) is local bus bandwidth (intra-node sensor bus). Typical edge values: {% katex() %}B_b \approx 9.6\,\text{kbps}{% end %} *(illustrative value)* (tactical HF radio), {% katex() %}B_l \approx 100\,\text{Mbps}{% end %} *(illustrative value)* (sensor bus), giving {% katex() %}\beta \approx 10^{-4}{% end %} *(illustrative value)*. At \\(\beta < 0.01\\), the backhaul is less than 1% of local capacity. Sending everything the node observes locally is physically impossible.
+where \\(B_b\\) is backhaul bandwidth (radio uplink) and \\(B_l\\) is local bus bandwidth (intra-node sensor bus). Typical edge values: {% katex() %}B_b \approx 9.6\,\text{kbps}{% end %} *(illustrative value)* (tactical HF radio), {% katex() %}B_l \approx 100\,\text{Mbps}{% end %} *(illustrative value)* (sensor bus), giving {% katex() %}\beta \approx 10^{-4}{% end %} *(illustrative value)*. At \\(\beta < 0.01\\), the backhaul is less than 1% of local capacity, and sending everything the node observes is physically impossible.
 
-> The backhaul link carries only about 10 kbps when the local sensor bus runs 100 Mbps, a 10,000:1 gap. You must discard 99.99% of local observations before they can leave the device. That is a physical constraint, well beyond a cost optimization, and it makes centralized aggregation architecturally impossible at full sensor resolution.
+> The backhaul link carries only about 10 kbps when the local sensor bus runs 100 Mbps, a 10,000:1 gap. You must discard 99.99% of local observations before they can leave the device. That is a physical constraint, and it makes centralized aggregation impossible at full sensor resolution.
 
 <span id="def-25"></span>
 **Definition 25** (Bandwidth-Asymmetry Ingress Filter). *The ingress filter {% katex() %}\Pi: \mathcal{T} \times \mathbb{R}_{\geq 0} \to \{0,1\}{% end %} determines whether metric {% katex() %}m \in \mathcal{T}{% end %} observed at time \\(t\\) is transmitted:*
@@ -1446,15 +1460,15 @@ where \\(B_b\\) is backhaul bandwidth (radio uplink) and \\(B_l\\) is local bus 
 \end{cases}
 {% end %}
 
-Here {% katex() %}C_{\text{proc}}{% end %} is the local processing capacity in bytes/s; the filter drops input that exceeds {% katex() %}C_{\text{proc}} \cdot T_{\text{tick}}{% end %} bytes per scheduling window.
+*where {% katex() %}m(t_{\text{last}}){% end %} is the last transmitted value of \\(m\\) and {% katex() %}m_{\text{range}}{% end %} is the metric's operational dynamic range. \\(\theta_\Pi\\) is a baseline sensitivity parameter, \\(\beta = B_b/B_l\\) is the bandwidth asymmetry ratio and {% katex() %}\tau_{\max}{% end %} is the {% term(url="#prop-14", def="Observation age at which the diffusion confidence interval reaches the decision precision") %}maximum useful staleness bound{% end %}.*
 
-> On a severely bandwidth-constrained uplink ({% katex() %}\beta = 10^{-4}{% end %}), only a metric that has changed by more than 10% of its full operating range is worth transmitting; anything smaller is noise relative to the channel's information capacity. The filter enforces this automatically: safety-critical events always get through ({% katex() %}P_{\text{CRITICAL}}{% end %} override), stale readings are forced through at {% katex() %}\tau_{\max}{% end %} to keep the MAPE-K loop alive, and everything else is silenced until the change is large enough to be actionable. The result is a 10,000-fold reduction in radio transmissions on a 72-hour mission with no loss of decision-relevant information.
+> On a severely bandwidth-constrained uplink ({% katex() %}\beta = 10^{-4}{% end %}), only a metric that has changed by more than 10% of its full operating range is worth transmitting, and anything smaller is noise against the channel's information capacity. Safety-critical events always get through ({% katex() %}P_{\text{CRITICAL}}{% end %} override). Stale readings are forced through at {% katex() %}\tau_{\max}{% end %} to keep the MAPE-K loop alive, and everything else waits until the change is large enough to act on. Radio transmissions fall by orders of magnitude, with the forced refresh at {% katex() %}\tau_{\max}{% end %} setting how far.
 
-*where {% katex() %}m(t_{\text{last}}){% end %} is the last transmitted value of \\(m\\), {% katex() %}m_{\text{range}}{% end %} is the metric's operational dynamic range, \\(\theta_\Pi\\) is a baseline sensitivity parameter, \\(\beta = B_b/B_l\\) is the bandwidth asymmetry ratio, and {% katex() %}\tau_{\max}{% end %} is the maximum useful staleness bound from {% term(url="#prop-14", def="Maximum Useful Staleness: bound on gossip record age beyond which stale data increases the false-positive rate faster than fresh gossip would decrease it") %}Proposition 14{% end %}.*
+Any one of three conditions triggers transmission. P_CRITICAL metrics bypass the filter entirely, so safety-critical information always transmits. Even a slowly changing metric transmits at least once per {% katex() %}\tau_{\max}{% end %}, so the {% term(url="", def="Monitor, Analyze, Plan and Execute over a shared Knowledge base: the four-phase autonomic control loop") %}MAPE-K{% end %} loop never starves on stale P2/P3 inputs. A metric silent beyond {% katex() %}\tau_{\max}{% end %} can no longer support decisions and must refresh. As {% katex() %}\beta \to 0{% end %}, the normalized-change threshold {% katex() %}\theta_\Pi/\beta \to \infty{% end %}, so only extreme deviations transmit in normal operation.
 
-Three conditions trigger transmission (any one suffices): P_CRITICAL metrics bypass the filter entirely so safety-critical information always transmits; even a slowly changing metric transmits at least once per {% katex() %}\tau_{\max}{% end %} so the {% term(url="", def="Monitor-Analyze-Plan-Execute with Knowledge Base; the four-phase autonomic control loop enabling self-healing without central coordination") %}MAPE-K{% end %} loop never starves on stale P2/P3 inputs (a metric silent beyond {% katex() %}\tau_{\max}{% end %} carries zero confidence and must refresh, tying directly to {% term(url="#prop-14", def="Maximum Useful Staleness: bound on gossip record age beyond which stale data increases the false-positive rate faster than fresh gossip would decrease it") %}Proposition 14{% end %}); and as {% katex() %}\beta \to 0{% end %} the normalized-change threshold {% katex() %}\theta_\Pi/\beta \to \infty{% end %}, so only extreme deviations transmit in normal operation.
+**Calibration example for {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base, operating under sustained jamming") %}OUTPOST{% end %}** ({% katex() %}\beta = 10^{-4}{% end %}, \\(\theta_\Pi = 10^{-5}\\)):
 
-**Calibration example for {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base; sustains autonomous threat detection under sustained jamming and denied external communications") %}OUTPOST{% end %}** ({% katex() %}\beta = 10^{-4}{% end %}, \\(\theta_\Pi = 10^{-5}\\)):
+<div class="illustrative">
 
 | Metric | Normal threshold | Filtered threshold ({% katex() %}\theta_\Pi/\beta{% end %}) | Interpretation |
 | :--- | :--- | :--- | :--- |
@@ -1463,23 +1477,25 @@ Three conditions trigger transmission (any one suffices): P_CRITICAL metrics byp
 | Seismic amplitude | any spike | always (P_CRITICAL) | Bypasses filter |
 | Mesh link quality | 5% drop | 10% drop | Large degradation only |
 
-The filter preserves the P0–P2 observability hierarchy: availability (P0) and resource exhaustion (P1) metrics carry P_CRITICAL priority and are never dropped; performance (P2) and anomaly (P3) metrics are subject to the \\(\beta\\)-scaled threshold.
+</div>
 
-**Energy connection**: Each filtered-out metric saves \\(T_s\\) joules ({% term(url="@/blog/2026-01-15/index.md#def-2", def="Energy-per-Decision Metric: total energy cost combines compute and transmit costs; one radio packet costs roughly one thousand times a local compute operation") %}Definition 2{% end %}). Over a 72-hour partition with 1,000 sensor metrics updating at 1 Hz, filtering to {% katex() %}\beta = 10^{-4}{% end %} reduces transmissions from 259 million potential packets to about 26,000, a 10,000x reduction in radio energy expenditure, directly extending battery life.
+The filter preserves the P0 to P3 observability hierarchy. Availability (P0) and resource exhaustion (P1) metrics carry P_CRITICAL priority and are never dropped, and performance (P2) and anomaly (P3) metrics are subject to the \\(\beta\\)-scaled threshold.
+
+**Energy connection**: Each filtered-out metric saves \\(T_s\\) joules ({% term(url="@/blog/2026-01-15/index.md#def-2", def="Decision energy as compute cost plus radio transmit cost") %}Definition 2{% end %}). Over a 72-hour partition with 1,000 sensor metrics updating at 1 Hz, the change threshold alone at {% katex() %}\beta = 10^{-4}{% end %} would cut 259 million potential packets to about 26,000, a 10,000-fold reduction. The forced refresh sets a floor: each metric still transmits once per {% katex() %}\tau_{\max}{% end %}, so the count cannot fall below 259.2 million divided by {% katex() %}\tau_{\max}{% end %} in seconds. The full 10,000-fold saving needs {% katex() %}\tau_{\max}{% end %} of about 10,000 s (2.8 hours) or more. At the 600 s maximum useful staleness of the OUTPOST gossip parameters below, the floor is about 432,000 packets, a 600-fold reduction that still extends battery life.
 
 ### Gossip Under Partition
 
-Fleet partition creates isolated {% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}gossip{% end %} domains. Within each cluster, convergence continues at rate {% katex() %}O(\ln n_{\text{cluster}}){% end %}. Between clusters, state diverges until reconnection.
+Fleet partition creates isolated {% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}gossip{% end %} domains. Within each cluster, convergence continues on the {% katex() %}O(\ln n_{\text{cluster}}){% end %} timescale. Between clusters, state diverges until reconnection.
 
-**Remark** (Partition Staleness). *For node \\(i\\) in cluster \\(C_1\\) observing node \\(j\\) in cluster \\(C_2\\), {% term(url="#def-26", def="Age of the most recent observation from a remote node; anomaly confidence is discounted proportionally as staleness grows, preventing stale data from triggering healing decisions") %}staleness{% end %}, the elapsed time since observation, accumulates from partition time \\(t_p\\):*
+**Remark** (Partition Staleness). *For node \\(i\\) in cluster \\(C_1\\) observing node \\(j\\) in cluster \\(C_2\\), {% term(url="#def-26", def="Time elapsed since an observation was made") %}staleness{% end %}, the elapsed time since observation, accumulates from partition time \\(t_p\\):*
 
 {% katex(block=true) %}
 \tau_{ij}(t) = t - t_p + \tau_{ij}(t_p)
 {% end %}
 
-*The {% term(url="#def-26", def="Age of the most recent observation from a remote node; anomaly confidence is discounted proportionally as staleness grows, preventing stale data from triggering healing decisions") %}staleness{% end %} grows unboundedly during partition, eventually exceeding any useful threshold.*
+*The {% term(url="#def-26", def="Time elapsed since an observation was made") %}staleness{% end %} grows unboundedly during partition, eventually exceeding any useful threshold.*
 
-The diagram below shows two {% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}gossip{% end %} clusters separated by a hard partition: {% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}gossip{% end %} continues normally within each cluster (solid edges), but the severed link (crossed dashed edge) blocks all cross-cluster exchanges.
+The diagram below shows two {% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}gossip{% end %} clusters separated by a hard partition. {% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}Gossip{% end %} continues normally within each cluster (solid edges), and the severed link (crossed dashed edge) blocks all cross-cluster exchanges.
 
 {% mermaid() %}
 graph LR
@@ -1499,11 +1515,11 @@ graph LR
     style Cluster_B fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px
 {% end %}
 
-> **Read the diagram**: Within each cluster (green and blue subgraphs), gossip continues normally; solid edges show active exchanges. The crossed dashed edge between Cluster A and Cluster B is severed; no health information crosses that boundary. Each cluster converges to a locally-consistent but globally-stale view. Cross-cluster staleness accumulates for as long as the partition persists.
+> **Read the diagram**: Within each cluster subgraph, gossip continues normally, and solid edges show active exchanges. The crossed dashed edge between Cluster A and Cluster B is severed, so no health information crosses that boundary. Each cluster converges to a view that is consistent locally and stale globally. Cross-cluster staleness accumulates for as long as the partition persists.
 
 **Cross-cluster state tracking**:
 
-Each node maintains a **partition vector** \\(\rho_i\\) that records, for every other node \\(j\\), either zero (still reachable) or the timestamp of the last confirmed contact (if unreachable), enabling {% term(url="#def-26", def="Age of the most recent observation from a remote node; anomaly confidence is discounted proportionally as staleness grows, preventing stale data from triggering healing decisions") %}staleness{% end %} calculations when connectivity is later restored.
+Each node maintains a **partition vector** \\(\rho_i\\) that records, for every other node \\(j\\), either zero (still reachable) or the timestamp of the last confirmed contact (unreachable). It supports {% term(url="#def-26", def="Time elapsed since an observation was made") %}staleness{% end %} calculations when connectivity is later restored.
 
 {% katex(block=true) %}
 \rho_i[j] = \begin{cases}
@@ -1512,9 +1528,9 @@ Each node maintains a **partition vector** \\(\rho_i\\) that records, for every 
 \end{cases}
 {% end %}
 
-where {% katex() %}\text{hlc}_{\text{last}}{% end %} is the {% term(url="", def="Hybrid Logical Clock combining physical and logical timestamps; provides causal ordering that survives partition and re-sync without NTP synchronization") %}HLC{% end %} timestamp of the last confirmed contact, recorded as an {% term(url="", def="Hybrid Logical Clock combining physical and logical timestamps; provides causal ordering that survives partition and re-sync without NTP synchronization") %}HLC{% end %} timestamp rather than wall-clock time, to preserve causal ordering across nodes with clock drift.
+where {% katex() %}\text{hlc}_{\text{last}}{% end %} is the {% term(url="", def="Hybrid Logical Clock: timestamp combining physical and logical time to keep causal order without NTP") %}HLC{% end %} timestamp of the last confirmed contact. An {% term(url="", def="Hybrid Logical Clock: timestamp combining physical and logical time to keep causal order without NTP") %}HLC{% end %} timestamp in place of wall-clock time preserves causal ordering across nodes with clock drift.
 
-When \\(\rho_i[j] > 0\\) and {% katex() %}t - \rho_i[j] > \tau_{\text{max}}{% end %}, node \\(i\\) marks its knowledge of node \\(j\\) as **uncertain** rather than **stale**.
+When \\(\rho_i[j] > 0\\) and {% katex() %}t - \rho_i[j] > \tau_{\text{max}}{% end %}, node \\(i\\) marks its knowledge of node \\(j\\) as **uncertain**, because past \\(\tau_{\max}\\) the last value can no longer support decisions.
 
 **Reconciliation priority**:
 
@@ -1531,9 +1547,9 @@ Nodes with longest partition duration and highest importance (cluster leads, cri
 Health observations age. A drone last heard from 30 seconds ago may have changed state since then.
 
 <span id="def-26"></span>
-**Definition 26** (Staleness). *The {% term(url="#def-26", def="Age of the most recent observation from a remote node; anomaly confidence is discounted proportionally as staleness grows, preventing stale data from triggering healing decisions") %}staleness{% end %} \\(\tau_\text{stale}\\) of an observation is the elapsed time since the observation was made. An observation with {% term(url="#def-26", def="Age of the most recent observation from a remote node; anomaly confidence is discounted proportionally as staleness grows, preventing stale data from triggering healing decisions") %}staleness{% end %} \\(\tau_\text{stale}\\) has uncertainty that grows with \\(\tau_\text{stale}\\) according to the underlying state dynamics.*
+**Definition 26** (Staleness). *The {% term(url="#def-26", def="Time elapsed since an observation was made") %}staleness{% end %} \\(\tau_\text{stale}\\) of an observation is the elapsed time since the observation was made. An observation with {% term(url="#def-26", def="Time elapsed since an observation was made") %}staleness{% end %} \\(\tau_\text{stale}\\) has uncertainty that grows with \\(\tau_\text{stale}\\) according to the underlying state dynamics.*
 
-In other words, the older a health reading is, the less reliable it becomes. The data was right when recorded; the underlying system may have changed in the intervening time.
+In other words, the older a health reading is, the less reliable it becomes. The data was right when recorded, and the underlying system may have changed since.
 
 Model health as a stochastic process. If health evolves with variance \\(\sigma^2\\) per unit time, the formula below gives the \\((1-\alpha)\\) confidence interval around the last known health value {% katex() %}h_{\text{last}}{% end %}: the half-width grows as {% katex() %}\sqrt{\tau_\text{stale}}{% end %}, so uncertainty widens quickly at first and then more slowly.
 
@@ -1541,7 +1557,7 @@ Model health as a stochastic process. If health evolves with variance \\(\sigma^
 \text{CI} = h_{\text{last}} \pm z_{\alpha/2} \sigma \sqrt{\tau_{\text{stale}}}
 {% end %}
 
-> The confidence interval widens as the square root of elapsed time \\(\tau_\text{stale}\\). A node last seen 4 seconds ago has twice the uncertainty of a node last seen 1 second ago. At 100 seconds, the interval has grown 10x from its initial width. When the interval spans a capability-level boundary, you can no longer make reliable decisions about that node.
+> The confidence interval widens as the square root of elapsed time \\(\tau_\text{stale}\\). A node last seen 4 seconds ago has twice the uncertainty of a node last seen 1 second ago. At 100 seconds, the interval is 10 times its 1-second width. When the interval spans a capability-level boundary, you can no longer make reliable decisions about that node.
 
 Where:
 - {% katex() %}h_{\text{last}}{% end %} = last observed health value
@@ -1549,44 +1565,42 @@ Where:
 - \\(\sigma\\) = health volatility parameter
 - {% katex() %}z_{\alpha/2}{% end %} = confidence multiplier (1.96 for 95%)
 
-**Assumption:** Health evolves as a Brownian diffusion with variance \\(\sigma^2\\) per unit time, so the \\((1-\alpha)\\) confidence interval grows as {% katex() %}\sqrt{\tau_{\text{stale}}}{% end %}. This assumption breaks for strongly mean-reverting or bounded metrics (e.g., binary health indicators), where alternative staleness models should be used.
+**Assumption:** Health evolves as a Brownian diffusion with variance \\(\sigma^2\\) per unit time, so the \\((1-\alpha)\\) confidence interval grows as {% katex() %}\sqrt{\tau_{\text{stale}}}{% end %}. This assumption breaks for strongly mean-reverting or bounded metrics such as binary health indicators, which need other staleness models.
 
 **Implications for decision-making**:
 
-The CI width grows as {% katex() %}\sqrt{\tau_{\text{stale}}}{% end %}, a consequence of the Brownian motion model. This square-root scaling means confidence degrades quickly at first and then more slowly with {% term(url="#def-26", def="Age of the most recent observation from a remote node; anomaly confidence is discounted proportionally as staleness grows, preventing stale data from triggering healing decisions") %}staleness{% end %}.
+The CI width grows as {% katex() %}\sqrt{\tau_{\text{stale}}}{% end %}, a consequence of the Brownian motion model. This square-root scaling means confidence degrades quickly at first and then more slowly with {% term(url="#def-26", def="Time elapsed since an observation was made") %}staleness{% end %}.
 
-When the CI spans a decision threshold (like the {% katex() %}\mathcal{L}_2{% end %} capability boundary), you can't reliably commit to that {% term(url="@/blog/2026-01-15/index.md#term-capability-level", def="Operational capability tier from heartbeat-only survival at the base level to full fleet integration at the top; each level requires minimum connectivity and consumes proportionally more energy") %}capability level{% end %}. The {% term(url="#def-26", def="Age of the most recent observation from a remote node; anomaly confidence is discounted proportionally as staleness grows, preventing stale data from triggering healing decisions") %}staleness{% end %} has exceeded the **decision horizon** for that threshold: the maximum time at which stale data can support the decision.
+When the CI spans a decision threshold (like the {% katex() %}\mathcal{L}_2{% end %} capability boundary), you can't reliably commit to that {% term(url="@/blog/2026-01-15/index.md#term-capability-level", def="Operational tier from heartbeat-only survival up to full fleet integration") %}capability level{% end %}. The {% term(url="#def-26", def="Time elapsed since an observation was made") %}staleness{% end %} has exceeded the **decision horizon** for that threshold: the maximum time at which stale data can support the decision.
 
-Different decisions have different horizons. Safety-critical decisions with narrow margins have short horizons. Advisory decisions with wide margins have longer horizons. The system tracks {% term(url="#def-26", def="Age of the most recent observation from a remote node; anomaly confidence is discounted proportionally as staleness grows, preventing stale data from triggering healing decisions") %}staleness{% end %} against the relevant horizon for each decision type.
+Different decisions have different horizons. Safety-critical decisions with narrow margins have short horizons. Advisory decisions with wide margins have longer horizons. The system tracks {% term(url="#def-26", def="Time elapsed since an observation was made") %}staleness{% end %} against the relevant horizon for each decision type.
 
-When confidence is insufficient, three response strategies apply: attempt direct communication to get a fresh observation, assume health at the lower bound of the CI as a conservative fallback, or escalate observation priority by increasing the {% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}gossip{% end %} rate for that node.
+When confidence is insufficient, three responses apply. The node can attempt direct communication to get a fresh observation, or assume health at the lower bound of the CI as a conservative fallback. It can also raise observation priority by increasing the {% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}gossip{% end %} rate for that node.
 
 <span id="prop-14"></span>
-**Proposition 14** (Maximum Useful Staleness). *For a health process modeled as Brownian diffusion with volatility \\(\sigma\\) (as in {% term(url="#def-26", def="Staleness: elapsed time since a gossip record was last updated; records older than the maximum useful staleness bound are discarded") %}Definition 26{% end %}), and a decision requiring discrimination at precision \\(\Delta h\\) with confidence \\(1 - \alpha\\), the maximum useful {% term(url="#def-26", def="Age of the most recent observation from a remote node; anomaly confidence is discounted proportionally as staleness grows, preventing stale data from triggering healing decisions") %}staleness{% end %} is:*
-
-*Beyond this age, uncertainty has grown too wide to distinguish normal from anomalous, and old data misleads more than it informs.*
+**Maximum useful staleness bound.** Take a health process modeled as Brownian diffusion with volatility \\(\sigma\\) (as in {% term(url="#def-26", def="Time elapsed since an observation was made") %}Definition 26{% end %}) and a decision that must discriminate at precision \\(\Delta h\\) with confidence \\(1 - \alpha\\). Setting the confidence half-width {% katex() %}z_{\alpha/2} \sigma \sqrt{\tau}{% end %} equal to \\(\Delta h\\) and solving for \\(\tau\\) gives the maximum useful {% term(url="#def-26", def="Time elapsed since an observation was made") %}staleness{% end %}. Beyond this age, uncertainty is too wide to tell normal from anomalous.
 
 {% katex(block=true) %}
 \tau_{\text{max}} = \left( \frac{\Delta h}{z_{\alpha/2}\, \sigma} \right)^2
 {% end %}
 
-> Maximum sensor reading age before the confidence interval widens enough to straddle the decision threshold. After {% katex() %}\tau_{\text{max}}{% end %}, the reading contributes less certainty than not measuring at all; old data becomes an active liability instead of a passive gap.
+> Maximum sensor reading age before the confidence interval widens enough to straddle the decision threshold. After {% katex() %}\tau_{\text{max}}{% end %}, the reading can no longer place the node on either side of the threshold, and acting on it as if it could turns old data into an active liability.
 
-*where {% katex() %}z_{\alpha/2}{% end %} is the standard normal quantile and \\(\Delta h\\) is the acceptable drift. Beyond {% katex() %}\tau_{\text{max}}{% end %}, the confidence interval spans the decision threshold and the observation cannot support the decision.*
+where {% katex() %}z_{\alpha/2}{% end %} is the standard normal quantile and \\(\Delta h\\) is the acceptable drift.
 
-*Proof*: Under the diffusion model ({% term(url="#def-26", def="Staleness: elapsed time since a gossip record was last updated; records older than the maximum useful staleness bound are discarded") %}Definition 26{% end %}), health evolves as a Brownian process with variance \\(\sigma^2\\) per unit time. Given the last observation at time \\(t_0\\), the current state at time \\(t_0 + \tau\\) lies within a \\((1-\alpha)\\) confidence interval of half-width {% katex() %}z_{\alpha/2} \sigma \sqrt{\tau}{% end %}. Setting this equal to the required decision precision \\(\Delta h\\) and solving for \\(\tau\\) gives the result. Under the diffusion model, the staleness bound is independent of observation rate \\(f_s\\): more frequent observations do not reduce uncertainty about the *current* state between observations, only about the state *at* each observation time.
+Under the diffusion model the staleness bound is independent of observation rate \\(f_s\\). More frequent observations reduce uncertainty about the state *at* each observation time and leave the growth of uncertainty about the *current* state between observations unchanged.
 
-**Corollary 4**. *The quadratic relationship {% katex() %}\tau_{\text{max}} \propto (\Delta h / \sigma)^2{% end %} implies that tightening decision margins dramatically reduces useful {% term(url="#def-26", def="Age of the most recent observation from a remote node; anomaly confidence is discounted proportionally as staleness grows, preventing stale data from triggering healing decisions") %}staleness{% end %}. Systems with narrow operating envelopes must refresh observations more frequently. More observations do not narrow the diffusion uncertainty; each observation must simply occur before the health state drifts by \\(\Delta h\\).*
+The quadratic relationship {% katex() %}\tau_{\text{max}} \propto (\Delta h / \sigma)^2{% end %} means that tightening decision margins sharply reduces useful {% term(url="#def-26", def="Time elapsed since an observation was made") %}staleness{% end %}: halving \\(\Delta h\\) cuts {% katex() %}\tau_{\text{max}}{% end %} to a quarter. Systems with narrow operating envelopes must refresh observations more often, so that each one arrives before the health state drifts by \\(\Delta h\\).
 
-**Time-varying \\(\sigma\\) caveat**: Prop 14 assumes constant measurement volatility \\(\sigma\\). {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base; sustains autonomous threat detection under sustained jamming and denied external communications") %}OUTPOST{% end %} thermistors exhibit {% katex() %}\sigma(T) \approx 0.05 + 0.003 \cdot |T - T_{\text{ref}}|\,{^\circ}\text{C}{% end %} with \\(T_{\text{ref}} = 20\\,^\circ\text{C}\\), four times higher *(illustrative value)* at {% katex() %}-30\,{^\circ}\text{C}{% end %} than at {% katex() %}20\,{^\circ}\text{C}{% end %}.
+**Time-varying \\(\sigma\\) caveat**: The staleness bound assumes constant measurement volatility \\(\sigma\\). {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base, operating under sustained jamming") %}OUTPOST{% end %} thermistors exhibit {% katex() %}\sigma(T) \approx 0.05 + 0.003 \cdot |T - T_{\text{ref}}|\,{^\circ}\text{C}{% end %} with \\(T_{\text{ref}} = 20\\,^\circ\text{C}\\), four times higher *(illustrative value)* at {% katex() %}-30\,{^\circ}\text{C}{% end %} than at {% katex() %}20\,{^\circ}\text{C}{% end %}.
 
 For sensors with temperature-correlated variance, substitute {% katex() %}\sigma_{\max} = \max_{T \in \text{operating range}} \sigma(T){% end %} as a conservative upper bound on {% katex() %}\tau_{\max}{% end %}. This produces a shorter, conservative staleness limit.
 
-Decision systems with narrow operating envelopes ({% katex() %}\Delta h < 0.1\,{^\circ}\text{C}{% end %}) will find {% katex() %}\tau_{\max}{% end %} below 10 seconds *(illustrative value)* in cold conditions, requiring far higher {% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}gossip{% end %} rates than a lab-temperature calibration implies.
+Decision systems with narrow operating envelopes ({% katex() %}\Delta h < 0.1\,{^\circ}\text{C}{% end %}) will find {% katex() %}\tau_{\max}{% end %} below 10 seconds *(illustrative value)* in cold conditions, requiring far higher {% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}gossip{% end %} rates than a lab-temperature calibration implies.
 
-> **Empirical status**: The {% katex() %}\tau_{\text{max}}{% end %} formula is exact given the Brownian diffusion model and the parameters \\(\sigma\\), \\(\Delta h\\), \\(\alpha\\). The {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base; sustains autonomous threat detection under sustained jamming and denied external communications") %}OUTPOST{% end %} temperature-variance model {% katex() %}\sigma(T) \approx 0.05 + 0.003|T - T_{\text{ref}}|{% end %} is a representative sensor-datasheet curve; actual values vary by manufacturer and operating history. The "under 10 seconds" characterization for fast-moving deployments is an illustration that no measurement has bounded.
+> **Empirical status**: The {% katex() %}\tau_{\text{max}}{% end %} formula is exact given the Brownian diffusion model and the parameters \\(\sigma\\), \\(\Delta h\\), \\(\alpha\\). The {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base, operating under sustained jamming") %}OUTPOST{% end %} temperature-variance model {% katex() %}\sigma(T) \approx 0.05 + 0.003|T - T_{\text{ref}}|{% end %} is a representative sensor-datasheet curve, and actual values vary by manufacturer and operating history. The figure of under 10 seconds for narrow envelopes in the cold is an illustration that no measurement has bounded.
 
-The Brownian diffusion model captures gradual drift but not abrupt failures; a sensor that jumps discontinuously to a failed state exceeds \\(\Delta h\\) in a single tick regardless of \\(\tau_{\max}\\), so the staleness bound does not constrain step-function fault modes.
+The Brownian diffusion model captures gradual drift and misses abrupt failures. A sensor that jumps discontinuously to a failed state exceeds \\(\Delta h\\) in a single tick regardless of \\(\tau_{\max}\\), so the staleness bound does not constrain step-function fault modes.
 
 ### Byzantine-Tolerant Health Aggregation
 
@@ -1596,17 +1610,17 @@ In contested environments, some nodes may be compromised. They may inject false 
 - Destabilize fleet-wide health estimates (denial of service)
 
 <span id="def-27"></span>
-**Definition 27** ({% term(url="#def-27", def="Node that deviates arbitrarily from the protocol: it sends false data, drops messages, or colludes with other compromised nodes to corrupt shared state") %}Byzantine{% end %} Node). *A node is {% term(url="#def-27", def="Node that deviates arbitrarily from the protocol: it sends false data, drops messages, or colludes with other compromised nodes to corrupt shared state") %}Byzantine{% end %} if it may deviate arbitrarily from the protocol specification, including sending different values to different peers, reporting false observations, or selectively participating in {% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}gossip{% end %} rounds {{ cite(ref="7", title="Lamport, Shostak, Pease (1982). The Byzantine Generals Problem") }}.*
+**Definition 27** ({% term(url="#def-27", def="Node that may deviate arbitrarily from the protocol") %}Byzantine{% end %} Node). *A node is {% term(url="#def-27", def="Node that may deviate arbitrarily from the protocol") %}Byzantine{% end %} if it may deviate arbitrarily from the protocol specification. It may send different values to different peers, report false observations or participate selectively in {% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}gossip{% end %} rounds {{ cite(ref="7", title="Lamport, Shostak, Pease (1982). The Byzantine Generals Problem") }}.*
 
-In other words, a {% term(url="#def-27", def="Node that may deviate arbitrarily from protocol, including sending conflicting values") %}Byzantine node{% end %} is one that cannot be assumed to behave honestly in any predictable way; unlike a crashed node, it may actively lie, and it may lie differently to different neighbors simultaneously.
+In other words, nothing predictable can be assumed about a {% term(url="#def-27", def="Node that may deviate arbitrarily from the protocol") %}Byzantine node{% end %}. A crashed node falls silent, and a Byzantine node may actively lie, telling different neighbors different things at the same time.
 
-*Scope: this threat model applies within a single partition epoch, specifically to gossip health aggregation while nodes are co-partitioned and can observe each other's messages. Byzantine treatment after reconnection needs additional per-epoch mechanisms, and this post leaves it open.*
+*Scope: this threat model applies within a single partition epoch, to gossip health aggregation while nodes are co-partitioned and can observe each other's messages. Byzantine treatment after reconnection needs additional per-epoch mechanisms, and this post leaves it open.*
 
-**Compute Profile:** CPU: {% katex() %}O(n \log n){% end %} per aggregation round; the trust-weighted trimmed mean requires sorting {% katex() %}n{% end %} reporters by trust weight before trimming. Memory: {% katex() %}O(n \cdot W){% end %} for the consistency-history buffer of {% katex() %}W{% end %} rounds and {% katex() %}n{% end %} nodes; this buffer becomes the binding constraint above {% katex() %}n = 200{% end %} nodes.
+**Compute Profile:** CPU is {% katex() %}O(n \log n){% end %} per aggregation round, because the trust-weighted trimmed mean sorts {% katex() %}n{% end %} reporters by trust weight before trimming. Memory is {% katex() %}O(n \cdot W){% end %} for the consistency-history buffer of {% katex() %}W{% end %} rounds and {% katex() %}n{% end %} nodes, and this buffer becomes the binding constraint above {% katex() %}n = 200{% end %} nodes.
 
-The aggregation function uses a trust-weighted trimmed mean: the bottom and top \\(f/n\\) weight fractions are excluded before computing the weighted average. This makes the aggregate robust to up to \\(f\\) {% term(url="#def-27", def="Node that deviates arbitrarily from the protocol: it sends false data, drops messages, or colludes with other compromised nodes to corrupt shared state") %}Byzantine{% end %} contributors.
+The aggregation function uses a trust-weighted trimmed mean: the bottom and top \\(f/n\\) weight fractions are excluded before computing the weighted average. The aggregate then tolerates up to \\(f\\) {% term(url="#def-27", def="Node that may deviate arbitrarily from the protocol") %}Byzantine{% end %} contributors.
 
-**Weighted voting** based on trust scores. The formula below computes a trust-weighted average of each node's reported health for member \\(k\\), where \\(T_i\\) is the accumulated trust score of reporting node \\(i\\); nodes with low or decayed trust contribute proportionally less to the aggregate.
+**Weighted voting** based on trust scores. The formula below computes a trust-weighted average of each node's reported health for member \\(k\\), where \\(T_i\\) is the accumulated trust score of reporting node \\(i\\). Nodes with low or decayed trust contribute proportionally less to the aggregate.
 
 {% katex(block=true) %}
 h_k^{\text{aggregated}} = \frac{\sum_i T_i \cdot h_k^i}{\sum_i T_i}
@@ -1626,7 +1640,7 @@ Repeated suspicious reports decrease trust score for node \\(i\\).
 
 **Isolation protocol** for nodes with inconsistent claims:
 
-1. Track history of claims per node (sliding window of \\(W\\) rounds; memory: \\(O(n \cdot W)\\) bits)
+1. Track history of claims per node (sliding window of \\(W\\) rounds, memory \\(O(n \cdot W)\\) bits)
 2. Compute consistency score: fraction of claims matching consensus
 3. If consistency below threshold, quarantine node from health aggregation
 4. Quarantined nodes can still participate but their reports are not trusted
@@ -1634,31 +1648,31 @@ Repeated suspicious reports decrease trust score for node \\(i\\).
 *Memory bound*: For \\(n = 50\\) nodes *(illustrative value)* and \\(W = 100\\) rounds *(illustrative value)*, history storage requires \\(50 \times 100 / 8 = 625\\) bytes *(illustrative value)* using 1-bit flags per observation.
 
 <span id="prop-15"></span>
-**Proposition 15** ({% term(url="#def-27", def="Node that deviates arbitrarily from the protocol: it sends false data, drops messages, or colludes with other compromised nodes to corrupt shared state") %}Byzantine{% end %} Tolerance Bound). *With trust-weighted aggregation, correct health estimation is maintained if the total {% term(url="#def-27", def="Node that deviates arbitrarily from the protocol: it sends false data, drops messages, or colludes with other compromised nodes to corrupt shared state") %}Byzantine{% end %} trust weight is bounded {{ cites(ref="7", refs="7, 8", title="Lamport, Shostak, Pease (1982). The Byzantine Generals Problem; Castro & Liskov (1999). Practical Byzantine Fault Tolerance") }}:*
-
-*Correct consensus holds as long as compromised nodes collectively carry less than one-third of total trust weight* *(theoretical bound: derived from the structure of trust-weighted BFT aggregation; not an empirical measurement)*.
+**Byzantine trust bound.** With trust-weighted aggregation, this post requires the total {% term(url="#def-27", def="Node that may deviate arbitrarily from the protocol") %}Byzantine{% end %} trust weight to stay below one third of all trust. That is the weighted form of the classical fault bound {{ cites(ref="7", refs="7, 8", title="Lamport, Shostak, Pease (1982). The Byzantine Generals Problem, and Castro & Liskov (1999). Practical Byzantine Fault Tolerance") }}. The weighted form is a design condition carried over from the classical result, without a separate proof here:
 
 {% katex(block=true) %}
 \sum_{\text{Byzantine}} T_i < \frac{1}{3} \sum_{\text{all}} T_i
 {% end %}
 
-*This generalizes the classical \\(f < n/3\\) bound: with uniform trust weights \\(T_i = 1\\), this reduces to \\(f < n/3\\) (fewer than one third of nodes are {% term(url="#def-27", def="Node that deviates arbitrarily from the protocol: it sends false data, drops messages, or colludes with other compromised nodes to corrupt shared state") %}Byzantine{% end %}). With trust decay on suspicious nodes, {% term(url="#def-27", def="Node that deviates arbitrarily from the protocol: it sends false data, drops messages, or colludes with other compromised nodes to corrupt shared state") %}Byzantine{% end %} influence decreases over time, allowing tolerance of more compromised nodes provided their accumulated trust is low.*
+With uniform trust weights \\(T_i = 1\\) the condition reduces to the classical \\(f < n/3\\), fewer than one third of nodes {% term(url="#def-27", def="Node that may deviate arbitrarily from the protocol") %}Byzantine{% end %}. With trust decay on suspicious nodes, {% term(url="#def-27", def="Node that may deviate arbitrarily from the protocol") %}Byzantine{% end %} influence falls over time, so more compromised nodes can be tolerated as long as their accumulated trust stays low.
 
-Equal initial weights give an attacker a free \\(1/n\\) share of influence from the first gossip round; hardware-attested enrollment delays that influence until the device earns it through observed behavior.
+Equal initial weights give an attacker a free \\(1/n\\) share of influence from the first gossip round. Hardware-attested enrollment delays that influence until the device earns it through observed behavior.
 
-This is not foolproof; a sophisticated adversary who understands the aggregation mechanism can craft attacks that pass consistency checks. {% term(url="#def-27", def="Node that deviates arbitrarily from the protocol: it sends false data, drops messages, or colludes with other compromised nodes to corrupt shared state") %}Byzantine{% end %} tolerance provides defense in depth, not absolute security.
+The defense has limits. A sophisticated adversary who understands the aggregation mechanism can craft attacks that pass consistency checks, so {% term(url="#def-27", def="Node that may deviate arbitrarily from the protocol") %}Byzantine{% end %} tolerance is one layer of defense in depth.
 
-**Bootstrap dependency**: Trust weights \\(w_i\\) require an initialization source. Without a functional PKI at deployment time, the only option is uniform \\(w_i = 1\\), which reduces Prop 15 to the classical \\(f < n/3\\) bound. A {% term(url="#def-27", def="Node that deviates arbitrarily from the protocol: it sends false data, drops messages, or colludes with other compromised nodes to corrupt shared state") %}Byzantine{% end %} node that corrupts its weight record before the reputation system accumulates any observations inflates its influence above the \\(1/3\\) threshold from the first {% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}gossip{% end %} round.
+**Bootstrap dependency**: Trust weights \\(w_i\\) require an initialization source. Without a functional PKI at deployment time, the only option is uniform \\(w_i = 1\\), which reduces the Byzantine trust bound to the classical \\(f < n/3\\). A {% term(url="#def-27", def="Node that may deviate arbitrarily from the protocol") %}Byzantine{% end %} node can corrupt its weight record before the reputation system has any observations. Its influence can then exceed the \\(1/3\\) threshold from the first {% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}gossip{% end %} round.
 
-The operational implication: trust weight initialization requires a hardware root of trust: secure boot attestation or a pre-deployment enrollment step that cryptographically binds \\(w_i\\) to a device identity. Systems without enrollment have no {% term(url="#def-27", def="Node that deviates arbitrarily from the protocol: it sends false data, drops messages, or colludes with other compromised nodes to corrupt shared state") %}Byzantine{% end %} tolerance guarantee at startup. Prop 15 applies only after each node has accumulated sufficient legitimate observations to build a meaningful trust differential (in practice: \\(\geq 20\\) *(illustrative value)* {% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}gossip{% end %} exchanges with a given peer).
+Trust weight initialization therefore requires a hardware root of trust, either secure boot attestation or a pre-deployment enrollment step that cryptographically binds \\(w_i\\) to a device identity. Systems without enrollment have no {% term(url="#def-27", def="Node that may deviate arbitrarily from the protocol") %}Byzantine{% end %} tolerance guarantee at startup. The Byzantine trust bound applies only after each node has accumulated enough legitimate observations to build a meaningful trust differential (in practice \\(\geq 20\\) *(illustrative value)* {% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}gossip{% end %} exchanges with a given peer).
 
-**Trust accumulation attack**: The \\(f < n/3\\) bound is *instantaneous*. An adversary can compromise nodes gradually, with each behaving honestly until sufficient trust accumulates. When {% katex() %}\sum_{\text{compromised}} T_i{% end %} approaches {% katex() %}\frac{1}{3} \sum_{\text{all}} T_i{% end %}, coordinated {% term(url="#def-27", def="Node that deviates arbitrarily from the protocol: it sends false data, drops messages, or colludes with other compromised nodes to corrupt shared state") %}Byzantine{% end %} behavior can dominate aggregation before detection triggers trust decay.
+**Trust accumulation attack**: The \\(f < n/3\\) bound is *instantaneous*. An adversary can compromise nodes gradually, with each behaving honestly until sufficient trust accumulates. When {% katex() %}\sum_{\text{compromised}} T_i{% end %} approaches {% katex() %}\frac{1}{3} \sum_{\text{all}} T_i{% end %}, coordinated {% term(url="#def-27", def="Node that may deviate arbitrarily from the protocol") %}Byzantine{% end %} behavior can dominate aggregation before detection triggers trust decay.
 
-**Trust budget decay** bounds the maximum trust any coalition can accumulate: total system trust {% katex() %}\sum_i T_i{% end %} decreases over time unless re-earned through verified behavior:
+**Trust budget decay** bounds the maximum trust any coalition can accumulate, because total system trust {% katex() %}\sum_i T_i{% end %} decreases over time unless re-earned through verified behavior:
 
 {% katex(block=true) %}
 T_{\text{budget}}(t+1) = T_{\text{budget}}(t) \cdot (1 - \epsilon) + T_{\text{earned}}(t), \quad \epsilon \ll \gamma_{\text{recover}}
 {% end %}
+
+<div class="illustrative">
 
 | Condition | Strategy | Complexity | Byzantine tolerance |
 |-----------|----------|------------|---------------------|
@@ -1666,17 +1680,19 @@ T_{\text{budget}}(t+1) = T_{\text{budget}}(t) \cdot (1 - \epsilon) + T_{\text{ea
 | > 10 nodes, mixed trust history | Trust-weighted trimmed mean + reputation | \\(O(n \log n)\\) | \\(f < n/3\\), adaptive over ~20 rounds *(illustrative value)* |
 | Adversarial enrollment suspected | Reputation filter + behavioral fingerprint consistency check | \\(O(n) + O(w)\\) window | \\(f < n/3\\) guaranteed after consistency filter |
 
-> **Empirical status**: The \\(f < n/3\\) bound is a proven impossibility result (Lamport-Shostak-Pease). The trust-weighted generalization is analytically derived. The parameters {% katex() %}\gamma_{\text{decay}} \approx 0.1{% end %} *(illustrative value)*, {% katex() %}\gamma_{\text{recover}} \approx 0.01{% end %} *(illustrative value)*, {% katex() %}\theta_{\text{recovery}} \approx 0.95{% end %}, and the 20-round warm-up figure are engineering design choices that no experiment has validated.
+</div>
 
-The bound is instantaneous; it holds only while Byzantine trust weight remains below \\(1/3\\) at every moment; if trust weights are not updated continuously, a slow accumulation attack can cross the one-third threshold before the decay mechanism responds.
+> **Empirical status**: The \\(f < n/3\\) bound is a proven impossibility result (Lamport, Shostak and Pease). The trust-weighted form is carried over by analogy, without a separate proof. The parameters {% katex() %}\gamma_{\text{decay}} \approx 0.1{% end %} *(illustrative value)*, {% katex() %}\gamma_{\text{recover}} \approx 0.01{% end %} *(illustrative value)*, {% katex() %}\theta_{\text{recovery}} \approx 0.95{% end %}, and the 20-round warm-up figure are engineering design choices that no experiment has validated.
+
+The bound is instantaneous and holds only while Byzantine trust weight stays below \\(1/3\\) at every moment. If trust weights are not updated continuously, a slow accumulation attack can cross the one-third threshold before the decay mechanism responds.
 
 ### Optional: Game-Theoretic Extension: Byzantine Reporting as a Signaling Game
 
-{% term(url="#prop-15", def="Byzantine Tolerance Bound: gossip health protocol maintains correctness when fewer than n/3 nodes are Byzantine under majority-weight voting") %}Proposition 15{% end %}'s fraction bound {% katex() %}\sum_{\text{Byz}} T_i < \frac{1}{3}\sum_{\text{all}} T_i{% end %} assumes {% term(url="#def-27", def="Node that deviates arbitrarily from the protocol: it sends false data, drops messages, or colludes with other compromised nodes to corrupt shared state") %}Byzantine{% end %} behavior is a fixed fraction, not a strategic choice. A strategic {% term(url="#def-27", def="Node that may deviate arbitrarily from protocol, including sending conflicting values") %}Byzantine node{% end %} maximizes its trust weight to amplify its influence.
+The fraction bound {% katex() %}\sum_{\text{Byz}} T_i < \frac{1}{3}\sum_{\text{all}} T_i{% end %} of the {% term(url="#prop-15", def="Byzantine nodes must hold less than one third of total trust weight") %}Byzantine trust bound{% end %} treats {% term(url="#def-27", def="Node that may deviate arbitrarily from the protocol") %}Byzantine{% end %} behavior as a fixed fraction with no strategy behind it. A strategic {% term(url="#def-27", def="Node that may deviate arbitrarily from the protocol") %}Byzantine node{% end %} maximizes its trust weight to amplify its influence.
 
-**Signaling game**: Each node \\(i\\) has true health {% katex() %}h_i^{\text{true}}{% end %}. A {% term(url="#def-27", def="Node that may deviate arbitrarily from protocol, including sending conflicting values") %}Byzantine node{% end %} selects reported health \\(\hat{h}_i\\) to maximize detection error. The trust weight {% katex() %}w = e^{-\gamma_s\tau}{% end %} rewards freshness: a {% term(url="#def-27", def="Node that may deviate arbitrarily from protocol, including sending conflicting values") %}Byzantine node{% end %} maintaining \\(\tau \approx 0\\) (frequent fresh reports) achieves maximum trust weight while reporting inverted health values {% katex() %}\hat{h}_i = 1 - h_i^{\text{true}}{% end %}.
+**Signaling game**: Each node \\(i\\) has true health {% katex() %}h_i^{\text{true}}{% end %}. A {% term(url="#def-27", def="Node that may deviate arbitrarily from the protocol") %}Byzantine node{% end %} selects reported health \\(\hat{h}_i\\) to maximize detection error. The trust weight {% katex() %}w = e^{-\gamma_s\tau}{% end %} rewards freshness: a {% term(url="#def-27", def="Node that may deviate arbitrarily from the protocol") %}Byzantine node{% end %} maintaining \\(\tau \approx 0\\) (frequent fresh reports) achieves maximum trust weight while reporting inverted health values {% katex() %}\hat{h}_i = 1 - h_i^{\text{true}}{% end %}.
 
-**The {% term(url="#def-26", def="Age of the most recent observation from a remote node; anomaly confidence is discounted proportionally as staleness grows, preventing stale data from triggering healing decisions") %}staleness{% end %}-decay flaw**: The current trust model rewards {% term(url="#def-27", def="Node that may deviate arbitrarily from protocol, including sending conflicting values") %}Byzantine node{% end %}s who invest in frequent reporting. The corrected trust weight below multiplies the {% term(url="#def-26", def="Age of the most recent observation from a remote node; anomaly confidence is discounted proportionally as staleness grows, preventing stale data from triggering healing decisions") %}staleness{% end %} factor by a hard consistency indicator: zero weight is assigned whenever the node's report contradicts neighbor-model predictions, regardless of how fresh the report is.
+**The {% term(url="#def-26", def="Time elapsed since an observation was made") %}staleness{% end %}-decay flaw**: The current trust model rewards {% term(url="#def-27", def="Node that may deviate arbitrarily from the protocol") %}Byzantine node{% end %}s who invest in frequent reporting. The corrected trust weight below multiplies the {% term(url="#def-26", def="Time elapsed since an observation was made") %}staleness{% end %} factor by a hard consistency indicator: zero weight is assigned whenever the node's report contradicts neighbor-model predictions, regardless of how fresh the report is.
 
 {% katex(block=true) %}
 w_j^{\text{trust}} = e^{-\gamma_s\tau} \cdot \mathbb{1}\!\left[\hat{h}_j \text{ consistent with neighbor predictions}\right]
@@ -1688,13 +1704,13 @@ w_j^{\text{trust}} = e^{-\gamma_s\tau} \cdot \mathbb{1}\!\left[\hat{h}_j \text{ 
 r_j(t+1) = \alpha \cdot r_j(t) + (1-\alpha) \cdot \mathbb{1}\!\left[|\hat{h}_j(t) - \hat{h}_j^{\text{pred}}(t)| < \delta\right]
 {% end %}
 
-where {% katex() %}\hat{h}_j^{\text{pred}}(t){% end %} is the prediction from neighbor models. Nodes with consistent reports (honest or genuinely healthy) maintain high \\(r_j\\); {% term(url="#def-27", def="Node that may deviate arbitrarily from protocol, including sending conflicting values") %}Byzantine node{% end %}s whose inversions conflict with neighbor cross-validation see \\(r_j \to 0\\) over time.
+where {% katex() %}\hat{h}_j^{\text{pred}}(t){% end %} is the prediction from neighbor models. Nodes with consistent reports maintain high \\(r_j\\), and {% term(url="#def-27", def="Node that may deviate arbitrarily from the protocol") %}Byzantine node{% end %}s whose inversions conflict with neighbor cross-validation see \\(r_j \to 0\\) over time.
 
-**Practical implication**: Replace {% term(url="#def-26", def="Age of the most recent observation from a remote node; anomaly confidence is discounted proportionally as staleness grows, preventing stale data from triggering healing decisions") %}staleness{% end %}-only trust weights with reputation-weighted trust. For {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base; sustains autonomous threat detection under sustained jamming and denied external communications") %}OUTPOST{% end %}'s 127-sensor mesh, this catches both adversarial {% term(url="#def-27", def="Node that deviates arbitrarily from the protocol: it sends false data, drops messages, or colludes with other compromised nodes to corrupt shared state") %}Byzantine{% end %} sensors and genuinely malfunctioning sensors without false {% term(url="#def-27", def="Node that deviates arbitrarily from the protocol: it sends false data, drops messages, or colludes with other compromised nodes to corrupt shared state") %}Byzantine{% end %} labels; failing sensors produce noisy (not inverted) reports, which are distinguishable from strategic inversion.
+**Practical implication**: Replace {% term(url="#def-26", def="Time elapsed since an observation was made") %}staleness{% end %}-only trust weights with reputation-weighted trust. For {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base, operating under sustained jamming") %}OUTPOST{% end %}'s 127-sensor mesh, this catches adversarial {% term(url="#def-27", def="Node that may deviate arbitrarily from the protocol") %}Byzantine{% end %} sensors. It also catches malfunctioning ones without false Byzantine labels. Failing sensors produce noisy reports, which can be told apart from strategic inversion.
 
 ### Trust Recovery Mechanisms
 
-Trust decay handles misbehaving nodes, but legitimate nodes may be temporarily compromised (e.g., sensor interference, transient fault) and later recover. A purely decaying trust model permanently punishes temporary failures.
+Trust decay handles misbehaving nodes, but legitimate nodes may be temporarily compromised by sensor interference or a transient fault and later recover. A purely decaying trust model permanently punishes temporary failures.
 
 **Trust recovery model**:
 
@@ -1707,27 +1723,27 @@ T_i(t) + \gamma_{\text{recover}} \cdot (T_{\text{max}} - T_i(t)) & \text{if cons
 \end{cases}
 {% end %}
 
-where {% katex() %}\gamma_{\text{decay}} \approx 0.1{% end %} *(illustrative value)* (fast decay) and {% katex() %}\gamma_{\text{recover}} \approx 0.01{% end %} *(illustrative value)* (slow recovery). The asymmetry ensures that building trust takes longer than losing it, as contested environments require.
+where {% katex() %}\gamma_{\text{decay}} \approx 0.1{% end %} *(illustrative value)* (fast decay) and {% katex() %}\gamma_{\text{recover}} \approx 0.01{% end %} *(illustrative value)* (slow recovery). The asymmetry makes building trust take longer than losing it, as contested environments require.
 
 **Recovery conditions**:
 
-Trust recovery does not begin immediately after one good report; a node becomes eligible only when its consistency fraction over the recent window \\(W\\) exceeds the threshold {% katex() %}\theta_{\text{recovery}}{% end %}.
+One good report does not start trust recovery. A node becomes eligible only when its consistency fraction over the recent window \\(W\\) exceeds the threshold {% katex() %}\theta_{\text{recovery}}{% end %}.
 
 {% katex(block=true) %}
 \text{Recovery eligible iff } \frac{\text{consistent reports in window } W}{\text{total reports in } W} > \theta_{\text{recovery}}
 {% end %}
 
-where \\(W\\) is typically 50–100 gossip rounds *(illustrative value)* and {% katex() %}\theta_{\text{recovery}} \approx 0.95{% end %} *(illustrative value)*. A node with even 5% inconsistent reports continues decaying.
+where \\(W\\) is typically 50 to 100 gossip rounds *(illustrative value)* and {% katex() %}\theta_{\text{recovery}} \approx 0.95{% end %} *(illustrative value)*. A node with even 5% inconsistent reports continues decaying.
 
 **Sybil attack resistance**:
 
-An adversary creating multiple fake identities (Sybil attack) can attempt to dominate the trust-weighted aggregation. Four countermeasures compose the defense. Identity binding requires nodes to prove identity through cryptographic challenge-response or physical attestation (GPS position consistency over time). Trust inheritance limits ensure new nodes start with {% katex() %}T_{\text{initial}} = T_{\text{sponsor}} \cdot \beta{% end %} where \\(\beta < 0.5\\), so no node can spawn high-trust children; the minimum inheritance bound {% katex() %}\beta \geq \beta_\text{min} = 0.05{% end %} *(illustrative value)* prevents a sponsoring node from setting \\(\beta \approx 0\\) as a denial-of-service against fleet expansion, placing the usable range at \\(\beta \in [0.05, 0.5)\\) *(illustrative value)*. A global trust budget caps the sum of trust scores across all nodes at {% katex() %}T_{\text{max}} \cdot n_{\text{expected}}{% end %}:
+An adversary creating multiple fake identities (Sybil attack) can attempt to dominate the trust-weighted aggregation. Four countermeasures compose the defense. Identity binding requires nodes to prove identity through cryptographic challenge-response or physical attestation (GPS position consistency over time). Trust inheritance limits start new nodes at {% katex() %}T_{\text{initial}} = T_{\text{sponsor}} \cdot \beta{% end %} with \\(\beta < 0.5\\), so no node can spawn high-trust children. The minimum inheritance bound {% katex() %}\beta \geq \beta_\text{min} = 0.05{% end %} *(illustrative value)* keeps a sponsoring node from setting \\(\beta \approx 0\\) as a denial of service against fleet expansion, which places the usable range at \\(\beta \in [0.05, 0.5)\\) *(illustrative value)*. A global trust budget caps the sum of trust scores across all nodes at {% katex() %}T_{\text{max}} \cdot n_{\text{expected}}{% end %}:
 
 {% katex(block=true) %}
 \sum_i T_i \leq T_{\text{budget}} = T_{\text{max}} \cdot n_{\text{expected}}
 {% end %}
 
-New node admission therefore requires either trust redistribution or explicit authorization. Behavioral clustering groups nodes with suspiciously correlated behavior (same reports, same timing) and caps their combined trust at the maximum of any single member instead of the sum, preventing a coalition of colluders from accumulating more influence than one honest node:
+New node admission therefore requires either trust redistribution or explicit authorization. Behavioral clustering groups nodes with suspiciously correlated behavior (same reports, same timing) and caps their combined trust at the maximum of any single member. A coalition of colluders then has no more influence than one honest node:
 
 {% katex(block=true) %}
 T_{\text{cluster}} = \max_{i \in \text{cluster}} T_i \quad \text{(not sum)}
@@ -1735,11 +1751,11 @@ T_{\text{cluster}} = \max_{i \in \text{cluster}} T_i \quad \text{(not sum)}
 
 **Trust recovery example**:
 
-{% term(url="@/blog/2026-01-15/index.md#scenario-convoy", def="12-vehicle autonomous ground convoy in contested mountainous terrain; active electronic warfare requires autonomous operation at every command level") %}CONVOY{% end %} vehicle V3 experiences temporary GPS interference causing inconsistent position reports for 10 minutes, dropping trust from 1.0 to 0.35. After interference clears, trust rises to 0.42 in the first 5 minutes of consistent reports, to 0.58 over the following 10 minutes, to 0.78 by 30 minutes, and returns to 0.95 after 1 hour of consistency. The slow recovery prevents adversaries from rapidly cycling between attack and "good behavior" phases.
+{% term(url="@/blog/2026-01-15/index.md#scenario-convoy", def="12-vehicle autonomous ground convoy in contested mountain terrain under electronic warfare") %}CONVOY{% end %} vehicle V3 experiences temporary GPS interference causing inconsistent position reports for 10 minutes, dropping trust from 1.0 to 0.35 at one consistency check per minute. Once the interference clears, the recovery rule lifts trust to about 0.38 after 5 minutes of consistent reports, 0.44 after 15 minutes, 0.52 after 30 minutes and 0.64 after an hour. Returning to 0.95 takes a little over 4 hours. The slow recovery keeps adversaries from cycling quickly between attack and "good behavior" phases.
 
 ### Behavioral Fingerprinting and Proof of Useful Work
 
-Trust decay and cross-validation (above) detect nodes that report inconsistent health values. They do not detect a more sophisticated adversary: a node that reports *plausible* health values, passing every consistency check, while its anomaly detector has been disabled, replaced with a random-number generator, or is producing outputs uncalibrated to actual sensor data. A heartbeat proves the node is alive; cross-validation proves the node is reporting plausibly; neither proves the node is doing *useful work*.
+Trust decay and cross-validation (above) detect nodes that report inconsistent health values. They miss a more sophisticated adversary that reports *plausible* health values and passes every consistency check while its anomaly detector is disabled, replaced with a random-number generator or uncalibrated to actual sensor data. A heartbeat proves the node is alive, and cross-validation proves it reports plausibly. Neither proves the node is doing *useful work*.
 
 <span id="def-28"></span>
 **Definition 28** (Behavioral Fingerprint). *The behavioral fingerprint of node \\(i\\) over observation window \\([t - w, t]\\) is the tuple {% katex() %}\varphi_i(t) = (\mathcal{F}_i,\, \mathcal{K}_i,\, \mathcal{R}_i){% end %}:*
@@ -1761,22 +1777,22 @@ D_w = \sup_{x \in \mathbb{R}} \left|\hat{F}_i(x) - \Phi(x)\right| \leq c_{\alpha
 | Adversary behavior | \\(\mathcal{F}_i\\) signature | \\(\mathcal{K}_i\\) signature | Detected? |
 | :--- | :--- | :--- | :--- |
 | Dead detector (always \\(z=0\\)) | \\(D_w \approx 0.5\\) (point mass at 0) | {% katex() %}\rho_{ij} \approx 0{% end %} | Yes: \\(\mathcal{F}_i\\) fails KS |
-| Frozen detector (constant \\(z\\)) | \\(D_w \approx 0.5\\) | {% katex() %}\rho_{ij}{% end %} undefined (zero variance) | Yes: \\(\mathcal{F}_i\\) fails KS |
+| Frozen detector (constant \\(z\\)) | \\(D_w \geq 0.5\\) | {% katex() %}\rho_{ij}{% end %} undefined (zero variance) | Yes: \\(\mathcal{F}_i\\) fails KS |
 | Spoofed: fake \\(\mathcal{N}(0,1)\\) draws | \\(D_w \approx 0\\): passes \\(\mathcal{F}_i\\) | {% katex() %}\rho_{ij} \approx 0{% end %}: wrong | Yes: \\(\mathcal{K}_i\\) fails |
-| Calibrated Byzantine (inverted) | \\(D_w \approx 0\\) | {% katex() %}\rho_{ij}{% end %} matches | No: actions \\(\mathcal{R}_i\\) inconsistent |
+| Calibrated Byzantine (inverted) | \\(D_w \approx 0\\) | {% katex() %}\rho_{ij}{% end %} matches | Not by \\(\mathcal{F}_i\\) or \\(\mathcal{K}_i\\), caught by \\(\mathcal{R}_i\\) |
 | Genuine useful work | {% katex() %}D_w \leq c_{\alpha,w}{% end %} | {% katex() %}\rho_{ij}{% end %} matches | Passes all three |
 
-To pass both {% katex() %}\mathcal{F}_i{% end %} (genuine normal distribution) and {% katex() %}\mathcal{K}_i{% end %} (correct spatial correlation with all neighbors), an adversary must either run a genuinely calibrated detector on actual sensor data, which is the useful work required, or learn the full spatial correlation structure {% katex() %}\{\rho_{ij}\}{% end %} for all neighbors and generate synthetic correlated noise, which requires communicating with all neighbors continuously, making the adversary detectable via traffic analysis and increasing their energy expenditure above {% term(url="@/blog/2026-01-15/index.md#def-2", def="Energy-per-Decision Metric: total energy cost combines compute and transmit costs; one radio packet costs roughly one thousand times a local compute operation") %}Definition 2{% end %}'s threshold.
+To pass both {% katex() %}\mathcal{F}_i{% end %} (genuine normal distribution) and {% katex() %}\mathcal{K}_i{% end %} (correct spatial correlation with all neighbors), an adversary has two options. It can run a genuinely calibrated detector on actual sensor data, which is the useful work required. Or it can learn the full spatial correlation structure {% katex() %}\{\rho_{ij}\}{% end %} for all neighbors and generate synthetic correlated noise. That needs continuous communication with all neighbors, which exposes the adversary to traffic analysis and pushes its radio energy far past the {% term(url="@/blog/2026-01-15/index.md#prop-1", def="Local compute beats radio offload for decisions needing fewer than T_s/T_d compute cycles") %}compute-transmit dominance threshold{% end %} of [Why Edge Is Not Cloud Minus Bandwidth](@/blog/2026-01-15/index.md#prop-1).
 
-> A node that is genuinely running an anomaly detector on real sensor data will produce anomaly scores that look like a standard normal distribution (by construction of the Z-score) and will be spatially correlated with neighbors measuring the same physical environment. A node that is dead, frozen, or generating synthetic scores will fail one of these three checks within 30 minutes of data collection. The key practical consequence: this fingerprint catches malfunctioning sensors that accidentally mimic Byzantine behavior (frozen sensors, dead sensors, calibration drift) without requiring any dedicated Byzantine detection protocol.
+> A node that is genuinely running an anomaly detector on real sensor data will produce anomaly scores that look like a standard normal distribution (by construction of the Z-score) and will be spatially correlated with neighbors measuring the same physical environment. A node that is dead, frozen or generating synthetic scores fails one of the three checks within 30 minutes of data collection. The fingerprint also catches malfunctioning sensors that mimic Byzantine behavior by accident (frozen sensors, dead sensors, calibration drift) without a dedicated Byzantine detection protocol.
 
-**Connection to {% term(url="#def-27", def="Byzantine Node: a node that sends arbitrarily incorrect or conflicting health messages; tolerated up to f < n/3 Byzantine nodes under Proposition 15") %}Definition 27{% end %}** ({% term(url="#def-27", def="Node that deviates arbitrarily from the protocol: it sends false data, drops messages, or colludes with other compromised nodes to corrupt shared state") %}Byzantine{% end %} Node): Def 27 identifies {% term(url="#def-27", def="Node that deviates arbitrarily from the protocol: it sends false data, drops messages, or colludes with other compromised nodes to corrupt shared state") %}Byzantine{% end %} nodes as those that may deviate arbitrarily from the protocol. Prop 15's trust bound stops them from dominating aggregation. {% term(url="#def-28", def="Behavioral Fingerprint: compact hash of a node's recent sensor distribution used to detect Byzantine nodes whose readings are statistically inconsistent with neighbors") %}Definition 28{% end %} adds a third line of defense that complements both: it is triggered not by *what* a node reports but by *whether the reporting process itself is consistent with genuine sensor-coupled inference*. A {% term(url="#def-27", def="Node that deviates arbitrarily from the protocol: it sends false data, drops messages, or colludes with other compromised nodes to corrupt shared state") %}Byzantine{% end %} node that understands and avoids Prop 15's trust threshold can still be caught by the fingerprint's spatial correlation test, provided the physical environment is not under the adversary's full control.
+**Connection to {% term(url="#def-27", def="Node that may deviate arbitrarily from the protocol") %}Definition 27{% end %}** ({% term(url="#def-27", def="Node that may deviate arbitrarily from the protocol") %}Byzantine{% end %} Node): Def 27 identifies Byzantine nodes as those that may deviate arbitrarily from the protocol. The Byzantine trust bound stops them from dominating aggregation. {% term(url="#def-28", def="Per-node statistical signature of score distribution, neighbor correlation and action rate") %}Definition 28{% end %} adds a third line of defense that complements both. It checks *whether the reporting process itself is consistent with genuine sensor-coupled inference*, whatever the content of the reports. A Byzantine node that understands the trust threshold and stays under it can still be caught by the fingerprint's spatial correlation test. That holds as long as the adversary does not fully control the physical environment.
 
-**{% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base; sustains autonomous threat detection under sustained jamming and denied external communications") %}OUTPOST{% end %} calibration**: Window \\(w = 1800\\) samples (30 minutes at {% katex() %}f_s = 1\,\text{Hz}{% end %}), \\(\alpha = 0.01\\), giving {% katex() %}c_{0.01,\, 1800} \approx 0.038{% end %}. For a dead detector: \\(D_w = 0.5 \gg 0.038\\), detected in 30 minutes. For a fake-{% katex() %}\mathcal{N}(0,1){% end %} generator: {% katex() %}\mathcal{F}_i{% end %} passes, but {% katex() %}\rho_{ij} = 0{% end %} vs. expected {% katex() %}\rho_{ij} \approx 0.3{% end %} (thermal correlation between adjacent sensors), detected by Fisher z-test on the correlation difference within the same window.
+**{% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base, operating under sustained jamming") %}OUTPOST{% end %} calibration**: Window \\(w = 1800\\) samples (30 minutes at {% katex() %}f_s = 1\,\text{Hz}{% end %}), \\(\alpha = 0.01\\), giving {% katex() %}c_{0.01,\, 1800} \approx 0.038{% end %}. For a dead detector: \\(D_w = 0.5 \gg 0.038\\), detected in 30 minutes. For a fake-{% katex() %}\mathcal{N}(0,1){% end %} generator, {% katex() %}\mathcal{F}_i{% end %} passes, but {% katex() %}\rho_{ij} = 0{% end %} against an expected {% katex() %}\rho_{ij} \approx 0.3{% end %} (thermal correlation between adjacent sensors), detected by Fisher z-test on the correlation difference within the same window.
 
 **Fingerprint Warm-Up Quarantine**
 
-Any node that re-enters the fleet after a partition of duration {% katex() %}T_\text{partition} > T_\text{fp,window}{% end %} is placed in Provisional Status for a minimum of \\(T_\text{fp,window}\\) before its gossip messages are admitted to fleet consensus. During Provisional Status: (1) the node's messages are forwarded as read-only advisory input, visible to peers but not updating the Welford estimator or gossip health vectors; (2) the rehabilitation gate ({% term(url="#def-35", def="Trust-Root Anchor: mechanism establishing fleet identity roots through Phase-0 commissioning attestation records") %}Trust-Root Anchor{% end %} protocol) applies concurrently, requiring \\(r\\) consecutive clean observations; (3) both conditions must be satisfied before full fleet membership is restored.
+Any node that re-enters the fleet after a partition of duration {% katex() %}T_\text{partition} > T_\text{fp,window}{% end %} is placed in Provisional Status for a minimum of \\(T_\text{fp,window}\\) before its gossip messages are admitted to fleet consensus. During Provisional Status, the node's messages are forwarded as read-only advisory input, visible to peers and kept out of the Welford estimator and gossip health vectors. The rehabilitation gate ({% term(url="#def-35", def="Phase-0 roster of hardware-attested identities that sets default peer weights in the Denied regime") %}Trust-Root Anchor{% end %} protocol) applies at the same time and requires \\(r\\) consecutive clean observations. Full fleet membership returns only when both conditions are met.
 
 For OUTPOST, the combined entry barrier is {% katex() %}\max(T_\text{fp,window}, r \cdot T_\text{tick}) = \max(1800\,\text{s}, 5 \times 120\,\text{s}) = 1800\,\text{s}{% end %}, 30 minutes regardless of tick rate.
 
@@ -1784,11 +1800,11 @@ For OUTPOST, the combined entry barrier is {% katex() %}\max(T_\text{fp,window},
 
 ### Federated Learning for Distributed Health Models
 
-Individual nodes learn {% term(url="#def-19", def="Per-observation test that classifies sensor readings as normal or anomalous in constant time, running locally on the edge controller without requiring cloud connectivity") %}anomaly detection{% end %} models from local data. But local data is limited: each node sees only its own failures and operating conditions. **Federated learning** enables fleet-wide model improvement without centralizing sensitive telemetry data.
+Individual nodes learn {% term(url="#def-19", def="Constant-time local test classifying each sensor reading as normal or anomalous") %}anomaly detection{% end %} models from local data. But local data is limited: each node sees only its own failures and operating conditions. **Federated learning** enables fleet-wide model improvement without centralizing sensitive telemetry data.
 
 **The Federated Learning Problem for Edge Health**:
 
-*(Notation: in this section and throughout federated learning, \\(\theta\\) and {% katex() %}\theta_{\text{ml}}^*{% end %} denote ML model parameter vectors, the weights of the anomaly detection model. This is distinct from \\(\theta^\*\\) in {% term(url="#prop-9", def="Propositions establishing optimal thresholds, convergence rates, and bounds for local anomaly detection and health measurement") %}Propositions 9–19{% end %}, where it denotes the scalar anomaly detection threshold. Context distinguishes the two; the subscript \\(\theta_k\\) (node-local model) vs. \\(\theta^\*\\) (optimal threshold) disambiguates when both appear.)*
+*(Notation: in this section and throughout federated learning, \\(\theta\\) and {% katex() %}\theta_{\text{ml}}^*{% end %} denote ML model parameter vectors, the weights of the anomaly detection model. This is distinct from \\(\theta^\*\\) in {% term(url="#prop-9", def="Cost-optimal threshold where the likelihood ratio equals the ratio of error costs") %}Proposition 4{% end %} and the detection sections, where it denotes the scalar anomaly detection threshold. Context separates the two, and when both appear the subscript in \\(\theta_k\\) (node-local model) marks the model parameters.)*
 
 Traditional ML requires centralized data. The objective below finds model parameters {% katex() %}\theta_{\text{ml}}^*{% end %} that minimize total loss {% katex() %}\mathcal{L}{% end %} across all \\(n\\) labeled samples \\((x_i, y_i)\\) pooled in one place.
 
@@ -1796,15 +1812,15 @@ Traditional ML requires centralized data. The objective below finds model parame
 \theta_{\text{ml}}^* = \arg\min_\theta \sum_{i=1}^{n} \mathcal{L}(f_\theta(x_i), y_i) \quad \text{(centralized)}
 {% end %}
 
-Federated learning distributes the same optimization across \\(K\\) nodes so that only gradient updates travel over the network; raw telemetry stays local. Each node \\(k\\) minimizes its own local loss {% katex() %}\mathcal{L}_k(\theta){% end %} over its private dataset \\(D_k\\) of size \\(n_k\\), and the contributions are weighted by data-set size to approximate the global optimum {% katex() %}\theta_{\text{ml}}^*{% end %}.
+Federated learning distributes the same optimization across \\(K\\) nodes so that only gradient updates travel over the network and raw telemetry stays local. Each node \\(k\\) minimizes its own local loss {% katex() %}\mathcal{L}_k(\theta){% end %} over its private dataset \\(D_k\\) of size \\(n_k\\), and the contributions are weighted by data-set size to approximate the global optimum {% katex() %}\theta_{\text{ml}}^*{% end %}.
 
 {% katex(block=true) %}
 \theta_{\text{ml}}^* = \arg\min_\theta \sum_{k=1}^{K} \frac{n_k}{n} \mathcal{L}_k(\theta) \quad \text{where } \mathcal{L}_k(\theta) = \frac{1}{n_k} \sum_{i \in D_k} \mathcal{L}(f_\theta(x_i), y_i)
 {% end %}
 
-Each node \\(k\\) computes local gradients; only gradients (not data) are shared.
+Each node \\(k\\) computes local gradients and shares only those, keeping its data.
 
-**Federated Averaging (FedAvg) for Edge Deployment**: The diagram shows one complete round: server broadcast, parallel local SGD on each node, then weighted aggregation back to the server; data never leaves each node, only gradient updates travel.
+**Federated Averaging (FedAvg) for Edge Deployment**: The diagram shows one complete round: server broadcast, parallel local SGD on each node, then weighted aggregation back to the server. Only gradient updates leave a node.
 
 {% mermaid() %}
 graph TD
@@ -1831,23 +1847,23 @@ graph TD
     style C3 fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px
 {% end %}
 
-> **Read the diagram**: The server broadcasts the current global model to all nodes (blue). Each node runs several steps of local gradient descent on its own private data (green); raw telemetry never leaves the node. Nodes return only their updated weights. The server aggregates these weighted by dataset size and produces a better global model for the next round. Raw sensor data stays local; only model weights travel.
+> **Read the diagram**: The server broadcasts the current global model to all nodes (top box). Each node runs several steps of local gradient descent on its own private data, and raw telemetry never leaves the node. Nodes return only their updated weights. The server aggregates them, weighted by dataset size, into a better global model for the next round.
 
 **Adaptation for contested connectivity**:
 
-Standard FedAvg assumes synchronous communication: all nodes participate in each round. Edge systems require asynchronous federated learning with three key adaptations. Each round includes only nodes with connectivity; the formula below aggregates the available subset \\(S_t\\) using data-size weights \\(n_k\\), so the update is still an unbiased estimator of the full-data gradient when participation is random:
+Standard FedAvg assumes synchronous communication: all nodes participate in each round. Edge systems require asynchronous federated learning with three key adaptations. Each round includes only nodes with connectivity. The formula below aggregates the available subset \\(S_t\\) with data-size weights \\(n_k\\), so the update stays an approximately unbiased estimator of the full-data gradient when participation is random:
 
 {% katex(block=true) %}
 \theta^{(t+1)} = \frac{\sum_{k \in S_t} n_k \theta_k^{(t+1)}}{\sum_{k \in S_t} n_k}
 {% end %}
 
-where {% katex() %}S_t \subseteq \{1, ..., K\}{% end %} is the set of participating nodes in round \\(t\\). Nodes may also contribute gradients computed from stale global models; the {% term(url="#def-26", def="Age of the most recent observation from a remote node; anomaly confidence is discounted proportionally as staleness grows, preventing stale data from triggering healing decisions") %}staleness{% end %}-discounted weight \\(w_k\\) reduces a node's contribution exponentially with the number of rounds \\(\tau_k\\) elapsed since its last synchronization:
+where {% katex() %}S_t \subseteq \{1, ..., K\}{% end %} is the set of participating nodes in round \\(t\\). Nodes may also contribute gradients computed from stale global models, and the {% term(url="#def-26", def="Time elapsed since an observation was made") %}staleness{% end %}-discounted weight \\(w_k\\) reduces a node's contribution exponentially with the number of rounds \\(\tau_k\\) elapsed since its last synchronization:
 
 {% katex(block=true) %}
 w_k = \frac{n_k}{n} \cdot \gamma_{\text{fed}}^{\tau_k}
 {% end %}
 
-where \\(\tau_k\\) is the model {% term(url="#def-26", def="Age of the most recent observation from a remote node; anomaly confidence is discounted proportionally as staleness grows, preventing stale data from triggering healing decisions") %}staleness{% end %} (rounds since last sync) and \\(\gamma_{\text{fed}} \in (0.9, 0.99)\\) is the per-round staleness discount for federated gradient aggregation. (We write \\(\gamma_{\text{fed}}\\) rather than bare \\(\gamma\\) to distinguish from \\(\gamma_s\\), the staleness decay rate in the gossip weight formula, and from the Holt-Winters seasonal coefficient \\(s_{\text{hw}}\\).) For large fleets, two-level hierarchical aggregation reduces coordination: during partition, each connected cluster performs intra-cluster aggregation independently, and cross-cluster aggregation resumes upon reconnection with {% term(url="#def-26", def="Age of the most recent observation from a remote node; anomaly confidence is discounted proportionally as staleness grows, preventing stale data from triggering healing decisions") %}staleness{% end %} weighting. The diagram below shows the two-level structure: individual nodes feed cluster aggregators, which in turn feed a fleet-level aggregator that produces the global model \\(\theta^\*\\).
+where \\(\tau_k\\) is the model {% term(url="#def-26", def="Time elapsed since an observation was made") %}staleness{% end %} (rounds since last sync) and \\(\gamma_{\text{fed}} \in (0.9, 0.99)\\) is the per-round staleness discount for federated gradient aggregation. (The subscript separates \\(\gamma_{\text{fed}}\\) from \\(\gamma_s\\), the staleness decay rate in the gossip weight formula, and from the Holt-Winters seasonal coefficient \\(s_{\text{hw}}\\).) For large fleets, two-level hierarchical aggregation reduces coordination. During partition, each connected cluster aggregates internally, and cross-cluster aggregation resumes on reconnection with {% term(url="#def-26", def="Time elapsed since an observation was made") %}staleness{% end %} weighting. The diagram below shows the two-level structure: individual nodes feed cluster aggregators, which in turn feed a fleet-level aggregator that produces the global model \\(\theta^\*\\).
 
 {% mermaid() %}
 graph TD
@@ -1870,18 +1886,18 @@ graph TD
     style G fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px
 {% end %}
 
-> **Read the diagram**: During partition, each cluster runs its own local aggregation loop independently (orange nodes). When connectivity returns, cluster-level models flow up to the fleet aggregator (blue), which produces the global model \\(\theta^\*\\). Cluster-internal updates continue at full gossip rate even when the fleet-level link is severed.
+> **Read the diagram**: During partition, each cluster runs its own aggregation loop independently through its cluster aggregator. When connectivity returns, cluster-level models flow up to the fleet aggregator, which produces the global model \\(\theta^\*\\). Cluster-internal updates continue at full gossip rate even when the fleet-level link is severed.
 
-**{% term(url="@/blog/2026-01-15/index.md#scenario-convoy", def="12-vehicle autonomous ground convoy in contested mountainous terrain; active electronic warfare requires autonomous operation at every command level") %}CONVOY{% end %} Federated Anomaly Detection**:
+**{% term(url="@/blog/2026-01-15/index.md#scenario-convoy", def="12-vehicle autonomous ground convoy in contested mountain terrain under electronic warfare") %}CONVOY{% end %} Federated Anomaly Detection**:
 
-12 vehicles, each with local autoencoder (280 bytes). Federated learning improves detection by pooling training data without centralization.
+Each of the 12 vehicles runs a local autoencoder (280 bytes). Federated learning improves detection by pooling training data without centralizing it.
 
 **Convergence analysis** under assumption set {% katex() %}\mathcal{A}_{FL}{% end %}:
 - \\(A_1\\): Loss function {% katex() %}\mathcal{L}{% end %} is \\(L\\)-smooth and \\(\mu\\)-strongly convex
 - \\(A_2\\): Partial participation \\(|S_t| \geq K/2\\) per round
 - \\(A_3\\): Bounded gradient variance {% katex() %}\mathbb{E}[\|\nabla \mathcal{L}_k - \nabla \mathcal{L}\|^2] \leq \sigma^2{% end %}
 
-The table below shows how the expected loss evolves with round count: it decreases at an \\(O(1/t)\\) rate toward the global optimum {% katex() %}\mathcal{L}^*{% end %}, with a residual term \\(O(\sigma^2/K)\\) that shrinks as more nodes participate.
+The table below shows how the expected loss evolves with round count. It decreases at an \\(O(1/t)\\) rate toward the global optimum {% katex() %}\mathcal{L}^*{% end %}, with a residual term \\(O(\sigma^2/K)\\) that shrinks as more nodes participate.
 
 | Round \\(t\\) | Expected Loss | Convergence Bound |
 | ---: | :--- | :--- |
@@ -1889,7 +1905,7 @@ The table below shows how the expected loss evolves with round count: it decreas
 | \\(t\\) | \\(\mathcal{L}_t\\) | {% katex() %}\mathcal{L}^* + O(1/t) + O(\sigma^2/K){% end %} |
 | {% katex() %}T \to \infty{% end %} | \\(\mathcal{L}^\*\\) | Optimal for aggregated data |
 
-**Utility improvement derivation**: The formula decomposes the net gain from federated learning into two labeled terms: the recall improvement from pooling training data across all nodes, minus the gradient-communication cost over \\(T\\) rounds.
+**Utility improvement derivation**: The formula splits the net gain from federated learning into the recall improvement from pooling training data across all nodes, minus the gradient-communication cost over \\(T\\) rounds.
 
 {% katex(block=true) %}
 \Delta U_{\text{FL}} = U_{\text{federated}} - U_{\text{local}} = \underbrace{(R_{\text{fed}} - R_{\text{local}}) \cdot V_{\text{detect}}}_{\text{detection gain}} - \underbrace{C_{\text{comm}} \cdot T}_{\text{communication cost}}
@@ -1897,9 +1913,9 @@ The table below shows how the expected loss evolves with round count: it decreas
 
 {% katex() %}\text{sign}(\Delta U) > 0{% end %} because:
 1. Effective training set size increases from \\(n_k\\) to {% katex() %}\sum_k n_k{% end %}, reducing generalization error by {% katex() %}O(1/\sqrt{K}){% end %}
-2. Communication cost {% katex() %}C_{\text{comm}} = 560{% end %} bytes/round *(illustrative value)* is negligible vs. detection value
+2. Communication cost {% katex() %}C_{\text{comm}} = 560{% end %} bytes/round *(illustrative value)* is negligible against detection value
 
-**Communication efficiency**: Model updates require \\(280 \times 2 = 560\\) bytes *(illustrative value)* per round. For connectivity probability \\(p_c = 0.1\\), expected rounds per vehicle-day: {% katex() %}p_c \cdot 24 \cdot 60 / T_{\text{round}}{% end %}.
+**Communication efficiency**: Model updates require \\(280 \times 2 = 560\\) bytes *(illustrative value)* per round. For connectivity probability \\(p_c = 0.1\\), the expected number of rounds per vehicle-day is {% katex() %}p_c \cdot 24 \cdot 60 / T_{\text{round}}{% end %}.
 
 **Differential Privacy for Sensitive Telemetry**:
 
@@ -1917,13 +1933,17 @@ where \\(C\\) is the gradient clipping threshold and \\(\sigma\\) is calibrated 
 \sigma = \frac{C \cdot \sqrt{2 \ln(1.25/\delta)}}{\epsilon}
 {% end %}
 
+This classical calibration is proven for \\(\epsilon < 1\\). At larger \\(\epsilon\\), such as the \\(\epsilon = 10\\) row below, it is a rough guide, and a tighter privacy accountant should set \\(\sigma\\) in deployment.
+
 **Convergence-privacy relationship**: The ratio {% katex() %}T_{\text{private}} / T_{\text{baseline}}{% end %} below quantifies how many more training rounds the noisy private model needs compared to the baseline, as a function of the noise level \\(\sigma\\), the model dimension \\(d\\), and the gradient magnitude {% katex() %}\|\nabla \mathcal{L}\|{% end %}.
 
 {% katex(block=true) %}
 T_{\text{private}} / T_{\text{baseline}} = 1 + \frac{\sigma^2 \cdot d}{\|\nabla \mathcal{L}\|^2}
 {% end %}
 
-The table below evaluates the convergence-privacy trade-off at four privacy levels, from no noise ({% katex() %}\epsilon = \infty{% end %}) to strong privacy (\\(\epsilon = 0.1\\)); the Utility Bound column shows how detection accuracy degrades as noise \\(\sigma\\) increases relative to gradient magnitude.
+The table below evaluates the convergence-privacy trade-off at four privacy levels, from no noise ({% katex() %}\epsilon = \infty{% end %}) to strong privacy (\\(\epsilon = 0.1\\)). The Utility Bound column shows how detection accuracy degrades as noise \\(\sigma\\) increases relative to gradient magnitude.
+
+<div class="illustrative">
 
 | \\(\epsilon\\) | Noise \\(\sigma\\) | Slowdown Factor | Utility Bound |
 | ---: | ---: | ---: | :--- |
@@ -1932,7 +1952,9 @@ The table below evaluates the convergence-privacy trade-off at four privacy leve
 | 1 | \\(O(C)\\) | {% katex() %}\approx 3\times{% end %} | \\(U^\* - O(d\sigma^2/n)\\) |
 | 0.1 | \\(O(10C)\\) | \\(>10\times\\) | Utility-dominated by noise |
 
-For tactical systems, \\(\epsilon = 10\\) *(illustrative value)* balances privacy (gradient direction obscured) against utility (convergence within \\(1.5\times\\) *(illustrative value)* baseline).
+</div>
+
+For tactical systems, \\(\epsilon = 10\\) *(illustrative value)* balances privacy (gradient direction obscured) against utility (convergence within about \\(1.3\times\\) baseline, from the table).
 
 **Personalization Layers**:
 
@@ -1942,23 +1964,23 @@ Fleet-wide models capture common failure patterns, but node-specific baselines a
 f_k(x) = f_{\text{shared}}(x; \theta_{\text{global}}) + f_{\text{local}}(x; \theta_k)
 {% end %}
 
-The federated layers handle generic feature extraction and common failure patterns; the local (non-shared) layers handle node-specific baselines and environmental adaptation.
+The federated layers handle generic feature extraction and common failure patterns, and the local (non-shared) layers handle node-specific baselines and environmental adaptation.
 
-For {% term(url="@/blog/2026-01-15/index.md#scenario-convoy", def="12-vehicle autonomous ground convoy in contested mountainous terrain; active electronic warfare requires autonomous operation at every command level") %}CONVOY{% end %} autoencoders:
-- Encoder ({% katex() %}8\to4\to3{% end %}): Federated; learns common compression
-- Decoder ({% katex() %}3\to4\to8\to12{% end %}): Federated; learns common reconstruction
-- Threshold: Local; adapts to vehicle-specific noise floor
-- Bias terms: Local; adapts to vehicle-specific sensor offsets
+For {% term(url="@/blog/2026-01-15/index.md#scenario-convoy", def="12-vehicle autonomous ground convoy in contested mountain terrain under electronic warfare") %}CONVOY{% end %} autoencoders:
+- Encoder ({% katex() %}12\to8\to4\to3{% end %}): federated, learns common compression
+- Decoder ({% katex() %}3\to4\to8\to12{% end %}): federated, learns common reconstruction
+- Threshold: local, adapts to vehicle-specific noise floor
+- Bias terms: local, adapt to vehicle-specific sensor offsets
 
 **Handling Non-IID Data**:
 
-Edge nodes experience different operating conditions (non-IID data). {% term(url="@/blog/2026-01-15/index.md#scenario-convoy", def="12-vehicle autonomous ground convoy in contested mountainous terrain; active electronic warfare requires autonomous operation at every command level") %}CONVOY{% end %} vehicles in mountain terrain see different failure modes than those in desert. Three strategies address this. FedProx augments the local loss with a proximal penalty that pulls node \\(k\\)'s parameters \\(\theta\\) toward the current global model {% katex() %}\theta^{(t)}{% end %}, with \\(\mu\\) controlling how tightly local updates are anchored:
+Edge nodes experience different operating conditions (non-IID data). {% term(url="@/blog/2026-01-15/index.md#scenario-convoy", def="12-vehicle autonomous ground convoy in contested mountain terrain under electronic warfare") %}CONVOY{% end %} vehicles in mountain terrain see different failure modes than those in desert. Three strategies address this. FedProx augments the local loss with a proximal penalty that pulls node \\(k\\)'s parameters \\(\theta\\) toward the current global model {% katex() %}\theta^{(t)}{% end %}, with \\(\mu\\) controlling how tightly local updates are anchored:
 
 {% katex(block=true) %}
 \mathcal{L}_k^{\text{FedProx}}(\theta) = \mathcal{L}_k(\theta) + \frac{\mu}{2}\|\theta - \theta^{(t)}\|^2
 {% end %}
 
-Clustered Federated Learning identifies node clusters with similar data distributions and federates only within each cluster. The diagram below shows three terrain-based clusters for {% term(url="@/blog/2026-01-15/index.md#scenario-convoy", def="12-vehicle autonomous ground convoy in contested mountainous terrain; active electronic warfare requires autonomous operation at every command level") %}CONVOY{% end %} vehicles (mountain, desert, and urban) each maintaining its own shared model while nodes within a cluster exchange gradient updates with each other.
+Clustered Federated Learning identifies node clusters with similar data distributions and federates only within each cluster. The diagram below shows three terrain-based clusters of {% term(url="@/blog/2026-01-15/index.md#scenario-convoy", def="12-vehicle autonomous ground convoy in contested mountain terrain under electronic warfare") %}CONVOY{% end %} vehicles (mountain, desert and urban). Each cluster keeps its own shared model, and nodes within a cluster exchange gradient updates.
 
 {% mermaid() %}
 graph LR
@@ -1999,17 +2021,17 @@ Multi-task learning treats each node as a related task, sharing representations 
 
 **Convergence Guarantees Under Partition**:
 
-The bound below gives the expected squared gradient norm after \\(T\\) rounds of asynchronous federated learning as a function of the participation rate \\(p\\) and maximum {% term(url="#def-26", def="Age of the most recent observation from a remote node; anomaly confidence is discounted proportionally as staleness grows, preventing stale data from triggering healing decisions") %}staleness{% end %} \\(\tau_{\text{rounds}}\\), written \\(\tau_{\text{rounds}}\\) instead of \\(\tau_{\max}\\) to distinguish it from the maximum useful staleness bound in physical seconds ({% term(url="#prop-14", def="Maximum Useful Staleness: the maximum age τ_max beyond which a health observation loses all actionable value, derived from gossip convergence time and decay rate") %}Proposition 14{% end %}), which counts wall-clock seconds rather than synchronization rounds; both terms decrease with \\(T\\), confirming that convergence is guaranteed whenever {% term(url="#def-26", def="Age of the most recent observation from a remote node; anomaly confidence is discounted proportionally as staleness grows, preventing stale data from triggering healing decisions") %}staleness{% end %} is bounded.
+The bound below gives the expected squared gradient norm after \\(T\\) rounds of asynchronous federated learning. Its inputs are the participation rate \\(p\\) and the maximum {% term(url="#def-26", def="Time elapsed since an observation was made") %}staleness{% end %} \\(\tau_{\text{rounds}}\\), counted in synchronization rounds. The subscript keeps it apart from the {% term(url="#prop-14", def="Observation age at which the diffusion confidence interval reaches the decision precision") %}maximum useful staleness bound{% end %}, which counts wall-clock seconds. Both terms decrease with \\(T\\), so convergence is guaranteed whenever {% term(url="#def-26", def="Time elapsed since an observation was made") %}staleness{% end %} is bounded.
 
 {% katex(block=true) %}
 \mathbb{E}[\|\nabla F(\theta^{(T)})\|^2] \leq O\left(\frac{1}{\sqrt{pT}} + \frac{\tau_{\text{rounds}}^2}{T}\right)
 {% end %}
 
-Key insight: convergence slows but is still guaranteed if {% term(url="#def-26", def="Age of the most recent observation from a remote node; anomaly confidence is discounted proportionally as staleness grows, preventing stale data from triggering healing decisions") %}staleness{% end %} is bounded. For {% term(url="@/blog/2026-01-15/index.md#scenario-convoy", def="12-vehicle autonomous ground convoy in contested mountainous terrain; active electronic warfare requires autonomous operation at every command level") %}CONVOY{% end %} with \\(\tau_{\text{rounds}} = 5\\) rounds *(illustrative value)* and \\(p = 0.6\\) *(illustrative value)*, the bound with unit constants reaches \\(\epsilon = 0.05\\) *(illustrative value)* gradient norm at \\(T \approx 1{,}500\\) rounds (the \\(1/\sqrt{pT}\\) term alone needs about 670). At connectivity probability \\(p_c = 0.1\\), that fits within one operational month when a round takes at most about 3 minutes (50 rounds per vehicle-day).
+Key insight: convergence slows but is still guaranteed if {% term(url="#def-26", def="Time elapsed since an observation was made") %}staleness{% end %} is bounded. For {% term(url="@/blog/2026-01-15/index.md#scenario-convoy", def="12-vehicle autonomous ground convoy in contested mountain terrain under electronic warfare") %}CONVOY{% end %} with \\(\tau_{\text{rounds}} = 5\\) rounds *(illustrative value)* and \\(p = 0.6\\) *(illustrative value)*, the bound with unit constants reaches \\(\epsilon = 0.05\\) *(illustrative value)* gradient norm at \\(T \approx 1{,}500\\) rounds (the \\(1/\sqrt{pT}\\) term alone needs about 670). At connectivity probability \\(p_c = 0.1\\), that fits within one operational month when a round takes at most about 3 minutes (50 rounds per vehicle-day).
 
-*Under the Weibull connectivity model ({% term(url="@/blog/2026-01-15/index.md#def-13", def="Weibull Partition Duration Model: replaces the memoryless Markov model with Weibull-distributed sojourn times to capture the heavy tail of long blackouts") %}Definition 13{% end %}, [Why Edge Is Not Cloud Minus Bandwidth](@/blog/2026-01-15/index.md#def-13)), the expected participation rate is {% katex() %}p \approx 1 - F_W(T_\text{tick}){% end %} where \\(F_W\\) is the Weibull CDF at the tick interval, and maximum round-staleness \\(\tau_{\text{rounds}}\\) is bounded by the Weibull P95 partition duration expressed in synchronization rounds. Denser connectivity (lower \\(T_{\text{acc}}\\)) yields higher \\(p\\) and lower \\(\tau_{\text{rounds}}\\), improving convergence.*
+*Under the Weibull connectivity model ({% term(url="@/blog/2026-01-15/index.md#def-13", def="Weibull model of Denied-regime duration with shape below one, capturing long blackouts") %}Definition 13{% end %}, [Why Edge Is Not Cloud Minus Bandwidth](@/blog/2026-01-15/index.md#def-13)), the expected participation rate is {% katex() %}p \approx 1 - F_W(T_\text{tick}){% end %}. Here \\(F_W\\) is the Weibull CDF at the tick interval. The maximum round-staleness \\(\tau_{\text{rounds}}\\) is bounded by the Weibull P95 partition duration in synchronization rounds. Denser connectivity (lower \\(T_{\text{acc}}\\)) gives higher \\(p\\) and lower \\(\tau_{\text{rounds}}\\), which speeds convergence.*
 
-> **Cognitive Map**: Gossip is the protocol that turns per-node anomaly scores into fleet-wide health awareness, without any central server. The convergence guarantee degrades gracefully from {% katex() %}O(\ln n / f_g){% end %} in ideal meshes to {% katex() %}O(D \ln n / f_g(1-p_{\text{loss}})){% end %} in contested sparse ones. Staleness imposes a hard deadline \\(\tau_{\max}\\) on every health observation (physical seconds; {% term(url="#prop-14", def="Maximum Useful Staleness: the maximum age τ_max beyond which a health observation loses all actionable value, derived from gossip convergence time and decay rate") %}Proposition 14{% end %}); Byzantine tolerance requires the compromised fraction of trust weight to stay below \\(1/3\\). Federated learning completes the picture: nodes improve their local detectors together without sharing raw telemetry. Next: what measurements matter most, and in what order, when resources are scarce.
+> **Cognitive Map**: Gossip turns per-node anomaly scores into fleet-wide health awareness without any central server. The convergence guarantee degrades gracefully from {% katex() %}O(\ln n / f_g){% end %} in ideal meshes to {% katex() %}O(D \ln n / f_g(1-p_{\text{loss}})){% end %} in contested sparse ones. Staleness imposes a hard deadline \\(\tau_{\max}\\), in physical seconds, on every health observation (the {% term(url="#prop-14", def="Observation age at which the diffusion confidence interval reaches the decision precision") %}maximum useful staleness bound{% end %}). Byzantine tolerance requires the compromised fraction of trust weight to stay below \\(1/3\\). Federated learning completes the picture: nodes improve their local detectors together without sharing raw telemetry. Next: what measurements matter most, and in what order, when resources are scarce.
 
 ---
 
@@ -2064,25 +2086,25 @@ Typically, mission value exhibits diminishing returns, more resources yield prop
 
 The optimal allocation gives sufficient resources to observability for reliable health knowledge, then allocates remainder to mission.
 
-**{% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base; sustains autonomous threat detection under sustained jamming and denied external communications") %}OUTPOST{% end %} allocation example**:
+**{% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base, operating under sustained jamming") %}OUTPOST{% end %} allocation example**:
 - Total compute: 1000 MIPS
 - Total bandwidth to fusion: 100 Kbps
 
 Allocation:
 - P0-P1 monitoring: 50 MIPS (5%) *(illustrative value)*, 5 Kbps (5%) *(illustrative value)*: heartbeats and resource counters
-- P2-P3 monitoring: 100 MIPS (10%) *(illustrative value)*, 15 Kbps (15%) *(illustrative value)*: performance aggregates, {% term(url="#def-19", def="Per-observation test that classifies sensor readings as normal or anomalous in constant time, running locally on the edge controller without requiring cloud connectivity") %}anomaly detection{% end %}
-- {% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}Gossip{% end %} overhead: 0 MIPS local, 20 Kbps (20%) *(illustrative value)*: health propagation
+- P2-P3 monitoring: 100 MIPS (10%) *(illustrative value)*, 15 Kbps (15%) *(illustrative value)*: performance aggregates, {% term(url="#def-19", def="Constant-time local test classifying each sensor reading as normal or anomalous") %}anomaly detection{% end %}
+- {% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}Gossip{% end %} overhead: 0 MIPS local, 20 Kbps (20%) *(illustrative value)*: health propagation
 - Mission (sensor processing): 850 MIPS (85%) *(illustrative value)*, 60 Kbps (60%) *(illustrative value)*: primary function
 
 This 15% *(illustrative value)* observability overhead enables reliable self-measurement while preserving 85% *(illustrative value)* of resources for mission function.
 
 <span id="scenario-predictix"></span>
 
-### Commercial Application: {% term(url="#scenario-predictix", def="Aerospace CNC machine monitoring platform; predicts spindle, thermal, and power failures 2–8 hours ahead using local edge algorithms, which prevents costly component scrap during plant-floor network outages") %}PREDICTIX{% end %} Manufacturing Monitoring
+### Commercial Application: {% term(url="#scenario-predictix", def="Aerospace CNC monitoring platform that predicts machine failures 2 to 8 hours ahead through plant-floor network outages") %}PREDICTIX{% end %} Manufacturing Monitoring
 
-{% term(url="#scenario-predictix", def="Aerospace CNC machine monitoring platform; predicts spindle, thermal, and power failures 2–8 hours ahead using local edge algorithms, which prevents costly component scrap during plant-floor network outages") %}PREDICTIX{% end %} monitors CNC machines in aerospace manufacturing. Each machine generates continuous telemetry: spindle vibration, coolant temperature, tool wear, power consumption. Challenge: detect failures before costly component defects, with unreliable plant floor connectivity. Machines must self-diagnose during disconnection.
+{% term(url="#scenario-predictix", def="Aerospace CNC monitoring platform that predicts machine failures 2 to 8 hours ahead through plant-floor network outages") %}PREDICTIX{% end %} monitors CNC machines in aerospace manufacturing. Each machine generates continuous telemetry: spindle vibration, coolant temperature, tool wear, power consumption. Challenge: detect failures before costly component defects, with unreliable plant floor connectivity. Machines must self-diagnose during disconnection.
 
-The observability constraint sequence for {% term(url="#scenario-predictix", def="Aerospace CNC machine monitoring platform; predicts spindle, thermal, and power failures 2–8 hours ahead using local edge algorithms, which prevents costly component scrap during plant-floor network outages") %}PREDICTIX{% end %} maps directly to manufacturing priorities:
+The observability constraint sequence for {% term(url="#scenario-predictix", def="Aerospace CNC monitoring platform that predicts machine failures 2 to 8 hours ahead through plant-floor network outages") %}PREDICTIX{% end %} maps directly to manufacturing priorities:
 
 <style>
 #tbl_predictix_obs + table th:first-of-type { width: 10%; }
@@ -2100,7 +2122,7 @@ The observability constraint sequence for {% term(url="#scenario-predictix", def
 | **P3** | Anomaly patterns | Vibration signatures, power profile deviations | Predict failures 2-8 hours ahead |
 | **P4** | Root cause | Cross-machine correlation, supply chain integration | Systemic issue identification |
 
-**Local {% term(url="#def-19", def="Per-observation test that classifies sensor readings as normal or anomalous in constant time, running locally on the edge controller without requiring cloud connectivity") %}anomaly detection{% end %} architecture**: Each edge controller routes its four sensor streams through three parallel detection algorithms that feed a weighted-voting aggregator. The diagram below shows which sensors feed which detectors and how the outputs are fused into a single anomaly score.
+**Local {% term(url="#def-19", def="Constant-time local test classifying each sensor reading as normal or anomalous") %}anomaly detection{% end %} architecture**: Each edge controller routes its four sensor streams through three parallel detection algorithms that feed a weighted-voting aggregator. The diagram below shows which sensors feed which detectors and how the outputs are fused into a single anomaly score.
 
 {% mermaid() %}
 graph LR
@@ -2138,17 +2160,17 @@ graph LR
     style AGG fill:#ddd6fe,stroke:#7c3aed,stroke-width:2px
 {% end %}
 
-> **Read the diagram**: Four sensor streams enter from the left. Vibration and temperature feed EWMA (fast scalar spike detection). Power feeds Holt-Winters (shift pattern modeling with 8-hour and 24-hour seasonal components). All four streams feed the Isolation Forest for correlated multivariate anomalies. The three algorithm outputs feed the weighted-voting aggregator (pink) which produces a single anomaly score for the MAPE-K loop.
+> **Read the diagram**: Four sensor streams enter from the left. Vibration and temperature feed EWMA (fast scalar spike detection). Power feeds Holt-Winters (shift pattern modeling with 8-hour and 24-hour seasonal components). All four streams feed the Isolation Forest for correlated multivariate anomalies. The three algorithm outputs feed the weighted-voting aggregator (darker box), which produces a single anomaly score for the MAPE-K loop.
 
 **Algorithm selection rationale**: EWMA covers thermal and vibration baselines, catching sudden shifts in spindle temperature or bearing vibration within 5–10 samples *(illustrative value)* at 15 KB *(illustrative value)* for 50 monitored parameters. Holt-Winters covers power consumption, capturing 8-hour shift patterns, 24-hour maintenance cycles, and weekly production planning effects at 48 KB *(illustrative value)* for 168-hour seasonality. Isolation Forest covers multivariate anomalies, such as normal vibration and normal temperature alongside abnormal power consumption (a sign of imminent bearing seizure), at 200 KB *(illustrative value)* for a 50-tree ensemble.
 
-**Anomaly confidence fusion**: The combined score is a weighted sum of the three algorithm outputs, where each weight reflects that algorithm's relative detection power and score stability for {% term(url="#scenario-predictix", def="Aerospace CNC machine monitoring platform; predicts spindle, thermal, and power failures 2–8 hours ahead using local edge algorithms, which prevents costly component scrap during plant-floor network outages") %}PREDICTIX{% end %}'s failure modes.
+**Anomaly confidence fusion**: The combined score is a weighted sum of the three algorithm outputs. Each weight reflects the algorithm's detection power and score stability for the failure modes of {% term(url="#scenario-predictix", def="Aerospace CNC monitoring platform that predicts machine failures 2 to 8 hours ahead through plant-floor network outages") %}PREDICTIX{% end %}.
 
 {% katex(block=true) %}
 \text{Anomaly Score} = w_E \cdot z_{\text{EWMA}} + w_H \cdot z_{\text{HW}} + w_I \cdot s_{\text{IF}}
 {% end %}
 
-**Weight derivation**: Weights are set proportional to each detector's AUC divided by its score variance ({% katex() %}w_i \propto \text{AUC}_i / \text{Var}(s_i){% end %}), rewarding detectors that are both accurate and consistent. Applying this to {% term(url="#scenario-predictix", def="Aerospace CNC machine monitoring platform; predicts spindle, thermal, and power failures 2–8 hours ahead using local edge algorithms, which prevents costly component scrap during plant-floor network outages") %}PREDICTIX{% end %} gives the specific values below.
+**Weight derivation**: Weights are set proportional to each detector's AUC divided by its score variance ({% katex() %}w_i \propto \text{AUC}_i / \text{Var}(s_i){% end %}), rewarding detectors that are both accurate and consistent. Applying this to {% term(url="#scenario-predictix", def="Aerospace CNC monitoring platform that predicts machine failures 2 to 8 hours ahead through plant-floor network outages") %}PREDICTIX{% end %} gives the specific values below.
 
 {% katex(block=true) %}
 w_E = 0.3, \quad w_H = 0.25, \quad w_I = 0.45
@@ -2156,18 +2178,18 @@ w_E = 0.3, \quad w_H = 0.25, \quad w_I = 0.45
 
 Isolation Forest receives highest weight because multivariate detection (joint anomaly space) has higher AUC than marginal detectors for correlated failure modes.
 
-**Staleness and decision authority**: As {% term(url="#def-26", def="Age of the most recent observation from a remote node; anomaly confidence is discounted proportionally as staleness grows, preventing stale data from triggering healing decisions") %}staleness{% end %} increases and the cloud becomes unreachable, the edge controller assumes progressively more decision authority. The table below maps each {% term(url="#def-26", def="Age of the most recent observation from a remote node; anomaly confidence is discounted proportionally as staleness grows, preventing stale data from triggering healing decisions") %}staleness{% end %} band to the corresponding cloud {% term(url="@/blog/2026-01-15/index.md#def-5", def="Continuous value between zero and one representing the current fraction of nominal bandwidth available; zero means fully denied, one means full connectivity; regime classification discretizes this into four operating modes") %}connectivity state{% end %} and the scope of decisions the local controller takes autonomously.
+**Staleness and decision authority**: As {% term(url="#def-26", def="Time elapsed since an observation was made") %}staleness{% end %} increases and the cloud becomes unreachable, the edge controller assumes progressively more decision authority. The table below maps each staleness band to a cloud {% term(url="@/blog/2026-01-15/index.md#def-5", def="Fraction of nominal bandwidth available, from zero (denied) to one (full)") %}connectivity state{% end %} and to the decisions the local controller takes on its own.
 
 | Staleness | Cloud Status | Local Authority |
 | ---: | :--- | :--- |
-| 0-30s | Connected | Advisory only; cloud makes decisions |
-| 30s-5min | Degraded | Local P0-P2 decisions; P3+ queue for cloud |
-| 5-30min | Intermittent | Local P0-P3 decisions; aggressive caching |
-| >30min | Denied | Full local authority; conservative thresholds |
+| 0 to 30 s | Connected | Advisory only, cloud makes decisions |
+| 30 s to 5 min | Degraded | Local P0 to P2 decisions, P3 and above queue for cloud |
+| 5 to 30 min | Intermittent | Local P0 to P3 decisions, aggressive caching |
+| over 30 min | Denied | Full local authority, conservative thresholds |
 
 At 30+ minutes disconnection, the edge controller tightens anomaly thresholds by 20% *(illustrative value)* (more false positives, fewer missed failures) because the cost of a missed failure without cloud backup is higher than during connected operation.
 
-**Cross-machine {% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}gossip{% end %}**: Machines on the same production line exchange health summaries via local Ethernet every 30 seconds. Each machine's summary is a three-field tuple capturing current anomaly level, estimated time to next maintenance, and parts produced since last inspection.
+**Cross-machine {% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}gossip{% end %}**: Machines on the same production line exchange health summaries via local Ethernet every 30 seconds. Each machine's summary is a three-field tuple capturing current anomaly level, estimated time to next maintenance, and parts produced since last inspection.
 
 {% katex(block=true) %}
 H_{\text{machine}} = (\text{anomaly\_score}, \text{time\_to\_maintenance}, \text{parts\_since\_inspection})
@@ -2207,7 +2229,7 @@ For manufacturing where {% katex() %}C_{\text{scrap}} \gg C_{\text{inspection}}{
 
 ## RAVEN Self-Measurement Protocol
 
-The {% term(url="@/blog/2026-01-15/index.md#scenario-raven", def="47-drone surveillance swarm; loses backhaul mid-mission and must maintain coordinated operations without command authority") %}RAVEN{% end %} drone swarm requires self-measurement at two levels: individual drone health and swarm-wide coordination state.
+The {% term(url="@/blog/2026-01-15/index.md#scenario-raven", def="47-drone surveillance swarm that loses backhaul mid-mission") %}RAVEN{% end %} drone swarm requires self-measurement at two levels: individual drone health and swarm-wide coordination state.
 
 ### Per-Drone Local Measurement
 
@@ -2238,23 +2260,23 @@ EWMA tracking on each metric with \\(\alpha = 0.1\\) *(illustrative value)* (10-
 
 ### Swarm-Wide Health Inference
 
-{% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}Gossip{% end %} protocol parameters:
+{% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}Gossip{% end %} protocol parameters:
 - Exchange rate: 0.2 Hz (once per 5 seconds) *(illustrative value)*
 - Staleness threshold: 30 seconds *(illustrative value)* (confidence drops to about 70%)
 - Trust decay: \\(\gamma_s = 0.012\\) *(illustrative value)* per second (confidence \\(e^{-\gamma_s \tau}\\), half-life about 58 s)
-- Maximum useful {% term(url="#def-26", def="Age of the most recent observation from a remote node; anomaly confidence is discounted proportionally as staleness grows, preventing stale data from triggering healing decisions") %}staleness{% end %}: 60 seconds *(illustrative value)* (confidence drops below 50%)
+- Maximum useful {% term(url="#def-26", def="Time elapsed since an observation was made") %}staleness{% end %}: 60 seconds *(illustrative value)* (confidence drops below 50%)
 
-*Relationship*: The {% term(url="#def-26", def="Age of the most recent observation from a remote node; anomaly confidence is discounted proportionally as staleness grows, preventing stale data from triggering healing decisions") %}staleness{% end %} threshold (30s) marks where data begins degrading meaningfully: decisions based on 30s-old data have ~70% confidence. The maximum useful {% term(url="#def-26", def="Age of the most recent observation from a remote node; anomaly confidence is discounted proportionally as staleness grows, preventing stale data from triggering healing decisions") %}staleness{% end %} (60s) marks where confidence falls below 50%; beyond this, the data provides little more than a guess. These are design parameters chosen for the {% term(url="@/blog/2026-01-15/index.md#scenario-raven", def="47-drone surveillance swarm; loses backhaul mid-mission and must maintain coordinated operations without command authority") %}RAVEN{% end %} mission envelope; from {% term(url="#prop-14", def="Maximum Useful Staleness: bound on gossip record age beyond which stale data increases the false-positive rate faster than fresh gossip would decrease it") %}Proposition 14{% end %}, {% katex() %}\tau_{\max}{% end %} scales as \\((\Delta h/\sigma)^2\\) so tightening decision margins reduces useful {% term(url="#def-26", def="Age of the most recent observation from a remote node; anomaly confidence is discounted proportionally as staleness grows, preventing stale data from triggering healing decisions") %}staleness{% end %} rapidly.
+*Relationship*: The {% term(url="#def-26", def="Time elapsed since an observation was made") %}staleness{% end %} threshold (30 s) marks where data begins degrading meaningfully, since decisions on 30-second-old data carry about 70% confidence. The maximum useful {% term(url="#def-26", def="Time elapsed since an observation was made") %}staleness{% end %} (60 s) marks where confidence falls below 50%, and beyond it the data is little better than a guess. These are design parameters for the {% term(url="@/blog/2026-01-15/index.md#scenario-raven", def="47-drone surveillance swarm that loses backhaul mid-mission") %}RAVEN{% end %} mission envelope. By the {% term(url="#prop-14", def="Observation age at which the diffusion confidence interval reaches the decision precision") %}maximum useful staleness bound{% end %}, {% katex() %}\tau_{\max}{% end %} scales as \\((\Delta h/\sigma)^2\\), so tightening decision margins reduces useful {% term(url="#def-26", def="Time elapsed since an observation was made") %}staleness{% end %} rapidly.
 
 Health vector per drone contains:
 - Binary availability (alive/silent)
 - Power state (percentage)
 - Critical sensor status (functional/degraded/failed)
-- Mission {% term(url="@/blog/2026-01-15/index.md#term-capability-level", def="Operational capability tier from heartbeat-only survival at the base level to full fleet integration at the top; each level requires minimum connectivity and consumes proportionally more energy") %}capability level{% end %} ({% katex() %}\mathcal{L}_0{% end %}-{% katex() %}\mathcal{L}_4{% end %})
+- Mission {% term(url="@/blog/2026-01-15/index.md#term-capability-level", def="Operational tier from heartbeat-only survival up to full fleet integration") %}capability level{% end %} ({% katex() %}\mathcal{L}_0{% end %}-{% katex() %}\mathcal{L}_4{% end %})
 
-Merge function uses timestamp-weighted average for numeric values, latest-timestamp-wins for categorical values. In contested environments where clock drift is measurable, replace wall-clock LWW with {% term(url="", def="Hybrid Logical Clock combining physical and logical timestamps; provides causal ordering that survives partition and re-sync without NTP synchronization") %}HLC{% end %}-aware merge using the {% term(url="", def="Hybrid Logical Clock combining physical and logical timestamps; provides causal ordering that survives partition and re-sync without NTP synchronization") %}Hybrid Logical Clock{% end %} ordering to determine recency; node-ID tiebreakers resolve simultaneous {% term(url="", def="Hybrid Logical Clock combining physical and logical timestamps; provides causal ordering that survives partition and re-sync without NTP synchronization") %}HLC{% end %} values.
+The merge function uses a timestamp-weighted average for numeric values and latest-timestamp-wins for categorical values. Where clock drift is measurable, an {% term(url="", def="Hybrid Logical Clock: timestamp combining physical and logical time to keep causal order without NTP") %}HLC{% end %}-aware merge replaces wall-clock LWW. It orders recency by Hybrid Logical Clock value. Node-ID tiebreakers resolve simultaneous {% term(url="", def="Hybrid Logical Clock: timestamp combining physical and logical time to keep causal order without NTP") %}HLC{% end %} values.
 
-**Convergence guarantees**: With logarithmic propagation dynamics, fleet-wide health convergence occurs within 30–40 seconds *(illustrative value)*, fast enough to track operational state changes while remaining robust to individual message losses.
+**Convergence guarantees**: With logarithmic propagation dynamics, fleet-wide health convergence takes about 38 seconds, fast enough to track operational state changes while tolerating individual message losses.
 
 ### Anomaly Detection and Self-Diagnosis
 
@@ -2286,19 +2308,19 @@ The diagnosis is probabilistic: the table represents the most likely paths, but 
 
 ## CONVOY Self-Measurement Protocol
 
-The {% term(url="@/blog/2026-01-15/index.md#scenario-convoy", def="12-vehicle autonomous ground convoy in contested mountainous terrain; active electronic warfare requires autonomous operation at every command level") %}CONVOY{% end %} ground vehicle network operates with different constraints: vehicles have more resources than drones but face different failure modes.
+The {% term(url="@/blog/2026-01-15/index.md#scenario-convoy", def="12-vehicle autonomous ground convoy in contested mountain terrain under electronic warfare") %}CONVOY{% end %} ground vehicle network operates with different constraints: vehicles have more resources than drones but face different failure modes.
 
 ### Convoy-Level Health Inference
 
-Hierarchical aggregation runs in two modes: in primary mode the lead vehicle collects health from all vehicles, computes the aggregate, and distributes a summary; if the lead is unreachable, the convoy falls back to peer-to-peer {% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}gossip{% end %} among reachable vehicles.
+Hierarchical aggregation runs in two modes. In primary mode the lead vehicle collects health from all vehicles, computes the aggregate and distributes a summary. If the lead is unreachable, the convoy falls back to peer-to-peer {% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}gossip{% end %} among reachable vehicles.
 
 Lead vehicle aggregation:
-- Computes minimum {% term(url="@/blog/2026-01-15/index.md#term-capability-level", def="Operational capability tier from heartbeat-only survival at the base level to full fleet integration at the top; each level requires minimum connectivity and consumes proportionally more energy") %}capability level{% end %} across convoy: {% katex() %}L_{\text{convoy}} = \min_i L_i{% end %}
+- Computes minimum {% term(url="@/blog/2026-01-15/index.md#term-capability-level", def="Operational tier from heartbeat-only survival up to full fleet integration") %}capability level{% end %} across convoy: {% katex() %}L_{\text{convoy}} = \min_i L_i{% end %}
 - Identifies vehicles with critical anomalies
 - Determines convoy-wide constraints (e.g., maximum safe speed based on worst vehicle)
 
-Fallback {% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}gossip{% end %} parameters:
-- Exchange rate: 0.1 Hz (once per 10 seconds) *(illustrative value)*, lower than {% term(url="@/blog/2026-01-15/index.md#scenario-raven", def="47-drone surveillance swarm; loses backhaul mid-mission and must maintain coordinated operations without command authority") %}RAVEN{% end %} due to vehicle stability
+Fallback {% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}gossip{% end %} parameters:
+- Exchange rate: 0.1 Hz (once per 10 seconds) *(illustrative value)*, lower than {% term(url="@/blog/2026-01-15/index.md#scenario-raven", def="47-drone surveillance swarm that loses backhaul mid-mission") %}RAVEN{% end %} due to vehicle stability
 - Staleness threshold: 60 seconds *(illustrative value)*
 - Trust decay: \\(\gamma_s = 0.02\\) *(illustrative value)* per second
 
@@ -2306,7 +2328,7 @@ Fallback {% term(url="#def-24", def="Epidemic dissemination protocol where each 
 
 **Position spoofing detection**:
 
-Each vehicle tracks its own position via GPS, INS, and dead reckoning, and also receives claimed positions from neighbors. The discrepancy {% katex() %}\Delta_{ij}{% end %} below measures how far vehicle \\(i\\)'s claimed position deviates from where neighbor \\(j\\) independently observed it; a large discrepancy across multiple neighbors indicates spoofing.
+Each vehicle tracks its own position via GPS, INS, and dead reckoning, and also receives claimed positions from neighbors. The discrepancy {% katex() %}\Delta_{ij}{% end %} below measures how far vehicle \\(i\\)'s claimed position deviates from where neighbor \\(j\\) independently observed it. A large discrepancy across multiple neighbors indicates spoofing.
 
 {% katex(block=true) %}
 \Delta_{ij} = \|p_i^{\text{claimed}} - p_i^{\text{observed-by-}j}\|
@@ -2314,29 +2336,29 @@ Each vehicle tracks its own position via GPS, INS, and dead reckoning, and also 
 
 If {% katex() %}\Delta_{ij}{% end %} exceeds threshold for vehicle \\(i\\) as observed by multiple neighbors \\(j\\), vehicle \\(i\\) is flagged for position anomaly.
 
-Vehicle \\(i\\) is flagged as potentially spoofed if \\(\geq k\\) neighbors (\\(k = \lceil n/3 \rceil\\)) each independently report {% katex() %}\Delta_{ij} > \theta{% end %}. A suitable threshold is {% katex() %}\theta = d_{\max}/2{% end %} where {% katex() %}d_{\max}{% end %} is the maximum distance a vehicle can travel during one {% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}gossip{% end %} period; any discrepancy larger than this cannot be explained by legitimate movement.
+Vehicle \\(i\\) is flagged as potentially spoofed if \\(\geq k\\) neighbors (\\(k = \lceil n/3 \rceil\\)) each independently report {% katex() %}\Delta_{ij} > \theta{% end %}. A suitable threshold is {% katex() %}\theta = d_{\max}/2{% end %} where {% katex() %}d_{\max}{% end %} is the maximum distance a vehicle can travel during one {% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}gossip{% end %} period. Legitimate movement cannot explain a discrepancy larger than this.
 
 **Communication anomaly classification**:
 
-Distinguishing jamming from terrain effects requires examining correlation patterns: jamming affects all frequencies simultaneously, correlates with adversarial activity, and affects multiple vehicles; terrain effects are path-specific, correlate with geographic features, and are predictable from maps.
+Distinguishing jamming from terrain effects requires examining correlation patterns: jamming affects all frequencies at once, correlates with adversarial activity and affects multiple vehicles. Terrain effects are path-specific, correlate with geographic features, and are predictable from maps.
 
 Use convoy's position history to build terrain propagation model. Deviations from model suggest adversarial interference.
 
 **Integration with Semi-Markov connectivity model**:
 
-From the [Semi-Markov connectivity model](@/blog/2026-01-15/index.md#def-12), the expected sojourn time distributions and embedded transition probabilities are known. A transition is flagged as anomalous when its model-predicted probability falls below threshold {% katex() %}\theta_{\text{transition}}{% end %}, meaning the observed regime change is too abrupt or too frequent to be explained by natural causes.
+From the semi-Markov connectivity model, Definition 12 of [Why Edge Is Not Cloud Minus Bandwidth](@/blog/2026-01-15/index.md#def-12), the expected sojourn time distributions and embedded transition probabilities are known. A transition is flagged as anomalous when its model-predicted probability falls below threshold {% katex() %}\theta_{\text{transition}}{% end %}, meaning the observed regime change is too abrupt or too frequent to be explained by natural causes.
 
 {% katex(block=true) %}
 \text{anomaly} = P(\text{observed transition} | \text{model}) < \theta_{\text{transition}}
 {% end %}
 
-Unexpectedly rapid transitions from connected to denied suggest adversarial action; natural degradation is slower.
+Unexpectedly rapid transitions from connected to denied suggest adversarial action, because natural degradation is slower.
 
 ---
 
 ## OUTPOST Self-Measurement Protocol
 
-The {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base; sustains autonomous threat detection under sustained jamming and denied external communications") %}OUTPOST{% end %} sensor mesh operates with the most extreme constraints: ultra-low power, extended deployment durations (30+ days), and fixed positions that make physical inspection impractical.
+The {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base, operating under sustained jamming") %}OUTPOST{% end %} sensor mesh operates with the most extreme constraints: ultra-low power, extended deployment durations (30+ days), and fixed positions that make physical inspection impractical.
 
 ### Per-Sensor Local Measurement
 
@@ -2355,27 +2377,25 @@ Each sensor node continuously monitors with minimal power:
 - Ambient light: Validates solar panel output
 
 <span id="prop-16"></span>
-**Proposition 16** (Power-Aware Measurement Scheduling). *For a sensor with solar charging profile {% katex() %}P_{\text{solar}}(t){% end %} and measurement cost \\(C_m\\) per measurement, the optimal measurement schedule maximizes information gain while maintaining positive energy margin:*
-
-*Measure as often as information justifies, subject to never depleting the battery below a safety reserve.*
+**Power-aware measurement schedule.** For a sensor with solar charging profile {% katex() %}P_{\text{solar}}(t){% end %}, initial stored energy \\(E_0\\) and cost \\(C_m\\) per measurement, the schedule is the solution of the optimization below. It measures as often as information justifies while stored energy stays above a safety reserve at every moment.
 
 {% katex(block=true) %}
-\max \sum_t I(m_t) \quad \text{s.t.} \quad \int_0^T (P_{\text{solar}}(t) - P_{\text{base}} - \sum_{t'} C_m \cdot \delta(t - t')) \, dt \geq E_{\text{reserve}}
+\max \sum_t I(m_t) \quad \text{s.t.} \quad E_0 + \int_0^\tau (P_{\text{solar}}(t) - P_{\text{base}} - \sum_{t'} C_m \cdot \delta(t - t')) \, dt \geq E_{\text{reserve}} \quad \forall \tau \in [0, T]
 {% end %}
 
-*where \\(I(m_t)\\) is the information gain from measurement at time \\(t\\) and {% katex() %}E_{\text{reserve}}{% end %} is the required energy reserve.*
+where \\(I(m_t)\\) is the information gain from measurement at time \\(t\\) and {% katex() %}E_{\text{reserve}}{% end %} is the required energy reserve.
 
-A greedy heuristic (sort measurements by information-gain-per-watt ratio \\(I(m)/C_m\\) and schedule in decreasing order until the power budget is exhausted) achieves \\(O(n \log n)\\) computation complexity. The gap to the optimal schedule depends on environmental correlation structure.
+A greedy heuristic sorts measurements by information gain per watt, \\(I(m)/C_m\\), and schedules them in decreasing order until the power budget is exhausted, at \\(O(n \log n)\\) computation cost. The gap to the optimal schedule depends on environmental correlation structure.
 
-> A sensor reading carries value only if the energy budget allows it to be processed before the battery forces a downgrade. The proposition computes the exact measurement rate that maximizes information gain within the energy envelope: it measures faster when power is abundant and slows to a trickle in survival mode. Stopping completely would blind the healing loop entirely.
+> A sensor reading carries value only if the energy budget allows it to be processed before the battery forces a downgrade. The optimal schedule measures faster when power is abundant and slows to a trickle in survival mode. Stopping completely would blind the healing loop.
 
-> **Empirical status**: The optimization formulation is exact given the solar profile {% katex() %}P_{\text{solar}}(t){% end %} and cost model \\(C_m\\). The {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base; sustains autonomous threat detection under sustained jamming and denied external communications") %}OUTPOST{% end %} greedy prioritization (passive seismic through radar) is an illustrative ordering; no measured information-gain-per-watt experiment produced it. Solar profiles vary by geography, season, and panel orientation.
+> **Empirical status**: The optimization formulation is exact given the solar profile {% katex() %}P_{\text{solar}}(t){% end %} and cost model \\(C_m\\). The {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base, operating under sustained jamming") %}OUTPOST{% end %} greedy prioritization (passive seismic through radar) is an illustrative ordering, with no measured information-gain-per-watt experiment behind it. Solar profiles vary by geography, season, and panel orientation.
 
-The schedule is optimal given the forecast solar profile \\(P_{\text{solar}}(t)\\); forecast error shifts the schedule against the available energy budget, and the positive-energy-margin constraint can be violated mid-mission if actual irradiance falls below the predicted profile.
+The schedule is optimal for the forecast solar profile \\(P_{\text{solar}}(t)\\). Forecast error shifts the schedule against the available energy budget, and the reserve constraint can be violated mid-mission if actual irradiance falls below the predicted profile.
 
 ### Observer Parsimony: The Overhead Budget Constraint
 
-{% term(url="#prop-16", def="Power-Aware Measurement Scheduling: optimal sensor sampling interval maximizing anomaly detection recall per unit energy under battery constraint") %}Proposition 16{% end %} schedules measurements to preserve energy margin. A deeper constraint applies to the autonomic layer itself: the Observer Parsimony Condition. If the monitoring layer consumes more CPU and RAM than the margin separating the current capability level from the next downgrade, the observer becomes the cause of the level transition it exists to prevent. This is the **Heisenberg Observation Problem** for resource-constrained autonomic systems: the act of observing accelerates the failure being observed.
+The {% term(url="#prop-16", def="Measurement schedule that maximizes information gain while keeping energy above a reserve") %}power-aware measurement schedule{% end %} preserves energy margin. A deeper constraint applies to the autonomic layer itself: the Observer Parsimony Condition. If the monitoring layer consumes more CPU and RAM than the margin separating the current capability level from the next downgrade, the observer becomes the cause of the level transition it exists to prevent. This is the **Heisenberg Observation Problem** for resource-constrained autonomic systems: the act of observing accelerates the failure being observed.
 
 <span id="def-29"></span>
 
@@ -2393,11 +2413,11 @@ The schedule is optimal given the forecast solar profile \\(P_{\text{solar}}(t)\
 
 | Level | Regime | CPU \\(\pi_q\\) | RAM \\(M_q\\) | Tick floor \\(T_q\\) | Permitted algorithm tier |
 | :--- | :--- | ---: | ---: | ---: | :--- |
-| \\(\mathcal{L}_0\\) | Survival: complete isolation | 0.1% | 4 KB | 60 s | Q15 fixed-point EWMA + CUSUM only; no FPU; no gossip |
-| \\(\mathcal{L}_1\\) | Minimal mission | 0.5% | 64 KB | 10 s | Q15 fixed-point EWMA + CUSUM; no Kalman; no Isolation Forest |
-| \\(\mathcal{L}_2\\) | Degraded operation | 1.0% | 256 KB | 5 s | Floating-point EWMA; Holt-Winters; no Isolation Forest |
-| \\(\mathcal{L}_3\\) | Normal operation | 2.0% | 1 MB | 1 s | Full scalar Kalman; Isolation Forest sketch (\\(\leq 50\\) trees) |
-| \\(\mathcal{L}_4\\) | Full connectivity | No local limit | No local limit | 0.1 s | Any algorithm; offload to cloud |
+| \\(\mathcal{L}_0\\) | Survival: complete isolation | 0.1% | 4 KB | 60 s | Q15 fixed-point EWMA + CUSUM only, no FPU, no gossip |
+| \\(\mathcal{L}_1\\) | Minimal mission | 0.5% | 64 KB | 10 s | Q15 fixed-point EWMA + CUSUM, no Kalman, no Isolation Forest |
+| \\(\mathcal{L}_2\\) | Degraded operation | 1.0% | 256 KB | 5 s | Floating-point EWMA and Holt-Winters, no Isolation Forest |
+| \\(\mathcal{L}_3\\) | Normal operation | 2.0% | 1 MB | 1 s | Full scalar Kalman, Isolation Forest sketch (\\(\leq 50\\) trees) |
+| \\(\mathcal{L}_4\\) | Full connectivity | No local limit | No local limit | 0.1 s | Any algorithm, offload to cloud |
 
 The budgets are monotone: {% katex() %}\pi_0 \leq \pi_1 \leq \ldots \leq \pi_4{% end %} and {% katex() %}M_0 \leq M_1 \leq \ldots \leq M_4{% end %}. The {% katex() %}\mathcal{L}_3{% end %} ceiling of 2% CPU and 1 MB RAM is the design constraint for the full Self-Measurement stack described in this article.
 
@@ -2405,35 +2425,33 @@ The budgets are monotone: {% katex() %}\pi_0 \leq \pi_1 \leq \ldots \leq \pi_4{%
 
 <span id="prop-17"></span>
 
-**Proposition 17** (Observer Parsimony Condition). Let \\(u(t) \in [0,1]\\) be the node's current CPU utilization fraction, \\(u_q\\) the utilization fraction that triggers downgrade from {% katex() %}\mathcal{L}_q{% end %} to {% katex() %}\mathcal{L}_{q-1}{% end %}, and \\(\pi_q\\) the observation overhead fraction at level \\(q\\). The autonomic observation layer satisfies the *parsimony condition* iff:
-
-*Observing must consume less CPU headroom than remains before the next forced downgrade; the watcher must not trigger what it watches for.*
+**Observer parsimony condition.** Let \\(u(t) \in [0,1]\\) be the node's current CPU utilization fraction, \\(u_q\\) the utilization fraction that triggers downgrade from {% katex() %}\mathcal{L}_q{% end %} to {% katex() %}\mathcal{L}_{q-1}{% end %}, and \\(\pi_q\\) the observation overhead fraction at level \\(q\\). The autonomic observation layer satisfies the *parsimony condition* iff observing consumes less CPU than the headroom left before the next forced downgrade, so the watcher cannot trigger what it watches for:
 
 {% katex(block=true) %}
 \pi_q < u_q - u(t)
 {% end %}
 
-*That is, the overhead consumed by observing must be strictly less than the CPU margin remaining before the next forced downgrade. If the condition is violated, observing at level \\(q\\) guarantees a transition to {% katex() %}\mathcal{L}_{q-1}{% end %}.*
+If the condition is violated, observing at level \\(q\\) forces a transition to {% katex() %}\mathcal{L}_{q-1}{% end %}.
 
-*Note*: \\(u(t)\\) denotes CPU utilization fraction here (distinct from the compute-to-transmit energy ratio \\(\rho = T_d/T_s\\) from {% term(url="@/blog/2026-01-15/index.md#prop-1", def="Compute-Transmit Dominance Threshold: local computation is energetically cheaper than radio offloading for decisions requiring fewer than roughly one thousand compute cycles") %}Proposition 1{% end %} in [Why Edge Is Not Cloud Minus Bandwidth](@/blog/2026-01-15/index.md#prop-1), which is a hardware constant, not a runtime measurement).
+*Note*: \\(u(t)\\) denotes CPU utilization fraction here. The compute-to-transmit energy ratio \\(\rho = T_d/T_s\\) from Definition 2 of [Why Edge Is Not Cloud Minus Bandwidth](@/blog/2026-01-15/index.md#def-2) is a different quantity, a hardware constant.
 
-*Proof*: If \\(u(t) + \pi_q \geq u_q\\), then enabling level-\\(q\\) observation pushes utilization past the downgrade trigger \\(u_q\\), causing an immediate transition to {% katex() %}\mathcal{L}_{q-1}{% end %}. This transition is itself observed by the MAPE-K Monitor loop, potentially triggering further recursive observation overhead, a positive feedback path to {% katex() %}\mathcal{L}_0{% end %}. \\(\square\\)
+If \\(u(t) + \pi_q \geq u_q\\), enabling level-\\(q\\) observation pushes utilization past the downgrade trigger \\(u_q\\) and causes an immediate transition to {% katex() %}\mathcal{L}_{q-1}{% end %}. The MAPE-K Monitor loop then observes this transition, which can add further observation overhead, a positive feedback path toward {% katex() %}\mathcal{L}_0{% end %}.
 
-> An autonomic manager that spends 3% of CPU on health monitoring when the CPU is already at 98% utilization will itself push the node over the edge into survival mode. The observation budget must be sized against the *current* CPU margin, not against the theoretical maximum. {% term(url="#prop-17", def="Observer Parsimony Condition: observation overhead must stay below the CPU headroom left before the next forced capability downgrade") %}Proposition 17{% end %} is the formal statement of "the doctor must not kill the patient with the examination."
+> An autonomic manager that spends 3% of CPU on health monitoring when the CPU is already at 98% utilization will itself push the node over the edge into survival mode. The observation budget must be sized against the *current* CPU margin. The {% term(url="#prop-17", def="Observation overhead must stay below the CPU headroom left before the next forced downgrade") %}observer parsimony condition{% end %} formalizes "the doctor must not kill the patient with the examination."
 
-> *(Scope note: The parsimony condition uses CPU utilization fraction \\(u(t)\\), a single-resource signal intentionally scoped to CPU only. The capability-level downgrade rule in the capability-transition constraints of [Why Edge Is Not Cloud Minus Bandwidth](@/blog/2026-01-15/index.md) uses the composite resource state \\(R(t)\\) (battery SOC, free memory, CPU). These gates are complementary rather than redundant: the composite \\(R(t)\\) gate prevents downgrade under adequate-CPU-but-depleted-battery conditions; the parsimony condition prevents the observation layer itself from consuming the last CPU margin. A node can satisfy {% katex() %}R(t) \geq R_{\min}{% end %} yet violate parsimony if CPU is near \\(u_q\\) regardless of battery state. Both conditions must be evaluated at each MAPE-K tick.)*
+> *(Scope note: The parsimony condition uses CPU utilization fraction \\(u(t)\\), a single-resource signal intentionally scoped to CPU only. The capability-level downgrade rule in the capability-transition constraints of [Why Edge Is Not Cloud Minus Bandwidth](@/blog/2026-01-15/index.md) uses the composite resource state \\(R(t)\\) (battery SOC, free memory, CPU). The two gates complement each other. The composite \\(R(t)\\) gate catches a depleted battery when CPU is adequate, and the parsimony condition keeps the observation layer itself from consuming the last CPU margin. A node can satisfy {% katex() %}R(t) \geq R_{\min}{% end %} yet violate parsimony if CPU is near \\(u_q\\) regardless of battery state. Both conditions must be evaluated at each MAPE-K tick.)*
 
 **Assumption set {% katex() %}\mathcal{A}_{63}{% end %}**: CPU utilization \\(u(t)\\) is measured by a hardware cycle counter (DWT on ARM Cortex-M) with negligible overhead (\\(<0.001\\%\\)), not by the autonomic layer itself. The downgrade thresholds \\(u_q\\) are static design parameters, fixed before runtime.
 
-**{% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base; sustains autonomous threat detection under sustained jamming and denied external communications") %}OUTPOST{% end %} scenario**: At {% katex() %}\mathcal{L}_3{% end %}, the full Self-Measurement stack consumes approximately 2% *(illustrative value)* of the 64 MHz Cortex-M4 core; violating parsimony near the 80% *(illustrative value)* CPU threshold would trigger immediate cascade to survival mode.
+**{% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base, operating under sustained jamming") %}OUTPOST{% end %} scenario**: At {% katex() %}\mathcal{L}_3{% end %}, the full Self-Measurement stack consumes approximately 2% *(illustrative value)* of the 64 MHz Cortex-M4 core. Violating parsimony near the 80% *(illustrative value)* CPU threshold would trigger an immediate cascade to survival mode.
 
-> **Empirical status**: The parsimony condition is analytically exact. The {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base; sustains autonomous threat detection under sustained jamming and denied external communications") %}OUTPOST{% end %} figure of ~2% CPU for the Self-Measurement stack at {% katex() %}\mathcal{L}_3{% end %} and the 80% downgrade threshold are design parameters, not measured CPU profiles; actual overhead depends on MCU clock speed, compiler optimization, and workload mix.
+> **Empirical status**: The parsimony condition holds by definition of the downgrade trigger. The {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base, operating under sustained jamming") %}OUTPOST{% end %} figure of ~2% CPU for the Self-Measurement stack at {% katex() %}\mathcal{L}_3{% end %} and the 80% downgrade threshold are design parameters with no measured CPU profile behind them. Actual overhead depends on MCU clock speed, compiler optimization, and workload mix.
 
-The parsimony condition is evaluated at a point in time; if CPU utilization \\(u(t)\\) is measured by a procedure that itself consumes overhead \\(\pi_q\\), the condition becomes circular: measuring whether you can observe consumes the headroom it is trying to protect.
+The parsimony condition is evaluated at a point in time. If CPU utilization \\(u(t)\\) is measured by a procedure that itself consumes overhead \\(\pi_q\\), the condition becomes circular: measuring whether you can observe consumes the headroom it is trying to protect.
 
 **Switched-Mode Stability Extension: Limit-Cycle Prevention**
 
-{% term(url="#prop-17", def="Observer Parsimony Condition: observation overhead must stay below the CPU headroom left before the next forced capability downgrade") %}Proposition 17{% end %} identifies when a single downgrade transition occurs. It does not bound the *number* of transitions: if utilization oscillates near the downgrade threshold \\(u_q\\), the system can enter an infinite downgrade-upgrade cycle, revising to {% katex() %}\mathcal{L}_{q-1}{% end %}, recovering, promoting back to {% katex() %}\mathcal{L}_q{% end %}, then downgrading again, which permanently precludes a stable operating level without ever reaching {% katex() %}\mathcal{L}_0{% end %}. The extension below reframes the multi-level transition logic as a **discrete-time switched linear system**, constructs a Common Lyapunov Function, and derives the minimum dwell-time that eliminates limit cycles regardless of workload variability or changes in {% katex() %}T_{\text{tick}}{% end %}.
+The {% term(url="#prop-17", def="Observation overhead must stay below the CPU headroom left before the next forced downgrade") %}observer parsimony condition{% end %} identifies when a single downgrade occurs and leaves the *number* of transitions unbounded. If utilization oscillates near the downgrade threshold \\(u_q\\), the system can cycle forever: down to {% katex() %}\mathcal{L}_{q-1}{% end %}, recovery, promotion back to {% katex() %}\mathcal{L}_q{% end %}, then down again. It never settles at a stable level and never reaches {% katex() %}\mathcal{L}_0{% end %}. The extension below recasts the multi-level transition logic as a **discrete-time switched linear system**, constructs a Common Lyapunov Function and derives the minimum dwell time that eliminates limit cycles whatever the workload variability or changes in {% katex() %}T_{\text{tick}}{% end %}.
 
 <span id="def-30"></span>
 **Definition 30** (Discrete-Time Switched Utilization System). *Let {% katex() %}\sigma(t) = q \in \{0,1,2,3,4\}{% end %} be the active capability level. In mode \\(q\\) with tick interval \\(T_q\\) (Definition 29), CPU utilization evolves as:*
@@ -2442,20 +2460,20 @@ The parsimony condition is evaluated at a point in time; if CPU utilization \\(u
 u(t + T_q) = \alpha \cdot u(t) + \pi_q + w(t), \qquad w(t) \in [-\delta_w,\, \delta_w]
 {% end %}
 
-*where {% katex() %}\alpha \in (0,1){% end %} is the per-tick utilization decay factor (workload dissipation), {% katex() %}\pi_q{% end %} is the observer overhead at level \\(q\\) ({% term(url="#def-29", def="Autonomic Overhead Budget: per capability level, the maximum CPU fraction, RAM reservation and minimum MAPE-K tick interval allowed to the observation layer") %}Definition 29{% end %}), and \\(w(t)\\) is bounded external disturbance. The unique mode-\\(q\\) equilibrium is:*
+*where {% katex() %}\alpha \in (0,1){% end %} is the per-tick utilization decay factor (workload dissipation), {% katex() %}\pi_q{% end %} is the observer overhead at level \\(q\\) ({% term(url="#def-29", def="Per-level ceiling on CPU share, RAM and tick interval for the observation layer") %}Definition 29{% end %}), and \\(w(t)\\) is bounded external disturbance. The unique mode-\\(q\\) equilibrium is:*
 
 {% katex(block=true) %}
 u_q^* = \frac{\pi_q}{1 - \alpha}
 {% end %}
 
-*Switching rules: downgrade {% katex() %}q \to q-1{% end %} when {% katex() %}u(t) + \pi_q \geq u_q{% end %} ({% term(url="#prop-17", def="Observer Parsimony Condition: observation overhead must stay below the CPU headroom left before the next forced capability downgrade") %}Proposition 17{% end %} violated); upgrade {% katex() %}q \to q+1{% end %} eligible only when {% katex() %}u(t) + \pi_{q+1} < u_{q+1} - \delta_{\text{hyst}}{% end %} AND dwell-time {% katex() %}\Delta t_{\text{dwell}}(q){% end %} has elapsed since the last transition.*
+*Switching rules: downgrade {% katex() %}q \to q-1{% end %} when {% katex() %}u(t) + \pi_q \geq u_q{% end %} (parsimony condition violated), and upgrade {% katex() %}q \to q+1{% end %} eligible only when {% katex() %}u(t) + \pi_{q+1} < u_{q+1} - \delta_{\text{hyst}}{% end %} AND dwell-time {% katex() %}\Delta t_{\text{dwell}}(q){% end %} has elapsed since the last transition.*
 
-Here {% katex() %}\alpha = 1 - T_q/\tau_u{% end %} where {% katex() %}\tau_u{% end %} is the CPU load decay time constant; for burst compute tasks on OUTPOST sensors, {% katex() %}\tau_u \approx 5\,T_q{% end %} at each level *(illustrative value)*, giving {% katex() %}\alpha \approx 0.80{% end %} independent of \\(q\\).
+Here {% katex() %}\alpha = 1 - T_q/\tau_u{% end %} where {% katex() %}\tau_u{% end %} is the CPU load decay time constant. For burst compute tasks on OUTPOST sensors, {% katex() %}\tau_u \approx 5\,T_q{% end %} at each level *(illustrative value)*, giving {% katex() %}\alpha \approx 0.80{% end %} independent of \\(q\\).
 
 <span id="prop-18"></span>
-**Proposition 18** (Switched-Mode CLF Stability and Dwell-Time Bound). *Under {% term(url="#def-30", def="Discrete-Time Switched Utilization System: CPU utilization modeled as a switched linear system with per-mode observer overhead and bounded disturbance") %}Definition 30{% end %} with {% katex() %}\alpha \in (0,1){% end %} and disturbance bound {% katex() %}\delta_w \geq 0{% end %}:*
+**Proposition 8** (Switched-Mode CLF Stability and Dwell-Time Bound). *Under {% term(url="#def-30", def="CPU utilization modeled as a switched linear system with per-level observer overhead") %}Definition 30{% end %} with {% katex() %}\alpha \in (0,1){% end %} and disturbance bound {% katex() %}\delta_w \geq 0{% end %}:*
 
-*Each observation mode is individually stable; switching between modes is safe provided the node waits a minimum dwell time before switching again.*
+*Each observation mode is individually stable, and switching between modes is safe provided the node waits a minimum dwell time before switching again.*
 
 *(i) **Intra-mode contraction.** Let {% katex() %}e_q(t) = u(t) - u_q^*{% end %}. Then {% katex() %}V(e_q) = e_q^2{% end %} is a Lyapunov function for each mode in isolation:*
 
@@ -2477,7 +2495,7 @@ e_q(t + k\,T_q) = \alpha^k \cdot e_q(t_{\text{enter}})
 e_{q-1}(t^+) = e_q(t^-) + \underbrace{(u_q^* - u_{q-1}^*)}_{\geq\, 0}
 {% end %}
 
-*Each downgrade injects at most {% katex() %}u_q^* - u_{q-1}^* = (\pi_q - \pi_{q-1})/(1-\alpha){% end %} of error. Since there are at most four downgrades, total error injection across the full sequence is bounded by {% katex() %}\pi_4/(1-\alpha) \leq 1{% end %}.*
+*Each downgrade injects at most {% katex() %}u_q^* - u_{q-1}^* = (\pi_q - \pi_{q-1})/(1-\alpha){% end %} of error. The injections telescope, so a downgrade sequence from level \\(q_0\\) to level \\(q_\infty\\) injects at most {% katex() %}(\pi_{q_0} - \pi_{q_\infty})/(1-\alpha){% end %} in total. From {% katex() %}\mathcal{L}_3{% end %} to {% katex() %}\mathcal{L}_0{% end %} with the OUTPOST budgets this is \\((0.02 - 0.001)/0.2 \approx 0.095\\).*
 
 *(iii) **Dwell-time lower bound.** Define the safe re-upgrade margin:*
 
@@ -2491,13 +2509,13 @@ u_{\text{safe}}(q) \;=\; u_q - \pi_q - \delta_{\text{hyst}}
 \Delta t_{\text{dwell}}(q-1) \;=\; T_{q-1} \cdot \left\lceil \frac{\displaystyle\log\!\left(\frac{u_q - u_{q-1}^*}{u_{\text{safe}}(q) - u_{q-1}^*}\right)}{\log(1/\alpha)} \right\rceil
 {% end %}
 
-*Proof of (i)*: From {% term(url="#def-30", def="Discrete-Time Switched Utilization System: per-level CPU utilization model with per-tick decay, observer overhead and bounded disturbance") %}Definition 30{% end %} with {% katex() %}\delta_w = 0{% end %}:
+*Proof of (i)*: From {% term(url="#def-30", def="CPU utilization modeled as a switched linear system with per-level observer overhead") %}Definition 30{% end %} with {% katex() %}\delta_w = 0{% end %}:
 
 {% katex(block=true) %}
 e_q(t+T_q) \;=\; u(t+T_q) - u_q^* \;=\; \alpha\,u(t) + \pi_q - \frac{\pi_q}{1-\alpha} \;=\; \alpha\!\left(u(t) - \frac{\pi_q}{1-\alpha}\right) \;=\; \alpha\,e_q(t)
 {% end %}
 
-*Therefore {% katex() %}V(e_q(t+T_q)) = \alpha^2\,V(e_q(t)){% end %} and {% katex() %}\Delta V = (\alpha^2-1)\,V < 0{% end %} for {% katex() %}\alpha < 1{% end %}. The convergence rate \\(\alpha\\) does not appear in the expression for \\(T_q\\), so changing \\(T_q\\) does not affect the tick-by-tick Lyapunov decrease. With bounded disturbance {% katex() %}\delta_w > 0{% end %}, the bounded real lemma gives ultimate boundedness: {% katex() %}V(e_q) \leq \delta_w^2/(1-\alpha)^2{% end %} in steady state. \\(\square\\)*
+*Therefore {% katex() %}V(e_q(t+T_q)) = \alpha^2\,V(e_q(t)){% end %} and {% katex() %}\Delta V = (\alpha^2-1)\,V < 0{% end %} for {% katex() %}\alpha < 1{% end %}. Because {% katex() %}\tau_u{% end %} is taken to scale with the tick floor, {% katex() %}\alpha = 1 - T_q/\tau_u{% end %} is the same at every level, so changing \\(T_q\\) leaves the per-tick Lyapunov decrease unchanged. With bounded disturbance {% katex() %}\delta_w > 0{% end %}, the bounded real lemma gives ultimate boundedness: {% katex() %}V(e_q) \leq \delta_w^2/(1-\alpha)^2{% end %} in steady state. \\(\square\\)*
 
 *Proof of (iii)*: After a downgrade at \\(t_0\\) with {% katex() %}u(t_0^-) \approx u_q{% end %}, the trajectory at level \\(q-1\\) is:*
 
@@ -2509,29 +2527,33 @@ u(t_0 + k\,T_{q-1}) \;=\; u_{q-1}^* + \alpha^k\,(u_q - u_{q-1}^*)
 
 **OUTPOST calibration** ({% katex() %}\alpha = 0.80{% end %} *(illustrative value)*, {% katex() %}\delta_{\text{hyst}} = 0.02{% end %} *(illustrative value)*):
 
+<div class="illustrative">
+
 | Transition | {% katex() %}u_q{% end %} | {% katex() %}u_{q-1}^*{% end %} | {% katex() %}u_{\text{safe}}{% end %} | {% katex() %}k^*{% end %} | {% katex() %}\Delta t_{\text{dwell}}{% end %} | Tick floor {% katex() %}T_{q-1}{% end %} | Auto-satisfied? |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | :--- |
 | {% katex() %}\mathcal{L}_3 \to \mathcal{L}_2{% end %} | 0.80 | 0.05 | 0.76 | 1 | 5 s | 5 s | Yes: 1 tick |
 | {% katex() %}\mathcal{L}_2 \to \mathcal{L}_1{% end %} | 0.60 | 0.025 | 0.57 | 1 | 10 s | 10 s | Yes: 1 tick |
 | {% katex() %}\mathcal{L}_1 \to \mathcal{L}_0{% end %} | 0.50 | 0.005 | 0.475 | 1 | 60 s | 60 s | Yes: 1 tick |
 
-The dwell-time requirement is always met by waiting **one tick** at the lower level. The tick floor of {% term(url="#def-29", def="Autonomic Overhead Budget: per capability level, the maximum CPU fraction, RAM reservation and minimum MAPE-K tick interval allowed to the observation layer") %}Definition 29{% end %} is the natural dwell-time enforcer, and no additional timer infrastructure is required. The existing MAPE-K tick clock implements the constraint by construction.
+</div>
+
+The dwell-time requirement is always met by waiting **one tick** at the lower level. The tick floor of {% term(url="#def-29", def="Per-level ceiling on CPU share, RAM and tick interval for the observation layer") %}Definition 29{% end %} is the natural dwell-time enforcer, and no additional timer infrastructure is required. The existing MAPE-K tick clock implements the constraint by construction.
 
 **Gain-bound invariance across {% katex() %}T_{\text{tick}}{% end %} changes.** The MAPE-K loop stability criterion from [Why Edge Is Not Cloud Minus Bandwidth](@/blog/2026-01-15/index.md) requires control gain {% katex() %}K < 1/(1 + \tau/T_{\text{tick}}){% end %}. As {% katex() %}T_{\text{tick}}{% end %} increases (capability downgrade), the bound relaxes monotonically: a gain \\(K\\) satisfying the tightest constraint at the highest level automatically satisfies the constraint at all lower levels. If \\(K\\) is calibrated at {% katex() %}\mathcal{L}_4{% end %} ({% katex() %}T_{\text{tick}} = 0.1\,\text{s}{% end %}), it remains stable at {% katex() %}\mathcal{L}_0{% end %} ({% katex() %}T_{\text{tick}} = 60\,\text{s}{% end %}) without recalibration.
 
-**Corollary 5** (Error Convergence Under Changing {% katex() %}T_{\text{tick}}{% end %}). *Suppose the switching sequence undergoes \\(m \leq 4\\) downgrades before reaching stable level {% katex() %}q_\infty{% end %}. The error at time \\(t\\) after the last transition satisfies:*
+**Error convergence under changing {% katex() %}T_{\text{tick}}{% end %}.** Combining parts (i) and (ii): if the switching sequence undergoes \\(m \leq 4\\) downgrades from level \\(q_0\\) before reaching stable level {% katex() %}q_\infty{% end %}, the error at time \\(t\\) after the last transition satisfies
 
 {% katex(block=true) %}
-|e_{q_\infty}(t)| \;\leq\; \alpha^{\lfloor t/T_{q_\infty} \rfloor} \cdot \left(|e_0| + \frac{\pi_4}{1-\alpha}\right) \;\to\; 0 \quad \text{as } t \to \infty
+|e_{q_\infty}(t)| \;\leq\; \alpha^{\lfloor t/T_{q_\infty} \rfloor} \cdot \left(|e_0| + \frac{\pi_{q_0} - \pi_{q_\infty}}{1-\alpha}\right) \;\to\; 0 \quad \text{as } t \to \infty
 {% end %}
 
-*The error converges to zero exponentially regardless of the path {% katex() %}q_0 \to \cdots \to q_\infty{% end %} and regardless of how many times {% katex() %}T_{\text{tick}}{% end %} changed along the way. The convergence exponent \\(\alpha\\) stays fixed across levels because the load decay constant is taken to scale with the tick floor ({% katex() %}\tau_u \approx 5\,T_q{% end %}), so \\(\alpha\\) does not depend on {% katex() %}T_{\text{tick}}{% end %}.*
+The error converges to zero exponentially whatever the path {% katex() %}q_0 \to \cdots \to q_\infty{% end %} and however many times {% katex() %}T_{\text{tick}}{% end %} changed along the way. The convergence exponent \\(\alpha\\) stays fixed across levels because the load decay constant scales with the tick floor ({% katex() %}\tau_u \approx 5\,T_q{% end %}).
 
-> **Empirical status**: The Lyapunov stability result for individual modes is mathematically exact given the linear model. The {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base; sustains autonomous threat detection under sustained jamming and denied external communications") %}OUTPOST{% end %} dwell-time table (\\(\alpha = 0.80\\) *(illustrative value)*, {% katex() %}\delta_{\text{hyst}} = 0.02{% end %} *(illustrative value)*) uses illustrative design parameters; the actual convergence rate \\(\alpha\\) is a property of the MCU workload profile. The "one tick is sufficient" result holds only when the tick floor exactly equals the computed {% katex() %}\Delta t_{\text{dwell}}{% end %}.
+> **Empirical status**: The Lyapunov stability result for individual modes is mathematically exact given the linear model. The {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base, operating under sustained jamming") %}OUTPOST{% end %} dwell-time table (\\(\alpha = 0.80\\) *(illustrative value)*, {% katex() %}\delta_{\text{hyst}} = 0.02{% end %} *(illustrative value)*) uses illustrative design parameters. The actual convergence rate \\(\alpha\\) is a property of the MCU workload profile. The one-tick result holds while \\(k^\* = 1\\), that is, while a single tick of decay carries utilization below {% katex() %}u_{\text{safe}}{% end %}.
 
-The dwell-time bound is derived under the assumption that mode transitions respect the minimum inter-switch interval; if the healing loop triggers successive transitions faster than \\(\Delta t_{\text{dwell}}\\) allows, the CLF value at each new mode entry has not decreased by the required amount, and the Lyapunov stability argument fails.
+The dwell-time bound assumes that mode transitions respect the minimum inter-switch interval. If the healing loop triggers successive transitions faster than \\(\Delta t_{\text{dwell}}\\) allows, the CLF value at each new mode entry has not fallen by the required amount, and the Lyapunov stability argument fails.
 
-#### Fixed-Point Algorithm Tier ({% katex() %}\mathcal{L}_0{% end %}–{% katex() %}\mathcal{L}_1{% end %})
+#### Fixed-Point Algorithm Tier ({% katex() %}\mathcal{L}_0{% end %} and {% katex() %}\mathcal{L}_1{% end %})
 
 <span id="def-31"></span>
 
@@ -2541,7 +2563,7 @@ The dwell-time bound is derived under the assumption that mode transitions respe
 \mathbf{s}_i = \bigl(\hat{\mu}_i^{(15)},\; \hat{\sigma}_i^{2(15)},\; S_i^{(15)}\bigr)
 {% end %}
 
-where the superscript \\((15)\\) denotes Q15 fixed-point representation (1 sign bit, 15 fractional bits; range \\([-1, +1)\\), resolution {% katex() %}2^{-15} \approx 3 \times 10^{-5}{% end %}). The Q15 EWMA update for one observation {% katex() %}x_t^{(15)}{% end %} is:
+where the superscript \\((15)\\) denotes Q15 fixed-point representation (1 sign bit and 15 fractional bits, range \\([-1, +1)\\), resolution {% katex() %}2^{-15} \approx 3 \times 10^{-5}{% end %}). The Q15 EWMA update for one observation {% katex() %}x_t^{(15)}{% end %} is:
 
 {% katex(block=true) %}
 \hat{\mu}^{(15)}_{\text{new}} = \Bigl(\alpha_{q}^{(15)} \cdot x_t^{(15)} + (32768 - \alpha_{q}^{(15)}) \cdot \hat{\mu}^{(15)}_{\text{old}}\Bigr) \mathbin{\gg} 15
@@ -2549,15 +2571,15 @@ where the superscript \\((15)\\) denotes Q15 fixed-point representation (1 sign 
 
 where {% katex() %}\alpha_q^{(15)} = \lfloor \alpha_q \cdot 32768 \rfloor{% end %} is the pre-computed integer smoothing weight and \\(\gg 15\\) is a right-shift (equivalent to dividing by {% katex() %}2^{15}{% end %}). Variance update follows the same pattern with the squared deviation. The CUSUM accumulator {% katex() %}S_i^{(15)}{% end %} uses integer subtraction and a hardware-assisted compare-with-reset.
 
-The implementation cost is minimal: 6 16-bit multiply-shifts plus 2 comparisons give 12 ARM Cortex-M cycles *(illustrative value)* per sensor per tick with no FPU required, and at {% katex() %}6\,\text{bytes/sensor}{% end %} the full 127-sensor OUTPOST mesh occupies 762 bytes *(illustrative value)*, a small fraction of on-chip SRAM. The Q15 approximation tracks the true Kalman steady-state mean to within {% katex() %}\sqrt{Q/R} \cdot 32768^{-1} \approx 3 \times 10^{-9}{% end %} fractional error for OUTPOST thermal parameters; at {% katex() %}\mathcal{L}_0{% end %}, where the only question is "still alive?" rather than "how anomalous?", this precision is entirely sufficient.
+The implementation cost is small. Six 16-bit multiply-shifts plus 2 comparisons take 12 ARM Cortex-M cycles *(illustrative value)* per sensor per tick with no FPU. At {% katex() %}6\,\text{bytes/sensor}{% end %} the full 127-sensor OUTPOST mesh occupies 762 bytes, a small fraction of on-chip SRAM. The Q15 approximation tracks the true Kalman steady-state mean to within {% katex() %}\sqrt{Q/R} \cdot 32768^{-1} \approx 3 \times 10^{-9}{% end %} fractional error for OUTPOST thermal parameters. At {% katex() %}\mathcal{L}_0{% end %} the only question is "still alive?", and this precision answers it.
 
-> Replacing the Kalman filter with a Q15 EWMA at {% katex() %}\mathcal{L}_0{% end %} is the correct algorithm for the task, far from a degraded fallback. The Kalman covariance update ({% katex() %}P_t = (1-K_t)\hat{P}_{t|t-1}{% end %}) adds precision in tracking the noise model, but at {% katex() %}\mathcal{L}_0{% end %} the noise model does not matter: the binary question is whether {% katex() %}z_t > \theta^*_{L0}{% end %}. Two multiply-shifts answer this question; six floating-point operations do not answer it better.
+> At {% katex() %}\mathcal{L}_0{% end %} the Q15 EWMA is the right algorithm for the task. The Kalman covariance update ({% katex() %}P_t = (1-K_t)\hat{P}_{t|t-1}{% end %}) adds precision in tracking the noise model, but at {% katex() %}\mathcal{L}_0{% end %} the noise model does not matter: the binary question is whether {% katex() %}z_t > \theta^*_{L0}{% end %}. Two multiply-shifts answer this question as well as six floating-point operations would.
 
 #### Variable-Fidelity Monitor Schedule
 
 <span id="def-32"></span>
 
-**Definition 32** (Variable-Fidelity Monitor Schedule). The MAPE-K Monitor phase at level \\(q\\) selects an algorithm tier {% katex() %}\ell_{\text{tier}} \in \{0, 1, 2, 3\}{% end %} based on current CPU availability \\(1 - u(t)\\) (where \\(u(t)\\) is CPU utilization as in Proposition 17), independently of the capability level transition threshold. (We write \\(\ell_{\text{tier}}\\) rather than \\(\tau\\) because \\(\tau\\) is reserved for time-valued staleness quantities throughout this article.)
+**Definition 32** (Variable-Fidelity Monitor Schedule). The MAPE-K Monitor phase at level \\(q\\) selects an algorithm tier {% katex() %}\ell_{\text{tier}} \in \{0, 1, 2, 3\}{% end %} based on current CPU availability \\(1 - u(t)\\), where \\(u(t)\\) is CPU utilization as in the observer parsimony condition. The choice is independent of the capability level transition threshold. (The tier is written \\(\ell_{\text{tier}}\\) because \\(\tau\\) is reserved for time-valued staleness quantities throughout this article.)
 
 {% katex(block=true) %}
 \ell_{\text{tier}}(t) = \begin{cases}
@@ -2568,11 +2590,11 @@ The implementation cost is minimal: 6 16-bit multiply-shifts plus 2 comparisons 
 \end{cases}
 {% end %}
 
-Default thresholds: {% katex() %}\varepsilon_0 = 0.05,\ \varepsilon_1 = 0.30,\ \varepsilon_2 = 0.70{% end %}. Tier \\(\ell_{\text{tier}}(t)\\) is re-evaluated at each MAPE-K tick before the Monitor phase executes; the manager is itself autonomic, scaling its own cost to the available margin. Tier selection takes 2 integer comparisons (\\(<10\\) cycles) and precedes all other Monitor work.
+Default thresholds: {% katex() %}\varepsilon_0 = 0.05,\ \varepsilon_1 = 0.30,\ \varepsilon_2 = 0.70{% end %}. Tier \\(\ell_{\text{tier}}(t)\\) is re-evaluated at each MAPE-K tick before the Monitor phase executes, so the manager is itself autonomic, scaling its own cost to the available margin. Tier selection takes 2 integer comparisons (\\(<10\\) cycles) and precedes all other Monitor work.
 
-The variable-fidelity schedule operates at finer granularity than capability level transitions: a node at {% katex() %}\mathcal{L}_3{% end %} running a temporary burst computation drops to tier 1 during the burst without triggering a level transition, preserving detection coverage at minimal cost rather than either suspending detection or forcing a premature downgrade. A dead-band of {% katex() %}\pm \varepsilon_{\text{hyst}} = 0.05{% end %} applies to tier transitions (Schmitt-trigger hysteresis) to prevent oscillation between tiers during CPU load ramps.
+The variable-fidelity schedule operates at finer granularity than capability level transitions: a node at {% katex() %}\mathcal{L}_3{% end %} running a temporary burst computation drops to tier 1 during the burst without triggering a level transition. Detection coverage continues at minimal cost, with no suspension and no premature downgrade. A dead-band of {% katex() %}\pm \varepsilon_{\text{hyst}} = 0.05{% end %} applies to tier transitions (Schmitt-trigger hysteresis) to prevent oscillation between tiers during CPU load ramps.
 
-> Variable fidelity means the monitoring system trades accuracy for energy: during degraded conditions, it samples less frequently and uses simpler detection algorithms. A RAVEN drone on 20% battery switches from the full anomaly detector to a lightweight threshold check. It may miss subtle anomalies, but it will still catch gross failures while preserving enough power to complete the mission.
+> Variable fidelity means the monitoring system trades accuracy for CPU: when headroom shrinks, the Monitor phase switches to simpler detection algorithms. A RAVEN drone running a burst computation drops from the full anomaly detector to a lightweight Q15 threshold check. It may miss subtle anomalies, but it still catches gross failures while the burst completes.
 
 #### Event-Driven vs. Polling
 
@@ -2592,7 +2614,7 @@ where \\(f_s\\) is ADC sampling rate, \\(\pi_1 \approx 0.02\\) is the anomalous-
 
 #### Per-Algorithm Complexity Audit
 
-The table below audits each algorithm in this article against the {% term(url="#def-29", def="Autonomic Overhead Budget: per capability level, the maximum CPU fraction, RAM reservation and minimum MAPE-K tick interval allowed to the observation layer") %}Definition 29{% end %} overhead budgets, identifying the minimum capability level at which each algorithm is viable and the correct {% katex() %}\mathcal{L}_0{% end %}/{% katex() %}\mathcal{L}_1{% end %} replacement.
+The table below audits each algorithm in this article against the {% term(url="#def-29", def="Per-level ceiling on CPU share, RAM and tick interval for the observation layer") %}Definition 29{% end %} overhead budgets. It gives the minimum capability level at which each algorithm is viable and the correct {% katex() %}\mathcal{L}_0{% end %}/{% katex() %}\mathcal{L}_1{% end %} replacement.
 
 <style>
 #tbl_complexity_audit + table th:first-of-type { width: 22%; }
@@ -2601,33 +2623,37 @@ The table below audits each algorithm in this article against the {% term(url="#
 #tbl_complexity_audit + table th:nth-of-type(4) { width: 10%; }
 #tbl_complexity_audit + table th:nth-of-type(5) { width: 40%; }
 </style>
+<div class="illustrative">
+
 <div id="tbl_complexity_audit"></div>
 
 | Algorithm | CPU complexity | RAM | Min level | \\(\mathcal{L}_0\\)/\\(\mathcal{L}_1\\) replacement |
 | :--- | :---: | :---: | :---: | :--- |
-| Q15 EWMA + CUSUM (Def 31) | \\(O(1)\\), 12 cycles | 6 B/sensor | \\(\mathcal{L}_0\\) |: (this is the replacement) |
+| Q15 EWMA + CUSUM (Def 31) | \\(O(1)\\), 12 cycles | 6 B/sensor | \\(\mathcal{L}_0\\) | None (this is the replacement) |
 | FP EWMA (Def 20, simplified) | \\(O(1)\\), ~20 cycles | 8 B/sensor | \\(\mathcal{L}_2\\) | Q15 EWMA |
 | Scalar Kalman (Def 20) | \\(O(1)\\), ~60 cycles FP | 32 B/sensor | \\(\mathcal{L}_3\\) | Q15 EWMA |
-| CUSUM, static \\(\mu_0\\) | \\(O(1)\\), 10 cycles | 4 B/sensor | \\(\mathcal{L}_0\\) |: (already integer-safe) |
-| Holt-Winters (period \\(p\\)) | \\(O(1)\\), ~80 cycles FP | \\(8p\\) B | \\(\mathcal{L}_2\\) | Skip (period data unavailable at \\(\mathcal{L}_0\\)–\\(\mathcal{L}_1\\)) |
-| Isolation Forest (\\(t\\) trees, depth \\(d\\)) | \\(O(t)\\), ~200 cycles | \\(t \cdot d \cdot 4d\\) B | \\(\mathcal{L}_3\\) | Skip (19 KB at \\(t=50, d=8\\)) |
+| CUSUM, static \\(\mu_0\\) | \\(O(1)\\), 10 cycles | 4 B/sensor | \\(\mathcal{L}_0\\) | None (already integer-safe) |
+| Holt-Winters (period \\(p\\)) | \\(O(1)\\), ~80 cycles FP | \\(8p\\) B | \\(\mathcal{L}_2\\) | Skip (period data unavailable at \\(\mathcal{L}_0\\) and \\(\mathcal{L}_1\\)) |
+| Isolation Forest (\\(t\\) trees, depth \\(d_{\max}\\)) | \\(O(t)\\), ~200 cycles | \\(4\,t\,d_{\max}\,d\\) B | \\(\mathcal{L}_3\\) | Skip (19 KB at \\(t=50, d_{\max}=8\\)) |
 | Bayesian Surprise (Def 21) | \\(O(1)\\), ~40 cycles FP | 8 B/sensor | \\(\mathcal{L}_3\\) | CUSUM (\\(S_t^K \to S_t\\) at \\(\mathcal{L}_0\\)) |
 | Gossip (Def 24, per round) | \\(O(1)\\) local, \\(O(\ln n)\\) fleet | 6 B/peer | Suspend at \\(\mathcal{L}_0\\) | Frozen weights from Def 35 |
 | Welford estimator (Def 33) | \\(O(1)\\), ~30 cycles FP | 24 B/peer | Freeze at \\(\mathcal{L}_0\\) | Trust-root anchor (Def 35) |
 
+</div>
+
 **Notes on the audit**:
-- "Skip" means the algorithm is neither run nor approximated at that level; its contribution to health assessment is omitted until the node recovers to a higher level.
-- Gossip suspension at {% katex() %}\mathcal{L}_0{% end %} is consistent with the Denied connectivity regime ({% katex() %}\Xi = \mathcal{N}{% end %}, {% term(url="@/blog/2026-01-15/index.md#def-6", def="Connectivity Regime: cloud regime requires high average connectivity and near-zero disconnection probability; contested edge regime has low average connectivity and frequent disconnections") %}Definition 6{% end %}): gossip has no peers to reach and consumes power transmitting into silence. The trust-root anchor ({% term(url="#def-35", def="Trust-Root Anchor: cryptographically-signed capability certificate a node presents to re-enter the fleet after partition-induced ejection") %}Definition 35{% end %}) provides frozen peer weights that remain valid until reconnection.
-- Welford estimator freeze at {% katex() %}\mathcal{L}_0{% end %} is already handled by {% term(url="#def-35", def="Trust-Root Anchor: cryptographically-signed capability certificate a node presents to re-enter the fleet after partition-induced ejection") %}Definition 35{% end %}'s Phase-0 seeding mechanism; no additional design change is required.
-- The Isolation Forest sketch requires {% katex() %}t \cdot d_{\max} \cdot d \cdot 4{% end %} bytes (19.2 KB for {% term(url="@/blog/2026-01-15/index.md#scenario-convoy", def="12-vehicle autonomous ground convoy in contested mountainous terrain; active electronic warfare requires autonomous operation at every command level") %}CONVOY{% end %} parameters). This exceeds the {% katex() %}\mathcal{L}_1{% end %} 64 KB budget only when combined with other algorithm state; the total footprint must be verified against \\(M_q\\) before combining with other algorithm state.
+- "Skip" means the algorithm is neither run nor approximated at that level, and its contribution to health assessment is omitted until the node recovers to a higher level.
+- Gossip suspension at {% katex() %}\mathcal{L}_0{% end %} is consistent with the Denied connectivity regime ({% katex() %}\Xi = \mathcal{N}{% end %}, {% term(url="@/blog/2026-01-15/index.md#def-6", def="Cloud versus contested edge, classified by mean connectivity and blackout probability") %}Definition 6{% end %}): gossip has no peers to reach and consumes power transmitting into silence. The trust-root anchor ({% term(url="#def-35", def="Phase-0 roster of hardware-attested identities that sets default peer weights in the Denied regime") %}Definition 35{% end %}) provides frozen peer weights that remain valid until reconnection.
+- Welford estimator freeze at {% katex() %}\mathcal{L}_0{% end %} is already handled by {% term(url="#def-35", def="Phase-0 roster of hardware-attested identities that sets default peer weights in the Denied regime") %}Definition 35{% end %}'s Phase-0 seeding mechanism, so no additional design change is required.
+- The Isolation Forest sketch requires {% katex() %}t \cdot d_{\max} \cdot d \cdot 4{% end %} bytes (19.2 KB for {% term(url="@/blog/2026-01-15/index.md#scenario-convoy", def="12-vehicle autonomous ground convoy in contested mountain terrain under electronic warfare") %}CONVOY{% end %} parameters). That fits the {% katex() %}\mathcal{L}_1{% end %} 64 KB budget on its own, so the total footprint must be checked against \\(M_q\\) once other algorithm state is added.
 
-**Fleet-level complexity**: Gossip convergence is \\(O(\ln n / f_g)\\) ({% term(url="#prop-12", def="Gossip Convergence: all nodes reach consistent health state in logarithmically many rounds under the Gossip Health Protocol") %}Proposition 12{% end %}). Per-node gossip state is \\(O(n)\\): the Welford estimator ({% term(url="#def-33", def="Divergence Sanity Bound: maximum acceptable state divergence before a node must enter quarantine mode, preventing reconciliation storms at reconnection") %}Definition 33{% end %}) requires \\(24\\,\text{bytes} \times n\\) peers. For OUTPOST (\\(n=127\\)): \\(127 \times 24 = 3{,}048\\) bytes at {% katex() %}\mathcal{L}_3{% end %}, frozen at 0 bytes at {% katex() %}\mathcal{L}_0{% end %}. The \\(O(n)\\) growth is bounded by fleet size, which is a fixed deployment parameter and never a runtime variable. Fleet size does not affect per-observation compute complexity (which remains \\(O(1)\\)) and only affects the static RAM allocation.
+**Fleet-level complexity**: Gossip convergence is \\(O(\ln n / f_g)\\) ({% term(url="#prop-12", def="Fleet-wide spread time of order ln n over the gossip rate in a full mesh") %}Proposition 6{% end %}). Per-node gossip state is \\(O(n)\\): the Welford estimator ({% term(url="#def-33", def="Per-peer Welford estimator that flags divergence far above the peer's history") %}Definition 33{% end %}) requires \\(24\\,\text{bytes} \times n\\) peers. For OUTPOST (\\(n=127\\)): \\(127 \times 24 = 3{,}048\\) bytes at {% katex() %}\mathcal{L}_3{% end %}, frozen at 0 bytes at {% katex() %}\mathcal{L}_0{% end %}. The \\(O(n)\\) growth is bounded by fleet size, a fixed deployment parameter. Fleet size leaves per-observation compute at \\(O(1)\\) and affects only the static RAM allocation.
 
-**OUTPOST {% katex() %}\mathcal{L}_0{% end %} calibration**: \\(127 \times 6\\,\text{bytes}\\) (Q15 state) = 762 bytes RAM *(illustrative value)*. DMA ring buffer: \\(64 \times 2\\,\text{bytes}\\) = 128 bytes *(illustrative value)*. Gossip state: frozen, 0 bytes active. Total autonomic observation footprint: **890 bytes** *(illustrative value)* against the 4 KB \\(M_0\\) budget (22% utilization *(illustrative value)*). CPU: {% katex() %}12\,\text{cycles/tick} \times 1{% end %} active tick/60 s = 720 cycles/hour at 64 MHz = {% katex() %}3.1 \times 10^{-9}{% end %} CPU fraction *(illustrative value)*, **over five orders of magnitude below** the 0.1% {% katex() %}\mathcal{L}_0{% end %} ceiling *(illustrative value)*. The observer parsimony condition ({% term(url="#prop-17", def="Observer Parsimony Condition: observation overhead must stay below the CPU headroom left before the next forced capability downgrade") %}Proposition 17{% end %}) is satisfied with a margin of \\(> 99.99\\%\\).
+**OUTPOST {% katex() %}\mathcal{L}_0{% end %} calibration**: \\(127 \times 6\\,\text{bytes}\\) (Q15 state) = 762 bytes RAM *(illustrative value)*. DMA ring buffer: \\(64 \times 2\\,\text{bytes}\\) = 128 bytes *(illustrative value)*. Gossip state: frozen, 0 bytes active. Total autonomic observation footprint: **890 bytes** *(illustrative value)* against the 4 KB \\(M_0\\) budget (22% utilization). CPU: {% katex() %}12\,\text{cycles/tick} \times 1{% end %} active tick/60 s = 720 cycles/hour at 64 MHz = {% katex() %}3.1 \times 10^{-9}{% end %} CPU fraction *(illustrative value)*, **over five orders of magnitude below** the 0.1% {% katex() %}\mathcal{L}_0{% end %} ceiling *(illustrative value)*. The {% term(url="#prop-17", def="Observation overhead must stay below the CPU headroom left before the next forced downgrade") %}observer parsimony condition{% end %} is satisfied with a margin of \\(> 99.99\\%\\).
 
 ### Mesh-Wide Health Inference
 
-{% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base; sustains autonomous threat detection under sustained jamming and denied external communications") %}OUTPOST{% end %} uses hierarchical aggregation with fusion nodes; the diagram shows a simplified three-layer structure where the backup link between fusion nodes (F1 to F2) allows intra-mesh health exchange to continue even when the satellite uplink is severed.
+{% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base, operating under sustained jamming") %}OUTPOST{% end %} uses hierarchical aggregation with fusion nodes. The diagram shows a simplified three-layer structure in which the backup link between fusion nodes (F1 to F2) allows intra-mesh health exchange to continue even when the satellite uplink is severed.
 
 {% mermaid() %}
 graph TD
@@ -2664,19 +2690,19 @@ graph TD
     style Command fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px
 {% end %}
 
-> **Read the diagram**: Sensors report to their local fusion node (Fusion A or B, yellow). Both fusion nodes forward to the satellite uplink (green). The dashed backup link between F1 and F2 enables intra-mesh health exchange to continue even when the uplink is severed; the mesh can still maintain local awareness and consensus even under complete satellite denial.
+> **Read the diagram**: Sensors report to their local fusion node (Fusion A or B). Both fusion nodes forward to the satellite uplink (darker box). The dashed backup link between F1 and F2 keeps intra-mesh health exchange running when the uplink is severed, so the mesh keeps local awareness and consensus under complete satellite denial.
 
-*(Simplified illustration; {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base; sustains autonomous threat detection under sustained jamming and denied external communications") %}OUTPOST{% end %} operates 127 sensors in practice)*
+*(Simplified illustration. {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base, operating under sustained jamming") %}OUTPOST{% end %} operates 127 sensors in practice)*
 
-{% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}Gossip{% end %} parameters for {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base; sustains autonomous threat detection under sustained jamming and denied external communications") %}OUTPOST{% end %} (power-optimized for extended deployment):
+{% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}Gossip{% end %} parameters for {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base, operating under sustained jamming") %}OUTPOST{% end %} (power-optimized for extended deployment):
 - Exchange rate: 0.017 Hz (once per minute) *(illustrative value)*, optimized for power
 - Staleness threshold: 300 seconds *(illustrative value)* (5 minutes)
 - Trust decay: \\(\gamma_s = 0.002\\) *(illustrative value)* per second
-- Maximum useful {% term(url="#def-26", def="Age of the most recent observation from a remote node; anomaly confidence is discounted proportionally as staleness grows, preventing stale data from triggering healing decisions") %}staleness{% end %}: 600 seconds *(illustrative value)*
+- Maximum useful {% term(url="#def-26", def="Time elapsed since an observation was made") %}staleness{% end %}: 600 seconds *(illustrative value)*
 
 ### Tamper Detection
 
-Fixed sensor positions make physical tampering a significant threat. Multi-layer detection:
+Fixed sensor positions make physical tampering a significant threat, so detection works in layers.
 
 **Physical indicators**:
 - Accelerometer for movement detection (sensor should be stationary)
@@ -2694,12 +2720,11 @@ Fixed sensor positions make physical tampering a significant threat. Multi-layer
 2. Increase reporting frequency if power permits
 3. Alert fusion node with tamper confidence level
 4. Continue operation unless tamper confidence exceeds threshold
-5. Switch to quarantine when accumulated tamper confidence {% katex() %}P(\text{tamper} \mid \text{evidence}) > 0.85{% end %}, computed as a Bayesian update over the listed physical and logical indicators
-6. At high confidence: switch to quarantine mode (report but don't trust own data)
+5. Switch to quarantine mode (report, but do not trust own data) when accumulated tamper confidence {% katex() %}P(\text{tamper} \mid \text{evidence}) > 0.85{% end %}, computed as a Bayesian update over the listed physical and logical indicators
 
 ### Cross-Sensor Validation
 
-{% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base; sustains autonomous threat detection under sustained jamming and denied external communications") %}OUTPOST{% end %} leverages overlapping sensor coverage for cross-validation. The formula below computes a confidence score for sensor \\(s_i\\) as the trust-weighted fraction of agreement with its coverage-overlapping neighbors {% katex() %}\mathcal{N}_i{% end %}, where {% katex() %}w_{ij}{% end %} is the link trust weight and {% katex() %}\text{Agreement}(s_i, s_j){% end %} measures detection correlation between the two sensors.
+{% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base, operating under sustained jamming") %}OUTPOST{% end %} leverages overlapping sensor coverage for cross-validation. The formula below computes a confidence score for sensor \\(s_i\\) as the trust-weighted fraction of agreement with its coverage-overlapping neighbors {% katex() %}\mathcal{N}_i{% end %}, where {% katex() %}w_{ij}{% end %} is the link trust weight and {% katex() %}\text{Agreement}(s_i, s_j){% end %} measures detection correlation between the two sensors.
 
 {% katex(block=true) %}
 \text{Confidence}(s_i) = \frac{\sum_{j \in \mathcal{N}_i} w_{ij} \cdot \text{Agreement}(s_i, s_j)}{\sum_{j \in \mathcal{N}_i} w_{ij}}
@@ -2712,7 +2737,7 @@ where {% katex() %}\mathcal{N}_i{% end %} is the set of sensors with overlapping
 - Sensor \\(s_i\\) fails to report detection that all neighbors report
 - Sensor \\(s_i\\) timing systematically differs from neighbors
 
-Cross-validation identifies sensors requiring investigation; it cannot say which sensor is correct.
+Cross-validation identifies sensors requiring investigation, and it cannot say which sensor is correct.
 
 ---
 
@@ -2724,7 +2749,7 @@ Self-measurement has boundaries. Recognizing these limits is essential for corre
 
 Anomaly detection learns from historical data. A failure mode never seen before, outside the training distribution, may not be detected as anomalous.
 
-Example: {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base; sustains autonomous threat detection under sustained jamming and denied external communications") %}OUTPOST{% end %} sensors are trained on hardware failures, communication failures, and known environmental conditions. A new adversarial technique, acoustic disruption of MEMS sensors, produces sensor behavior within "normal" ranges but with corrupted data. The anomaly detector sees normal statistics; the semantic content is compromised.
+Example: {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base, operating under sustained jamming") %}OUTPOST{% end %} sensors are trained on hardware failures, communication failures, and known environmental conditions. A new adversarial technique, acoustic disruption of MEMS sensors, produces sensor behavior within "normal" ranges but with corrupted data. The anomaly detector sees normal statistics while the semantic content is compromised.
 
 **Mitigation**: Defense in depth. Multiple detection mechanisms with different assumptions. Cross-validation between sensors. Periodic ground-truth verification when connectivity allows.
 
@@ -2732,7 +2757,7 @@ Example: {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sen
 
 An adversary who understands the detection algorithm can craft attacks that evade detection.
 
-If the adversary knows we use EWMA with \\(\alpha = 0.1\\), they can introduce gradual drift that stays within \\(2\sigma\\) at each step but accumulates to significant deviation over time. The "boiling frog" attack.
+An adversary who knows the detector uses EWMA with \\(\alpha = 0.1\\) can introduce gradual drift that stays within \\(2\sigma\\) at each step and accumulates to a significant deviation over time, the "boiling frog" attack.
 
 **Mitigation**: Ensemble of detection algorithms with different sensitivities. Long-term drift detection (comparing current baseline to baseline from days ago). Randomized detection parameters.
 
@@ -2740,7 +2765,7 @@ If the adversary knows we use EWMA with \\(\alpha = 0.1\\), they can introduce g
 
 Self-measurement assumes the measurement infrastructure is functional. But the measurement infrastructure can fail too.
 
-If the power management system fails, {% term(url="#def-19", def="Per-observation test that classifies sensor readings as normal or anomalous in constant time, running locally on the edge controller without requiring cloud connectivity") %}anomaly detection{% end %} may lose power before it can detect the power anomaly. If the communication subsystem fails, {% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}gossip{% end %} cannot propagate health. The failure cascades faster than measurement can track.
+If the power management system fails, {% term(url="#def-19", def="Constant-time local test classifying each sensor reading as normal or anomalous") %}anomaly detection{% end %} may lose power before it can detect the power anomaly. If the communication subsystem fails, {% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}gossip{% end %} cannot propagate health. The failure cascades faster than measurement can track.
 
 **Mitigation**: P0/P1 monitoring on dedicated, ultra-low-power subsystem. Watchdog timers that trigger even if main processor fails. Hardware-level health indicators independent of software.
 
@@ -2753,7 +2778,7 @@ When should the system distrust its own measurements?
 - When the system is operating outside its training distribution
 - When measurement infrastructure itself is compromised
 
-At the {% term(url="", def="Time window J over which the system evaluates stress outcomes before adapting; shorter J enables faster adaptation but higher variance in parameter estimates") %}judgment horizon{% end %}, self-measurement must acknowledge its limits. The system should:
+At the {% term(url="", def="Point where measurement uncertainty is too large to support autonomous decisions") %}judgment horizon{% end %}, self-measurement must acknowledge its limits. The system should:
 1. Log that it has reached measurement uncertainty limits
 2. Fall back to conservative assumptions
 3. Request human input when connectivity allows
@@ -2761,11 +2786,11 @@ At the {% term(url="", def="Time window J over which the system evaluates stress
 
 ### Sensor 47 Resolution
 
-Return to our opening scenario. Sensor 47 went silent. How did {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base; sustains autonomous threat detection under sustained jamming and denied external communications") %}OUTPOST{% end %} diagnose the failure?
+Back to the opening scenario: Sensor 47 went silent. How did {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base, operating under sustained jamming") %}OUTPOST{% end %} diagnose the failure?
 
 The fusion node applied the diagnostic framework from Distinguishing Failure Modes. Signature analysis found the abrupt silence with no prior degradation inconsistent with gradual sensor element failure but consistent with abrupt power regulation failure. Correlation check confirmed sensors 45, 46, 48, and 49 all operational, ruling out regional communication failure. Environmental context showed no known jamming indicators and nominal weather, lowering adversarial probability. The staleness trajectory of Sensor 47's last 10 readings showed normal variance with no drift, ruling out slow degradation.
 
-Diagnosis: localized hardware failure (most likely power regulation) with 78% confidence *(illustrative value)*. The fusion node routed Sensor 47's coverage zone to neighbors (Sensors 45 and 48), flagged the unit for physical inspection on next patrol, and updated its {% term(url="#def-19", def="Per-observation test that classifies sensor readings as normal or anomalous in constant time, running locally on the edge controller without requiring cloud connectivity") %}anomaly detection{% end %} baseline to reduce reliance on Sensor 47's historical patterns.
+Diagnosis: localized hardware failure (most likely power regulation) with 78% confidence *(illustrative value)*. The fusion node routed Sensor 47's coverage zone to neighbors (Sensors 45 and 48) and flagged the unit for physical inspection on the next patrol. It also updated its {% term(url="#def-19", def="Constant-time local test classifying each sensor reading as normal or anomalous") %}anomaly detection{% end %} baseline to reduce reliance on Sensor 47's historical patterns.
 
 Post-reconnection analysis (satellite uplink restored 6 hours later): Sensor 47's voltage regulator had failed suddenly, a known failure mode for this component batch. The diagnosis was correct. The system had self-measured, self-diagnosed, and self-healed without human intervention.
 
@@ -2804,12 +2829,12 @@ Each mechanism is valid only within a domain {% katex() %}\mathcal{D}{% end %} d
 
 | Component | Assumptions | Breaks When | Mitigation |
 | :--- | :--- | :--- | :--- |
-| **Gossip** (Prop 12) | Connected network; delivery prob \\(> 0.5\\); uniform peer selection | Partition isolates clusters; high message loss; biased peer selection | Hierarchical gossip; bridge detection; priority messages; random peer forcing |
-| **Detection** (CUSUM) | Abrupt step-like shift {% katex() %}\delta \in [0.5\sigma, 1.5\sigma]{% end %}; stable baseline; Gaussian noise | Gradual drift; unstable baseline; heavy-tailed noise | Dual-CUSUM for drift; adaptive windowing; robust statistics |
-| **Byzantine** (Prop 15) | Byzantine minority (\\(f < n/3\\)); honest nodes truthful; attacker cannot predict trimming | \\(f \geq n/3\\); coordinated alignment past trimming; compromised honest node | Hierarchical trust; random trimming; continuous trust reassessment |
-| **Staleness** (Prop 14) | Brownian diffusion model with accurate \\(\sigma\\); reliable timestamps | Volatility misestimate; clock spoofing; strongly mean-reverting metrics | Adaptive volatility estimation; authenticated time; relative ordering |
+| **Gossip** (Prop 6) | Connected network, delivery probability bounded away from zero, uniform peer selection | Partition isolates clusters, high message loss, biased peer selection | Hierarchical gossip, bridge detection, priority messages, random peer forcing |
+| **Detection** (CUSUM) | Abrupt step-like shift {% katex() %}\delta \in [0.5\sigma, 1.5\sigma]{% end %}, stable baseline, Gaussian noise | Gradual drift, unstable baseline, heavy-tailed noise | Dual-CUSUM for drift, adaptive windowing, robust statistics |
+| **Byzantine** (trust bound) | Byzantine minority (\\(f < n/3\\)), honest nodes truthful, attacker cannot predict trimming | \\(f \geq n/3\\), coordinated alignment past trimming, compromised honest node | Hierarchical trust, random trimming, continuous trust reassessment |
+| **Staleness** (\\(\tau_{\max}\\) bound) | Brownian diffusion model with accurate \\(\sigma\\), reliable timestamps | Volatility misestimate, clock spoofing, strongly mean-reverting metrics | Adaptive volatility estimation, authenticated time, relative ordering |
 
-**Counter-scenarios**: Adversary who selectively jams inter-cluster {% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}gossip{% end %} creates divergent health views undetectable within each cluster; detection requires cross-cluster comparison on reconnection. Adversary who compromises exactly \\(n/3\\) sensors gradually stays below instantaneous detection thresholds; detection requires trend analysis of trust scores on top of instantaneous counts.
+**Counter-scenarios**: An adversary who selectively jams inter-cluster {% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}gossip{% end %} creates divergent health views that no single cluster can detect, and catching it requires cross-cluster comparison on reconnection. An adversary who compromises sensors gradually, staying just under the \\(n/3\\) bound, never trips the instantaneous thresholds. Catching that requires trend analysis of trust scores on top of instantaneous counts.
 
 ### Summary: Claim-Assumption-Failure Table
 
@@ -2818,9 +2843,9 @@ The table below consolidates the key correctness claims from this article, the a
 | Claim | Key Assumptions | Valid When | Fails When |
 | :--- | :--- | :--- | :--- |
 | Gossip converges in \\(O(\ln n)\\) | Connected network, uniform peer selection | Network mostly connected | Partition isolates clusters |
-| CUSUM detects faster than EWMA | Abrupt shift {% katex() %}\delta \in [0.5\sigma, 1.5\sigma]{% end %} | Step-like anomalies | Gradual drift; tiny shifts |
-| Trimmed mean tolerates \\(f\\) Byzantine | \\(f < n/3\\) | Byzantine minority | \\(f \geq n/3\\); coordinated attack |
-| Confidence degrades as {% katex() %}\sqrt{\tau}{% end %} | State evolution follows Brownian motion model | Stable volatility | Volatility spikes; regime change |
+| CUSUM detects faster than EWMA | Abrupt shift {% katex() %}\delta \in [0.5\sigma, 1.5\sigma]{% end %} | Step-like anomalies | Gradual drift, tiny shifts |
+| Trimmed mean tolerates \\(f\\) Byzantine | \\(f < n/3\\) | Byzantine minority | \\(f \geq n/3\\), coordinated attack |
+| Confidence degrades as {% katex() %}\sqrt{\tau}{% end %} | State evolution follows Brownian motion model | Stable volatility | Volatility spikes, regime change |
 | Ensemble improves detection | Models capture different anomaly types | Anomaly diversity | All anomalies same type |
 
 ---
@@ -2831,7 +2856,7 @@ No design eliminates these tensions. The architect selects a point on each Paret
 
 ### Trade-off 1: Detection Sensitivity vs. False Positive Rate
 
-**Multi-objective formulation**: Raising \\(\theta\\) decreases false positives but also decreases true positives; the formula captures both dimensions so the cost of each trade-off direction is explicit.
+**Multi-objective formulation**: Raising \\(\theta\\) decreases false positives and also decreases true positives. The formula keeps both dimensions so the cost of each trade-off direction is explicit.
 
 {% katex(block=true) %}
 \max_{\theta} \left( U_{\text{TPR}}(\theta), -U_{\text{FPR}}(\theta) \right)
@@ -2847,22 +2872,22 @@ No design eliminates these tensions. The architect selects a point on each Paret
 
 **Pareto front derivation** (Gaussian anomaly model):
 
-For normally distributed metrics with anomaly shift \\(\delta\\), the two closed-form expressions below give the TPR and FPR as a function of threshold \\(\theta\\) in units of \\(\sigma\\); the gap between the two curves widens as \\(\delta\\) increases relative to \\(\sigma\\).
+For normally distributed metrics with anomaly shift \\(\delta\\), the two closed-form expressions below give the TPR and FPR as a function of threshold \\(\theta\\) in units of \\(\sigma\\). The gap between the two curves widens as \\(\delta\\) increases relative to \\(\sigma\\).
 
 {% katex(block=true) %}
 \text{TPR}(\theta) = \Phi\left(\frac{\delta - \theta}{\sigma}\right), \quad \text{FPR}(\theta) = 1 - \Phi\left(\frac{\theta}{\sigma}\right)
 {% end %}
 
-The table below evaluates these expressions at four operating points and shows the cost-ratio condition under which each is optimal; the Use-when column is the key reference for practitioners choosing a threshold.
+The table below evaluates these expressions at four operating points and shows the cost-ratio condition under which each is optimal. The Use-when column is the reference for choosing a threshold.
 
 | Threshold | TPR = {% katex() %}\Phi((\delta-\theta)/\sigma){% end %} | FPR = {% katex() %}1-\Phi(\theta/\sigma){% end %} | Use when {% katex() %}C_{FN}/C_{FP}{% end %} is |
 | :--- | :--- | :--- | :--- |
-| {% katex() %}\theta = 1.5\sigma{% end %} | {% katex() %}\Phi(\delta/\sigma - 1.5){% end %} | \\(0.067\\) | High (FN aversion; tolerate FP) |
+| {% katex() %}\theta = 1.5\sigma{% end %} | {% katex() %}\Phi(\delta/\sigma - 1.5){% end %} | \\(0.067\\) | High (FN aversion, tolerate FP) |
 | {% katex() %}\theta = 2.0\sigma{% end %} | {% katex() %}\Phi(\delta/\sigma - 2.0){% end %} | \\(0.023\\) | Medium |
 | {% katex() %}\theta = 2.5\sigma{% end %} | {% katex() %}\Phi(\delta/\sigma - 2.5){% end %} | \\(0.006\\) | Low |
 | {% katex() %}\theta = 3.0\sigma{% end %} | {% katex() %}\Phi(\delta/\sigma - 3.0){% end %} | \\(0.001\\) | Very low (FP aversion) |
 
-**Optimal threshold selection**: Setting the derivative of the expected cost to zero gives the {% term(url="#prop-9", def="Optimal anomaly detection threshold balancing false-positive cost against missed-detection cost; calibrated per action severity") %}Proposition 9{% end %} condition {% katex() %}C_{FP} f_0(\theta) = C_{FN} f_1(\theta){% end %}, which places the decision boundary where the marginal cost of a false positive equals the marginal cost of a false negative. Under the Gaussian model above it has the closed form:
+**Optimal threshold selection**: Setting the derivative of the expected cost to zero gives the {% term(url="#prop-9", def="Cost-optimal threshold where the likelihood ratio equals the ratio of error costs") %}Proposition 4{% end %} condition {% katex() %}C_{FP} f_0(\theta) = C_{FN} f_1(\theta){% end %}. The decision boundary sits where the marginal costs of a false positive and a false negative are equal. Under the Gaussian model above, with equal priors, it has the closed form:
 
 {% katex(block=true) %}
 \theta^* = \frac{\delta}{2} - \frac{\sigma^2}{\delta} \ln\left(\frac{C_{FN}}{C_{FP}}\right)
@@ -2872,17 +2897,17 @@ For tactical edge where {% katex() %}C_{FN} \gg C_{FP}{% end %}, the log term pu
 
 ### Trade-off 2: Staleness vs. Bandwidth Cost
 
-**Multi-objective formulation**: Increasing {% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}gossip{% end %} rate \\(f_g\\) improves data freshness but consumes proportionally more bandwidth; the formula sets up the optimization that finds the rate balancing both.
+**Multi-objective formulation**: Increasing the {% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}gossip{% end %} rate \\(f_g\\) improves data freshness and consumes proportionally more bandwidth. The formula sets up the optimization that balances the two.
 
 {% katex(block=true) %}
 \max_{f_g} \left( U_{\text{freshness}}(f_g), -C_{\text{bandwidth}}(f_g) \right)
 {% end %}
 
-where \\(f_g\\) is {% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}gossip{% end %} rate.
+where \\(f_g\\) is {% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}gossip{% end %} rate.
 
-**Confidence-bandwidth surface derivation**: The table below samples the Pareto front at four {% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}gossip{% end %} rates, showing bandwidth as \\(f_g \cdot m_{\text{msg}}\\) (message-rate times message-size) and confidence as {% katex() %}e^{-\gamma_s/f_g}{% end %} where \\(\gamma_s\\) is the {% term(url="#def-26", def="Age of the most recent observation from a remote node; anomaly confidence is discounted proportionally as staleness grows, preventing stale data from triggering healing decisions") %}staleness{% end %} decay rate.
+**Confidence-bandwidth surface derivation**: The table below samples the Pareto front at four {% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}gossip{% end %} rates. It shows bandwidth as \\(f_g \cdot m_{\text{msg}}\\) (message rate times message size) and confidence as {% katex() %}e^{-\gamma_s/f_g}{% end %}, where \\(\gamma_s\\) is the {% term(url="#def-26", def="Time elapsed since an observation was made") %}staleness{% end %} decay rate.
 
-With {% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}gossip{% end %} contact rate \\(f_g\\), mean {% term(url="#def-26", def="Age of the most recent observation from a remote node; anomaly confidence is discounted proportionally as staleness grows, preventing stale data from triggering healing decisions") %}staleness{% end %} is \\(\tau = 1/f_g\\) and confidence is {% katex() %}\kappa(\tau) = e^{-\gamma_s \tau}{% end %}; the two expressions below make the linear bandwidth cost and exponential confidence gain explicit as functions of the single design parameter \\(f_g\\).
+With {% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}gossip{% end %} contact rate \\(f_g\\), mean {% term(url="#def-26", def="Time elapsed since an observation was made") %}staleness{% end %} is \\(\tau = 1/f_g\\) and confidence is {% katex() %}\kappa(\tau) = e^{-\gamma_s \tau}{% end %}. The two expressions below write the linear bandwidth cost and the exponential confidence gain as functions of the single design parameter \\(f_g\\).
 
 {% katex(block=true) %}
 \text{Bandwidth} = f_g \cdot m_{\text{msg}}, \quad \text{Confidence} = e^{-\gamma_s/f_g}
@@ -2895,23 +2920,25 @@ With {% term(url="#def-24", def="Epidemic dissemination protocol where each node
 | \\(1.0\\)/s | \\(1\\)s | \\(1.0\\,m_{\text{msg}}\\)/s | {% katex() %}e^{-\gamma_s}{% end %} |
 | \\(2.0\\)/s | \\(0.5\\)s | \\(2.0\\,m_{\text{msg}}\\)/s | {% katex() %}e^{-0.5\gamma_s}{% end %} |
 
-**Diminishing returns analysis**: {% katex() %}d\kappa/df_g = \gamma_s f_g^{-2} e^{-\gamma_s/f_g}{% end %} decreases as {% katex() %}f_g \to \infty{% end %}. Marginal confidence gain from doubling \\(f_g\\): {% katex() %}\Delta\kappa = e^{-\gamma_s/(2f_g)} - e^{-\gamma_s/f_g} \to 0{% end %} as \\(f_g\\) increases.
+**Diminishing returns analysis**: {% katex() %}d\kappa/df_g = \gamma_s f_g^{-2} e^{-\gamma_s/f_g}{% end %} decreases for all {% katex() %}f_g > \gamma_s/2{% end %}, which covers every practical gossip rate. The marginal confidence gain from doubling \\(f_g\\) is {% katex() %}\Delta\kappa = e^{-\gamma_s/(2f_g)} - e^{-\gamma_s/f_g} \to 0{% end %} as \\(f_g\\) increases.
 
 ### Trade-off 3: Model Complexity vs. Adaptability
 
-**Multi-objective formulation**: Choosing model \\(m\\) simultaneously determines accuracy on known patterns, adaptability to novel ones, and compute cost, the three-way trade-off that prevents any single model from dominating.
+**Multi-objective formulation**: Choosing model \\(m\\) fixes accuracy on known patterns, adaptability to novel ones and compute cost at once, and this three-way trade-off keeps any single model from dominating.
 
 {% katex(block=true) %}
 \max_{m \in \mathcal{M}} \left( U_{\text{accuracy}}(m), U_{\text{adaptability}}(m), -C_{\text{compute}}(m) \right)
 {% end %}
 
-**Pareto front derivation** (bias-variance tradeoff): The bound below shows that accuracy is limited by two terms moving in opposite directions as model complexity increases: bias decreases while variance increases.
+**Pareto front derivation** (bias-variance tradeoff): The bound below limits accuracy by two terms that move in opposite directions as model complexity increases: bias falls and variance rises.
 
 {% katex(block=true) %}
 \text{Accuracy}(m) \leq 1 - \underbrace{\text{Bias}^2(m)}_{\downarrow \text{ with complexity}} - \underbrace{\text{Var}(m)}_{\uparrow \text{ with complexity}}
 {% end %}
 
-The table below evaluates all three trade-off dimensions for the four models used in this article; no row dominates all others, confirming the Pareto structure.
+The table below evaluates all three trade-off dimensions for the four models used in this article. No row dominates the others, which confirms the Pareto structure.
+
+<div class="illustrative">
 
 | Model | Capacity \\(C_m\\) | Adaptability \\(\propto 1/C_m\\) | Compute \\(O(\cdot)\\) | Memory |
 | :--- | :--- | :---: | :--- | ---: |
@@ -2920,17 +2947,19 @@ The table below evaluates all three trade-off dimensions for the four models use
 | Autoencoder | \\(O(d^2)\\) | Low | \\(O(d^2)\\) | 280B |
 | Ensemble | {% katex() %}\sum_i C_i{% end %} | Medium | {% katex() %}\sum_i O_i{% end %} | 916B |
 
-**No model dominates**: High-capacity models (autoencoder) achieve lower bias but higher variance on novel distributions. Low-capacity models (EWMA) adapt to drift but miss complex patterns. The Pareto frontier is convex: gains on one objective require losses on another.
+</div>
+
+**No model dominates**: High-capacity models (autoencoder) achieve lower bias but higher variance on novel distributions. Low-capacity models (EWMA) adapt to drift and miss complex patterns. On the frontier, gains on one objective require losses on another.
 
 ### Trade-off 4: Byzantine Tolerance vs. Latency
 
-**Multi-objective formulation**: Tolerating more {% term(url="#def-27", def="Node that may deviate arbitrarily from protocol, including sending conflicting values") %}Byzantine node{% end %}s \\(f\\) requires more participating nodes and more message rounds, directly increasing aggregation latency; the formula makes this tension explicit.
+**Multi-objective formulation**: Tolerating more {% term(url="#def-27", def="Node that may deviate arbitrarily from the protocol") %}Byzantine node{% end %}s \\(f\\) requires more participating nodes and more message rounds, which increases aggregation latency. The formula makes this tension explicit.
 
 {% katex(block=true) %}
 \max_{f} \left( U_{\text{tolerance}}(f), -C_{\text{latency}}(f) \right)
 {% end %}
 
-where \\(f\\) is the number of {% term(url="#def-27", def="Node that may deviate arbitrarily from protocol, including sending conflicting values") %}Byzantine node{% end %}s tolerated. The table below shows how tolerating each additional faulty node requires \\(3\\) more participating nodes and one additional message round, so the latency cost is linear in \\(f\\).
+where \\(f\\) is the number of {% term(url="#def-27", def="Node that may deviate arbitrarily from the protocol") %}Byzantine node{% end %}s tolerated. The table below shows how tolerating each additional faulty node requires \\(3\\) more participating nodes and one additional message round, so the latency cost is linear in \\(f\\).
 
 | Tolerance Level | Required Nodes | Message Rounds | Latency |
 | :--- | ---: | ---: | ---: |
@@ -2939,23 +2968,25 @@ where \\(f\\) is the number of {% term(url="#def-27", def="Node that may deviate
 | \\(f = 2\\) | \\(n \geq 7\\) | 3 | High |
 | \\(f = k\\) | \\(n \geq 3k+1\\) | \\(k+1\\) | \\(O(k)\\) |
 
-Higher {% term(url="#def-27", def="Node that deviates arbitrarily from the protocol: it sends false data, drops messages, or colludes with other compromised nodes to corrupt shared state") %}Byzantine{% end %} tolerance requires more nodes and more communication rounds, increasing latency. Cannot achieve high tolerance with low latency and few nodes.
+Higher {% term(url="#def-27", def="Node that may deviate arbitrarily from the protocol") %}Byzantine{% end %} tolerance requires more nodes and more communication rounds, which increases latency. No design achieves high tolerance with low latency and few nodes.
 
-> **Cognitive Map**: The four trade-offs (sensitivity vs. false positive rate, freshness vs. bandwidth, accuracy vs. adaptability, Byzantine tolerance vs. latency) are Pareto frontiers; none has a single correct answer. Every deployment chooses a point on each frontier based on its mission cost ratios. The optimal threshold ({% term(url="#prop-9", def="Optimal Anomaly Threshold: minimizes total misclassification cost by balancing false-positive and false-negative penalties") %}Proposition 9{% end %}), gossip rate (Corollary 3), and ensemble composition (Model Ensemble Strategy) are the three levers that move those operating points. Adjust them together.
+> **Cognitive Map**: The four trade-offs (sensitivity vs. false positive rate, freshness vs. bandwidth, accuracy vs. adaptability, Byzantine tolerance vs. latency) are Pareto frontiers, and none has a single correct answer. Every deployment chooses a point on each frontier based on its mission cost ratios. The optimal threshold ({% term(url="#prop-9", def="Cost-optimal threshold where the likelihood ratio equals the ratio of error costs") %}Proposition 4{% end %}), gossip rate (the loss-rate gossip budget) and ensemble composition (Model Ensemble Strategy) are the three levers that move those operating points. Adjust them together.
 
 ### Cost Surface: Measurement Under Resource Constraints
 
-The formula below gives the total cost of measurement as a function of sampling rate and fidelity: the first term is the resource cost of sampling (quadratic in fidelity), while the second term is the {% term(url="#def-26", def="Age of the most recent observation from a remote node; anomaly confidence is discounted proportionally as staleness grows, preventing stale data from triggering healing decisions") %}staleness{% end %} cost that increases as rate drops.
+The formula below gives the total cost of measurement as a function of sampling rate and fidelity. The first term is the resource cost of sampling, quadratic in fidelity, and the second is the {% term(url="#def-26", def="Time elapsed since an observation was made") %}staleness{% end %} cost, which grows as the rate drops.
 
 {% katex(block=true) %}
 C_{\text{measure}}(\text{rate}, \text{fidelity}) = \alpha \cdot \text{rate} \cdot \text{fidelity}^2 + \beta \cdot \frac{1}{\text{rate}}
 {% end %}
 
-The first term represents sampling cost (higher rate and fidelity cost more). The second term represents {% term(url="#def-26", def="Age of the most recent observation from a remote node; anomaly confidence is discounted proportionally as staleness grows, preventing stale data from triggering healing decisions") %}staleness{% end %} cost (lower rate increases {% term(url="#def-26", def="Age of the most recent observation from a remote node; anomaly confidence is discounted proportionally as staleness grows, preventing stale data from triggering healing decisions") %}staleness{% end %}). The optimal operating point balances these competing costs.
+The first term represents sampling cost (higher rate and fidelity cost more). The second term represents {% term(url="#def-26", def="Time elapsed since an observation was made") %}staleness{% end %} cost (lower rate increases {% term(url="#def-26", def="Time elapsed since an observation was made") %}staleness{% end %}). The optimal operating point balances these competing costs.
 
 ### Resource Shadow Prices
 
-The shadow price {% katex() %}\zeta_i = \partial U / \partial g_i{% end %} quantifies how much additional utility one more unit of each resource delivers at the current operating point; a high shadow price identifies the binding constraint where investment yields the largest return.
+The shadow price {% katex() %}\zeta_i = \partial U / \partial g_i{% end %} quantifies how much additional utility one more unit of each resource delivers at the current operating point. A high shadow price identifies the binding constraint where investment yields the largest return.
+
+<div class="illustrative">
 
 | Resource | Shadow Price \\(\zeta_i\\) (c.u.) | Interpretation |
 | :--- | ---: | :--- |
@@ -2964,11 +2995,13 @@ The shadow price {% katex() %}\zeta_i = \partial U / \partial g_i{% end %} quant
 | Sensor power | 0.80/mW-hr | Value of one additional milliwatt-hour sustaining continuous sensing |
 | Memory | 0.01/KB | Value of one additional kilobyte enabling longer observation history |
 
-*(Shadow prices in normalized cost units (c.u.), illustrative relative values; ratios convey resource scarcity ordering. Detection compute (0.05 c.u./inference) is the reference unit. Calibrate to actual platform resource costs.)*
+</div>
+
+*(Shadow prices are in normalized cost units (c.u.) and are illustrative relative values, so only their ratios, which order resource scarcity, carry meaning. Detection compute (0.05 c.u./inference) is the reference unit. Calibrate to actual platform resource costs.)*
 
 ### Irreducible Trade-off Summary
 
-The four trade-offs developed in this section are irreducible: no design choice eliminates the tension, only shifts the operating point along the Pareto frontier.
+The four trade-offs developed in this section are irreducible. A design choice can only shift the operating point along the Pareto frontier.
 
 | Trade-off | Objectives in Tension | Cannot Simultaneously Achieve |
 | :--- | :--- | :--- |
@@ -2981,9 +3014,9 @@ The four trade-offs developed in this section are irreducible: no design choice 
 
 ## Reputation-Based Consensus at the Measurement Layer
 
-The {% term(url="#def-27", def="Node that may deviate arbitrarily from protocol, including sending conflicting values") %}Byzantine{% end %} framework established in Definitions 27 and 28 and {% term(url="#prop-15", def="Byzantine Tolerance Bound: gossip health protocol maintains correctness when fewer than n/3 nodes are Byzantine under majority-weight voting") %}Proposition 15{% end %} handles fault tolerance at the aggregation layer: trust-weighted trimmed means guard against nodes whose reports fall outside the statistical envelope. What it does not handle is a slower attack surface: a node whose divergence \\(D_j(t)\\) drifts systematically but stays within the trimming threshold, corrupting the {% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}gossip{% end %} health vector ({% term(url="#def-24", def="Gossip Health Protocol: epidemic dissemination where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds") %}Definition 24{% end %}) and the adaptive baseline ({% term(url="#def-20", def="Adaptive Baseline Estimator: Kalman-filter EWMA that adjusts its noise model as capability level changes, preventing false alarms during mode transitions") %}Definition 20{% end %}) over many observation cycles before the damage becomes detectable.
+The {% term(url="#def-27", def="Node that may deviate arbitrarily from the protocol") %}Byzantine{% end %} framework of Definitions 27 and 28 and the {% term(url="#prop-15", def="Byzantine nodes must hold less than one third of total trust weight") %}Byzantine trust bound{% end %} handles fault tolerance at the aggregation layer, where trust-weighted trimmed means guard against nodes whose reports fall outside the statistical envelope. It leaves a slower attack surface open. A node's divergence \\(D_j(t)\\) can drift systematically while staying within the trimming threshold. Such a node can corrupt the {% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}gossip{% end %} health vector ({% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}Definition 24{% end %}) and the adaptive baseline ({% term(url="#def-20", def="Kalman estimate of the drifting sensor mean that replaces the fixed EWMA weight") %}Definition 20{% end %}) over many observation cycles before the damage becomes detectable.
 
-Three mechanisms close this gap. A per-peer running estimator flags anomalous divergence history ({% term(url="#def-33", def="Divergence Sanity Bound: maximum acceptable state divergence before a node must enter quarantine mode, preventing reconciliation storms at reconnection") %}Definition 33{% end %}). A local ejection rule removes the offending node from trust-weighted merges without requiring a fleet-wide vote ({% term(url="#def-34", def="Soft-Quorum Ejection: protocol removing a node from the active fleet view when its divergence exceeds the bound, without requiring a hard quorum vote") %}Definition 34{% end %}). A Phase-0-anchored trust-root maintains calibrated weights during the Denied regime ({% term(url="#def-35", def="Trust-Root Anchor: cryptographically-signed capability certificate a node presents to re-enter the fleet after partition-induced ejection") %}Definition 35{% end %}), the connectivity state where {% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}gossip{% end %} cannot propagate reputation updates at all.
+Three mechanisms close this gap. A per-peer running estimator flags anomalous divergence history ({% term(url="#def-33", def="Per-peer Welford estimator that flags divergence far above the peer's history") %}Definition 33{% end %}). A local ejection rule drops the offending node from trust-weighted merges ({% term(url="#def-34", def="Local rule that zeroes a peer's merge weight after repeated divergence flags, with no fleet vote") %}Definition 34{% end %}), with no fleet-wide vote. A Phase-0-anchored trust-root keeps weights calibrated in the Denied regime ({% term(url="#def-35", def="Phase-0 roster of hardware-attested identities that sets default peer weights in the Denied regime") %}Definition 35{% end %}), when {% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}gossip{% end %} cannot propagate reputation updates at all.
 
 <span id="def-33"></span>
 **Definition 33** (Divergence Sanity Bound). Node \\(i\\) maintains a *Welford running estimator* over divergence observations from peer \\(j\\): sample count \\(n_j\\), running mean \\(\mu_j\\), and second moment {% katex() %}M_{2,j}{% end %}. On each new divergence observation \\(d = D_j(t)\\) the estimator updates as:
@@ -2999,21 +3032,21 @@ M_{2,j} &\leftarrow M_{2,j} + \delta_1 \cdot \delta_2 \\
 \end{aligned}
 {% end %}
 
-*Cold-start handling: when \\(n_j < 2\\), the variance term is undefined. For the first observation, a prior variance \\(\sigma_\text{prior}^2\\) is substituted; the ejection gate is suppressed entirely for \\(n_j = 0\\), and the prior variance is used for \\(n_j = 1\\).*
+*Cold-start handling: when \\(n_j < 2\\), the variance term is undefined. For the first observation, a prior variance \\(\sigma_\text{prior}^2\\) is substituted. The ejection gate is suppressed entirely for \\(n_j = 0\\), and the prior variance is used for \\(n_j = 1\\).*
 
-Observation \\(d\\) is *flagged anomalous* if {% katex() %}d > \mu_j + k \cdot \sigma_j{% end %}, where \\(k\\) is a fleet-wide policy parameter (\\(k = 3\\) *(illustrative value)* for standard operation; \\(k = 4\\) *(illustrative value)* for high-safety contexts). The estimator is seeded from the Phase-0 attestation window ({% term(url="#def-35", def="Trust-Root Anchor: cryptographically-signed capability certificate a node presents to re-enter the fleet after partition-induced ejection") %}Definition 35{% end %}), not from cold-start zeros. \\(D_j(t)\\) is a per-node scalar approximation of pairwise state divergence, computed against the last-known fleet consensus snapshot received via {% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}gossip{% end %} ({% term(url="#def-24", def="Gossip Health Protocol: epidemic dissemination where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds") %}Definition 24{% end %}).
+Observation \\(d\\) is *flagged anomalous* if {% katex() %}d > \mu_j + k \cdot \sigma_j{% end %}, where \\(k\\) is a fleet-wide policy parameter (\\(k = 3\\) *(illustrative value)* for standard operation, \\(k = 4\\) *(illustrative value)* for high-safety contexts). The estimator is seeded from the Phase-0 attestation window ({% term(url="#def-35", def="Phase-0 roster of hardware-attested identities that sets default peer weights in the Denied regime") %}Definition 35{% end %}) in place of cold-start zeros. \\(D_j(t)\\) is a per-node scalar approximation of pairwise state divergence, computed against the last-known fleet consensus snapshot received via {% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}gossip{% end %} ({% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}Definition 24{% end %}).
 
-> Each node silently tracks how far each peer's divergence deviates from that peer's history. A peer whose divergence was normally around 0.04 and suddenly hits 0.31 is flagged because it is behaving three standard deviations outside its own baseline. The Welford update requires no stored history, only three running scalars per peer, making it viable on constrained hardware. Cold-starting from zeros would produce false flags during warm-up; seeding from Phase-0 eliminates this entirely.
+> Each node silently tracks how far each peer's divergence deviates from that peer's history. A peer whose divergence was normally around 0.04 and suddenly hits 0.31 is flagged because it is behaving three standard deviations outside its own baseline. The Welford update needs no stored history, only three running scalars per peer, which makes it viable on constrained hardware. Cold-starting from zeros would produce false flags during warm-up, and seeding from Phase-0 removes them.
 
 <span id="def-34"></span>
-**Definition 34** (Soft-Quorum Ejection). Node \\(i\\) maintains a per-peer suspicion counter \\(v_j\\), a sliding-window flag count \\(F_j(w)\\) over the last \\(w\\) observations, and reputation weight \\(w_j \in [0, w_0]\\), where \\(w_0\\) is the Phase-0 calibrated baseline. The update rules are: a flagged observation sets \\(v_j \leftarrow v_j + 1\\); a clean observation reduces suspicion rather than resetting it: {% katex() %}v_j \leftarrow \max(0,\, v_j - 1){% end %}. When \\(v_j \geq m\\), node \\(i\\) sets \\(w_j \leftarrow 0\\) (*soft-eject*). Secondary rate-based trigger: if \\(F_j(w) / w > r_\text{eject}\\) over a sliding window of \\(w\\) observations, node \\(i\\) soft-ejects peer \\(j\\) regardless of consecutive-run length; default values \\(r_\text{eject} = 0.4\\) *(illustrative value)* and \\(w = 20\\) *(illustrative value)*, so the trigger fires at 9 flags in 20 observations. The decaying counter keeps a peer that produces two flags for every clean observation climbing toward \\(m\\), where a reset-on-clean counter would return it to zero each time; the rate-based trigger catches sustained low-grade misbehaviour, such as strict alternation of flagged and clean observations, that holds \\(v_j\\) at 0 or 1. After \\(r\\) consecutive post-eject clean observations, \\(w_j \leftarrow w_0\\) (*reinstatement*). No broadcast is emitted; the decision is purely local. A soft-ejected peer \\(j\\) is excluded from any reputation-weighted merge and from any reputation-weighted fleet coherence vote. Peer \\(j\\) remains in the *denominator* of the logical quorum, so a cascade of ejections cannot erode the quorum threshold.
+**Definition 34** (Soft-Quorum Ejection). Node \\(i\\) maintains a per-peer suspicion counter \\(v_j\\), a sliding-window flag count \\(F_j(w)\\) over the last \\(w\\) observations, and reputation weight \\(w_j \in [0, w_0]\\), where \\(w_0\\) is the Phase-0 calibrated baseline. A flagged observation sets \\(v_j \leftarrow v_j + 1\\). A clean observation lowers suspicion by one, {% katex() %}v_j \leftarrow \max(0,\, v_j - 1){% end %}, without resetting it. When \\(v_j \geq m\\), node \\(i\\) sets \\(w_j \leftarrow 0\\) (*soft-eject*). A secondary rate-based trigger soft-ejects peer \\(j\\) whatever the run length if \\(F_j(w) / w > r_\text{eject}\\) over a sliding window of \\(w\\) observations. With the defaults \\(r_\text{eject} = 0.4\\) and \\(w = 20\\) *(illustrative values)*, it fires at 9 flags in 20 observations. The decaying counter keeps a peer that produces two flags for every clean observation climbing toward \\(m\\), where a reset-on-clean counter would return it to zero each time. The rate-based trigger catches sustained low-grade misbehavior, such as strict alternation of flagged and clean observations, that holds \\(v_j\\) at 0 or 1. After \\(r\\) consecutive post-eject clean observations, \\(w_j \leftarrow w_0\\) (*reinstatement*). No broadcast is emitted, and the decision is purely local. A soft-ejected peer \\(j\\) is excluded from any reputation-weighted merge and from any reputation-weighted fleet coherence vote. Peer \\(j\\) remains in the *denominator* of the logical quorum, so a cascade of ejections cannot erode the quorum threshold.
 
 > When a peer starts reporting values that are consistently far outside its own historical norm, the local node stops trusting it for aggregation decisions, silently and without coordinating with anyone else. The ejection is soft: the suspect peer's count still contributes to quorum thresholds (so the fleet cannot be reduced to a rump quorum by ejecting a majority), but its reports no longer influence health consensus. Ejection is a probationary state.
 
-**Rehabilitation**: An ejected node may re-enter the quorum after reconnecting to a trust-root anchor ({% term(url="#def-35", def="Trust-Root Anchor: cryptographically-signed capability certificate a node presents to re-enter the fleet after partition-induced ejection") %}Definition 35{% end %}) and passing \\(r\\) consecutive validation rounds without triggering the ejection predicate. Re-entry is additionally gated by the reconnecting node's Bayesian surprise score falling below \\(\kappa / 2\\) for a full gossip convergence period ({% term(url="#prop-12", def="Gossip Convergence: all nodes reach consistent health state in logarithmically many rounds under the Gossip Health Protocol") %}Proposition 12{% end %}), where \\(\kappa\\) is the fleet-wide anomaly threshold used in {% term(url="#def-33", def="Divergence Sanity Bound: maximum acceptable state divergence before a node must enter quarantine mode, preventing reconciliation storms at reconnection") %}Definition 33{% end %}. This prevents a briefly compliant Byzantine node from gaming the \\(r\\)-clean-observation window and re-entering at full weight \\(w_0\\).
+**Rehabilitation**: An ejected node may re-enter the quorum once it reconnects to a trust-root anchor ({% term(url="#def-35", def="Phase-0 roster of hardware-attested identities that sets default peer weights in the Denied regime") %}Definition 35{% end %}) and passes \\(r\\) consecutive validation rounds without triggering the ejection predicate. Re-entry also requires its Bayesian surprise score to stay below \\(\kappa / 2\\) for a full gossip convergence period ({% term(url="#prop-12", def="Fleet-wide spread time of order ln n over the gossip rate in a full mesh") %}Proposition 6{% end %}). Here \\(\kappa\\) is the allowance of {% term(url="#def-21", def="Kalman-based CUSUM that accumulates log-likelihood ratios against the adaptive baseline") %}Definition 21{% end %}. This prevents a briefly compliant Byzantine node from gaming the \\(r\\)-clean-observation window and re-entering at full weight \\(w_0\\).
 
 <span id="prop-19"></span>
-**Proposition 19** (False-Positive Ejection Bound). Under Gaussian divergence residuals and independent peers, the probability that an honest peer \\(j\\) is wrongly soft-ejected by node \\(i\\) within \\(T\\) observation steps satisfies:
+**Proposition 9** (False-Positive Ejection Bound). Under Gaussian divergence residuals and independent peers, the probability that an honest peer \\(j\\) is wrongly soft-ejected by node \\(i\\) within \\(T\\) observation steps satisfies:
 
 *Requiring flags to outnumber clean observations by m, or to reach a high share of a sliding window, makes accidental exclusion of honest peers astronomically unlikely.*
 
@@ -3023,15 +3056,15 @@ P(\text{false eject}) \leq \Bigl[\, c_m \bigl(1 - \Phi(k)\bigr)^m + \binom{w}{f^
 
 where \\(\Phi\\) is the standard normal CDF and {% katex() %}f^* = \lfloor r_\text{eject} w \rfloor + 1{% end %} is the smallest flag count that fires the rate trigger. At \\(k = 3, m = 5\\) *(illustrative value)*, \\(w = 20\\), \\(r_\text{eject} = 0.4\\) (\\(f^\* = 9\\)): \\(c_m \approx 1.008\\), the rate term is about \\(2.5 \times 10^{-21}\\), and {% katex() %}P \approx 4.5 \times 10^{-15} \cdot T{% end %} *(theoretical bound)*, negligible for any realistic operating window.
 
-> With a 3-sigma threshold and a suspicion counter that must climb to 5, the probability that a normally-behaving peer gets wrongly kicked out is so small that it would not be expected to happen once in the lifetime of any conceivable fleet deployment. The key is that flags must outnumber clean observations by five within one run: each clean observation lowers the counter by one, so isolated noise flags decay away and cannot accumulate into a false ejection. The rate trigger needs 9 flags within 20 observations, which honest noise at a 0.13% flag rate essentially never produces.
+> With a 3-sigma threshold and a suspicion counter that must climb to 5, the probability that a normally-behaving peer gets wrongly kicked out is so small that it would not be expected to happen once in the lifetime of any conceivable fleet deployment. The key is that flags must outnumber clean observations by five within one run: each clean observation lowers the counter by one, so isolated noise flags decay away and cannot accumulate into a false ejection. The rate trigger needs 9 flags within 20 observations, which normal noise at a 0.13% flag rate essentially never produces.
 
-This bound holds under the assumption of Gaussian divergence residuals with approximately independent peers; in the Denied regime where \\(T_{\text{acc}}\\) exceeds the Weibull P95 partition threshold, temporal autocorrelation violates both the Gaussianity and independence assumptions, causing actual false-ejection rates to exceed the stated bound.
+This bound assumes Gaussian divergence residuals with approximately independent peers. In the Denied regime, once \\(T_{\text{acc}}\\) exceeds the Weibull P95 partition threshold, temporal autocorrelation breaks both assumptions, and actual false-ejection rates can exceed the stated bound.
 
-*Proof sketch.* Under Gaussian residuals, each flag on an honest peer occurs independently with probability \\(1 - \Phi(k)\\). If the counter first reaches \\(m\\) at step \\(t\\), let \\(s\\) be its last visit to zero before \\(t\\). On \\((s, t]\\) the counter never touches zero, so that stretch holds \\(m + c\\) flags and \\(c\\) clean observations for some \\(c \geq 0\\), ends in a flag, and can be arranged in at most \\(\binom{m+2c-1}{c}\\) ways. Summing over \\(c\\) bounds the probability of reaching \\(m\\) at step \\(t\\) by \\(c_m (1 - \Phi(k))^m\\); the \\(c = 0\\) term is the run of \\(m\\) consecutive flags. The rate trigger fires at step \\(t\\) only if at least \\(f^\*\\) of the last \\(w\\) observations are flags, with probability at most \\(\binom{w}{f^\*}(1 - \Phi(k))^{f^\*}\\). A union bound over the \\(T\\) steps gives the stated result. \\(\square\\)
+*Proof sketch.* Under Gaussian residuals, each flag on an honest peer occurs independently with probability \\(1 - \Phi(k)\\). If the counter first reaches \\(m\\) at step \\(t\\), let \\(s\\) be its last visit to zero before \\(t\\). On \\((s, t]\\) the counter never touches zero, so that stretch holds \\(m + c\\) flags and \\(c\\) clean observations for some \\(c \geq 0\\), ends in a flag, and can be arranged in at most \\(\binom{m+2c-1}{c}\\) ways. Summing over \\(c\\) bounds the probability of reaching \\(m\\) at step \\(t\\) by \\(c_m (1 - \Phi(k))^m\\). The \\(c = 0\\) term is the run of \\(m\\) consecutive flags. The rate trigger fires at step \\(t\\) only if at least \\(f^\*\\) of the last \\(w\\) observations are flags, with probability at most \\(\binom{w}{f^\*}(1 - \Phi(k))^{f^\*}\\). A union bound over the \\(T\\) steps gives the stated result. \\(\square\\)
 
-**{% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base; sustains autonomous threat detection under sustained jamming and denied external communications") %}OUTPOST{% end %} scenario**: With \\(k = 3\\) *(illustrative value)*, \\(m = 5\\) *(illustrative value)*, \\(w = 20\\), \\(r_\text{eject} = 0.4\\), and a 14-day operating window (\\(T \approx 1.2 \times 10^6\\) steps at 1 Hz) *(illustrative value)*, the expected false ejections per peer pair remain below \\(10^{-8}\\) *(theoretical bound)*, effectively zero over any mission duration.
+**{% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base, operating under sustained jamming") %}OUTPOST{% end %} scenario**: Take \\(k = 3\\), \\(m = 5\\), \\(w = 20\\), \\(r_\text{eject} = 0.4\\) and a 14-day operating window (\\(T \approx 1.2 \times 10^6\\) steps at 1 Hz), all illustrative values. The expected false ejections per peer pair stay below \\(10^{-8}\\), effectively zero over any mission duration.
 
-> **Empirical status**: The \\(P(\text{false eject})\\) formula is a rigorous upper bound under the Gaussian independence assumption. Real divergence residuals are not perfectly Gaussian or fully independent; temporal autocorrelation in sensor streams can cause streak lengths longer than independence predicts. The \\(4.5 \times 10^{-15}\\) figure for \\(k=3,\\,m=5\\) is analytically correct under the model; empirical false-ejection rates in non-Gaussian environments have not been characterized.
+> **Empirical status**: The \\(P(\text{false eject})\\) formula is a rigorous upper bound under the Gaussian independence assumption. Real divergence residuals are neither perfectly Gaussian nor fully independent, and temporal autocorrelation in sensor streams can produce longer streaks than independence predicts. The \\(4.5 \times 10^{-15}\\) figure for \\(k=3,\\,m=5\\) is correct under the model, and empirical false-ejection rates in non-Gaussian environments have not been characterized.
 
 <span id="def-35"></span>
 **Definition 35** (Trust-Root Anchor). At Phase-0, each node \\(i\\) generates an attestation record signed by hardware TPM:
@@ -3040,18 +3073,16 @@ This bound holds under the assumption of Gaussian divergence residuals with appr
 A_i = \bigl(id_i,\; H(\mathrm{config}_i),\; \mathrm{PKI\_root}\bigr)
 {% end %}
 
-The *fleet trust-root* for node \\(i\\) is {% katex() %}\mathcal{T}_{\text{root},i} = \{A_j : j \in \text{fleet, Phase-0 attested}\}{% end %}. During the Denied connectivity regime ({% term(url="@/blog/2026-01-15/index.md#def-6", def="Connectivity Regime: cloud regime requires high average connectivity and near-zero disconnection probability; contested edge regime has low average connectivity and frequent disconnections") %}Definition 6{% end %}, {% katex() %}\mathcal{N}{% end %}), {% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}gossip{% end %} cannot propagate reputation updates. Node \\(i\\) applies the following defaults: peer {% katex() %}j \in \mathcal{T}_{\text{root},i}{% end %} receives weight \\(w_j = w_0\\); peer {% katex() %}j \notin \mathcal{T}_{\text{root},i}{% end %} (introduced post-Phase-0 without re-attestation) receives weight {% katex() %}w_j = w_{\text{low}} < w_0{% end %}.
+The *fleet trust-root* for node \\(i\\) is {% katex() %}\mathcal{T}_{\text{root},i} = \{A_j : j \in \text{fleet, Phase-0 attested}\}{% end %}. During the Denied connectivity regime ({% term(url="@/blog/2026-01-15/index.md#def-6", def="Cloud versus contested edge, classified by mean connectivity and blackout probability") %}Definition 6{% end %}, {% katex() %}\mathcal{N}{% end %}), {% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}gossip{% end %} cannot propagate reputation updates. Node \\(i\\) applies the following defaults. A peer {% katex() %}j \in \mathcal{T}_{\text{root},i}{% end %} receives weight \\(w_j = w_0\\), and a peer {% katex() %}j \notin \mathcal{T}_{\text{root},i}{% end %} (introduced post-Phase-0 without re-attestation) receives weight {% katex() %}w_j = w_{\text{low}} < w_0{% end %}.
 
-> Before the mission begins, every node in the fleet exchanges hardware-attested identity records. During the mission, this pre-shared roster is the only trust reference available in the Denied regime; there is no way to verify a newcomer or revoke a known node without connectivity. Nodes added after Phase-0 (replacements, reinforcements) operate at reduced trust weight until they can be re-attested through a connected phase. The anchor cannot prevent compromise, but it bounds how much damage a compromised or new node can do without coordination.
+> Before the mission begins, every node in the fleet exchanges hardware-attested identity records. During the mission, this pre-shared roster is the only trust reference available in the Denied regime, since no newcomer can be verified and no known node revoked without connectivity. Nodes added after Phase-0 (replacements, reinforcements) operate at reduced trust weight until they can be re-attested through a connected phase. The anchor cannot prevent compromise, but it bounds how much damage a compromised or new node can do without coordination.
 
-**Anchor compromise**: If the trust-root anchor is itself Byzantine (for example, if Phase-0 attestation records were forged or the TPM was compromised before deployment), the fleet degrades to pairwise {% term(url="#prop-15", def="Byzantine Tolerance Bound: gossip health protocol maintains correctness when fewer than n/3 nodes are Byzantine under majority-weight voting") %}Proposition 15{% end %} (Byzantine Tolerance Bound): no quorum decisions are made until a new anchor is established through an out-of-band key ceremony. Individual nodes continue operating on local anomaly detection ({% term(url="#def-19", def="Local Anomaly Detection Problem: classifying sensor readings as normal or anomalous using only constant-time local compute and no central collector") %}Definition 19{% end %}) and can still form local soft-quorums among mutually trusting peers, but fleet-wide consensus requires re-establishing a verified trust root.
+**Anchor compromise**: The trust-root anchor can itself be Byzantine, for example if Phase-0 attestation records were forged or the TPM was compromised before deployment. The fleet then degrades to the pairwise {% term(url="#prop-15", def="Byzantine nodes must hold less than one third of total trust weight") %}Byzantine trust bound{% end %}. No quorum decisions are made until an out-of-band key ceremony establishes a new anchor. Individual nodes keep operating on local anomaly detection ({% term(url="#def-19", def="Constant-time local test classifying each sensor reading as normal or anomalous") %}Definition 19{% end %}) and can still form local soft-quorums among mutually trusting peers. Fleet-wide consensus requires a re-established, verified trust root.
 
-When hardware TPM attestation is unavailable (air-gapped deployments, legacy hardware, or emergency re-commissioning): the system falls back to a software-only attestation using a pre-shared symmetric key exchanged during physical installation. Software attestation provides weaker guarantees because it is vulnerable to a compromised node that knows the key, so deployments using software fallback must set \\(f_\text{max} < n/4\\) (one fewer faulty node tolerance) instead of the standard \\(n/3\\) Byzantine tolerance bound.
+When hardware TPM attestation is unavailable (air-gapped deployments, legacy hardware or emergency re-commissioning), the system falls back to a software-only attestation using a pre-shared symmetric key exchanged during physical installation. Software attestation provides weaker guarantees because it is vulnerable to a compromised node that knows the key, so deployments using software fallback must set \\(f_\text{max} < n/4\\), a lower fault tolerance than the standard \\(n/3\\) bound.
 
 <span id="prop-20"></span>
-**Proposition 20** (Isolated-Node Trust Guarantee). A node operating in the Denied regime for duration \\(\tau\\) maintains calibration error bounded by:
-
-*Trust weights drift linearly during isolation; a longer Phase-0 calibration window limits how fast that drift can accumulate.*
+**Isolated-node drift bound.** This post assumes that a node operating in the Denied regime for duration \\(\tau\\) keeps its calibration error within a linear drift bound, with a longer Phase-0 calibration window limiting how fast the drift accumulates:
 
 {% katex(block=true) %}
 \lvert \hat{w}_j(\tau) - w_j(0) \rvert \leq \varepsilon_{\text{drift}} \cdot \tau
@@ -3059,13 +3090,13 @@ When hardware TPM attestation is unavailable (air-gapped deployments, legacy har
 
 where {% katex() %}\varepsilon_{\text{drift}} \leq w_0 / L_{\text{P0}}{% end %} for Phase-0 calibration window length {% katex() %}L_{\text{P0}}{% end %}, under the assumption that fleet divergence statistics are approximately stationary over the partition duration.
 
-*Proof sketch*: In the Denied regime, the Welford estimators are frozen because no gossip updates arrive. Weight drift accumulates only from the last observation window before partition start. The maximum drift rate is bounded by the per-sample update magnitude {% katex() %}w_0 / L_{\text{P0}}{% end %} (the Phase-0 window normalizes the step size). Over duration \\(\tau\\) with stationary divergence, drift accumulates linearly: {% katex() %}|\hat{w}_j(\tau) - w_j(0)| \leq (w_0 / L_{\text{P0}}) \cdot \tau = \varepsilon_{\text{drift}} \cdot \tau{% end %}. Trust degrades gracefully; the Phase-0 anchor prevents unbounded weight drift regardless of partition duration. \\(\square\\)
+*Rationale*: In the Denied regime no gossip updates arrive and the Welford estimators freeze, so any weight drift has to come from local updates that continue during isolation. If each such update moves a weight by at most {% katex() %}w_0 / L_{\text{P0}}{% end %}, the Phase-0 window normalizing the step size, and \\(\tau\\) counts update intervals, drift grows at most linearly in \\(\tau\\). The bound grows with partition length and stays finite for any finite partition. It is stated as an assumption because this post does not derive the update model during isolation.
 
 > A node isolated for 18 hours in the Denied regime will have trust weights that have drifted by at most {% katex() %}\varepsilon_{\text{drift}} \cdot 18{% end %} from their calibrated values, a bounded and calculable degradation. The longer the Phase-0 calibration window {% katex() %}L_{\text{P0}}{% end %}, the smaller {% katex() %}\varepsilon_{\text{drift}}{% end %} is, so investing in a thorough pre-mission calibration directly reduces how much the trust model degrades during extended disconnection.
 
-**{% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base; sustains autonomous threat detection under sustained jamming and denied external communications") %}OUTPOST{% end %} illustration.** Day 44 of operation. Sensor 88 begins reporting threat coordinates 340 m *(illustrative value)* east of the consensus estimate. Its {% katex() %}D_{88}(t){% end %} climbs from a historical \\(\mu \approx 0.04\\) *(illustrative value)* to 0.31 *(illustrative value)* over six reporting cycles, exceeding {% katex() %}\mu + 3\sigma \approx 0.09{% end %} *(illustrative value)*. Node 12 flags Sensor 88 on the fifth observation (streak {% katex() %}v_{88} = 5 \geq m = 5{% end %}) and sets {% katex() %}w_{88} = 0{% end %}. Nodes 11, 13, and 14 reach the same conclusion independently over the next two {% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}gossip{% end %} cycles. The 126 remaining sensors continue operating; no coordinator is contacted; no fleet-wide vote is called.
+**{% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base, operating under sustained jamming") %}OUTPOST{% end %} illustration.** Day 44 of operation. Sensor 88 begins reporting threat coordinates 340 m *(illustrative value)* east of the consensus estimate. Its {% katex() %}D_{88}(t){% end %} climbs from a historical \\(\mu \approx 0.04\\) *(illustrative value)* to 0.31 *(illustrative value)* over six reporting cycles, exceeding {% katex() %}\mu + 3\sigma \approx 0.09{% end %} *(illustrative value)*. Node 12 flags Sensor 88 on the fifth observation (streak {% katex() %}v_{88} = 5 \geq m = 5{% end %}) and sets {% katex() %}w_{88} = 0{% end %}. Nodes 11, 13, and 14 reach the same conclusion independently over the next two {% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}gossip{% end %} cycles. The 126 remaining sensors continue operating, with no coordinator contacted and no fleet-wide vote called.
 
-At hour 72, sustained jamming drives {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base; sustains autonomous threat detection under sustained jamming and denied external communications") %}OUTPOST{% end %} into the Denied regime. {% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}Gossip{% end %} halts. Node 12's Welford estimators freeze at their current values. For the 126 Phase-0-attested peers, \\(w_j = w_0\\) is applied from {% katex() %}\mathcal{T}_{\text{root},12}{% end %}; for a sensor added at day 40 without re-attestation, {% katex() %}w_j = w_{\text{low}}{% end %}. {% term(url="#prop-20", def="Isolated-Node Trust Guarantee: a node ejected from the fleet by Soft-Quorum Ejection can re-enter after presenting a valid Trust-Root Anchor") %}Proposition 20{% end %} bounds the trust drift over the 18-hour partition at {% katex() %}\varepsilon_{\text{drift}} \cdot 18{% end %}, a calculable and bounded degradation.
+Seventy-two hours later, sustained jamming drives {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base, operating under sustained jamming") %}OUTPOST{% end %} into the Denied regime. {% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}Gossip{% end %} halts. Node 12's Welford estimators freeze at their current values. Its Phase-0-attested peers receive \\(w_j = w_0\\) from {% katex() %}\mathcal{T}_{\text{root},12}{% end %}, and the sensor added at day 40 without re-attestation receives {% katex() %}w_j = w_{\text{low}}{% end %}. The {% term(url="#prop-20", def="Assumed linear bound on trust-weight drift during isolation, with slope set by the Phase-0 window") %}isolated-node drift bound{% end %} caps the trust drift over the 18-hour partition at {% katex() %}\varepsilon_{\text{drift}} \cdot \tau{% end %}, with \\(\tau\\) the partition length in the time unit of {% katex() %}\varepsilon_{\text{drift}}{% end %}.
 
 | Parameter | Standard OUTPOST | High-Safety OUTPOST |
 | :--- | :---: | :---: |
@@ -3074,17 +3105,17 @@ At hour 72, sustained jamming drives {% term(url="@/blog/2026-01-15/index.md#sce
 | \\(r\\) (clean to reinstate) | 10 | 20 |
 | {% katex() %}P(\text{false eject}){% end %} per \\(10^6\\) steps | {% katex() %}4.5 \times 10^{-9}{% end %} | {% katex() %}< 10^{-16}{% end %} |
 
-> **Empirical status**: The drift bound {% katex() %}|\hat{w}_j(\tau) - w_j(0)| \leq (w_0/L_{\text{P0}})\cdot\tau{% end %} is analytically derived under the stationary-divergence assumption. The {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base; sustains autonomous threat detection under sustained jamming and denied external communications") %}OUTPOST{% end %} illustration values (\\(\mu \approx 0.04\\), {% katex() %}\mu + 3\sigma \approx 0.09{% end %}) are scenario parameters, not measured fleet divergence statistics. The assumption of stationary divergence during partition may not hold if the physical environment changes significantly during an 18-hour blackout.
+> **Empirical status**: The drift bound {% katex() %}|\hat{w}_j(\tau) - w_j(0)| \leq (w_0/L_{\text{P0}})\cdot\tau{% end %} is a working assumption under stationary divergence. The {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base, operating under sustained jamming") %}OUTPOST{% end %} illustration values (\\(\mu \approx 0.04\\), {% katex() %}\mu + 3\sigma \approx 0.09{% end %}) are scenario parameters, with no measured fleet divergence statistics behind them. The assumption of stationary divergence during partition may not hold if the physical environment changes significantly during an 18-hour blackout.
 
-The bound assumes the operational environment remains stationary during isolation; if the environment shifts sharply during a partition, a new failure mode appears or ambient conditions change, the model drift can exceed \\(\varepsilon_{\text{drift}} \cdot \tau\\) independently of isolation duration, since the Brownian bound does not cover non-stationary divergence statistics.
+The bound assumes the operational environment stays stationary during isolation. If the environment shifts sharply during a partition, because a new failure mode appears or ambient conditions change, the model drift can exceed \\(\varepsilon_{\text{drift}} \cdot \tau\\) whatever the isolation duration, since the drift bound does not cover non-stationary divergence statistics.
 
 ---
 
 ## Closing: The Measurement-Action Loop
 
-Measurement feeds action; without action, measurement is logging. {% term(url="#scenario-autodelivery", def="Autonomous last-mile delivery fleet in an urban metro area; urban connectivity gaps and GPS spoofing risk require local fleet-health management") %}AUTODELIVERY{% end %}'s {% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}gossip{% end %} propagation feeds task assignment; {% term(url="#scenario-predictix", def="Aerospace CNC machine monitoring platform; predicts spindle, thermal, and power failures 2–8 hours ahead using local edge algorithms, which prevents costly component scrap during plant-floor network outages") %}PREDICTIX{% end %}'s {% term(url="#def-19", def="Per-observation test that classifies sensor readings as normal or anomalous in constant time, running locally on the edge controller without requiring cloud connectivity") %}anomaly detection{% end %} feeds workload rebalancing.
+Measurement feeds action, and without action, measurement is logging. In {% term(url="#scenario-autodelivery", def="Autonomous last-mile delivery fleet in a metro area with patchy cellular coverage and GPS spoofing risk") %}AUTODELIVERY{% end %}, {% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}gossip{% end %} propagation feeds task assignment. In {% term(url="#scenario-predictix", def="Aerospace CNC monitoring platform that predicts machine failures 2 to 8 hours ahead through plant-floor network outages") %}PREDICTIX{% end %}, {% term(url="#def-19", def="Constant-time local test classifying each sensor reading as normal or anomalous") %}anomaly detection{% end %} feeds workload rebalancing.
 
-The diagram below shows the measurement-action loop (the {% term(url="", def="Monitor-Analyze-Plan-Execute with Knowledge Base; the four-phase autonomic control loop enabling self-healing without central coordination") %}MAPE-K{% end %} cycle); notice that Execute feeds back into Monitor, meaning the system continuously validates whether its own healing actions had the intended effect rather than assuming success.
+The diagram below shows the measurement-action loop (the {% term(url="", def="Monitor, Analyze, Plan and Execute over a shared Knowledge base: the four-phase autonomic control loop") %}MAPE-K{% end %} cycle). Execute feeds back into Monitor, so the system keeps checking whether its healing actions had the intended effect.
 
 {% mermaid() %}
 graph LR
@@ -3099,33 +3130,33 @@ graph LR
     style E fill:#ddd6fe,stroke:#7c3aed,stroke-width:2px
 {% end %}
 
-> **Read the diagram**: Monitor (green) observes the system state and feeds it to Analyze (yellow), which classifies anomalies. Plan (orange) selects a healing action; Execute (red-orange) applies it. The feedback arrow from Execute back to Monitor is the critical design requirement: every healing action becomes a new observation. Without this loop, the system cannot distinguish "healing worked" from "healing failed but we stopped looking."
+> **Read the diagram**: Monitor observes the system state and feeds it to Analyze, which classifies anomalies. Plan selects a healing action, and Execute applies it. The feedback arrow from Execute back to Monitor is the critical design requirement: every healing action becomes a new observation. Without this loop, the system cannot tell "healing worked" from "healing failed and nobody looked."
 
-This is the {% term(url="", def="Monitor-Analyze-Plan-Execute with Knowledge Base; the four-phase autonomic control loop enabling self-healing without central coordination") %}MAPE-K{% end %} loop (Monitor, Analyze, Plan, Execute, Knowledge) that IBM formalized for autonomic computing {{ cite(ref="9", title="Kephart & Chess (2003). The Vision of Autonomic Computing") }}.
+This is the {% term(url="", def="Monitor, Analyze, Plan and Execute over a shared Knowledge base: the four-phase autonomic control loop") %}MAPE-K{% end %} loop (Monitor, Analyze, Plan, Execute, Knowledge) that IBM formalized for autonomic computing {{ cite(ref="9", title="Kephart & Chess (2003). The Vision of Autonomic Computing") }}.
 
-Return to {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base; sustains autonomous threat detection under sustained jamming and denied external communications") %}OUTPOST{% end %} BRAVO.
+Return to {% term(url="@/blog/2026-01-15/index.md#scenario-outpost", def="127-sensor perimeter mesh at a forward base, operating under sustained jamming") %}OUTPOST{% end %} BRAVO.
 
 Sensor 47 is silent. The fusion node has measured: abrupt silence, no prior degradation, neighbors fully operational, no correlated regional failure. The analysis suggests localized hardware failure with 78% confidence. The plan: reroute coverage to neighboring sensors, flag for inspection on the next patrol, log for human review when uplink restores.
 
 But measurement alone doesn't execute this plan. Self-healing must decide: Is 78% confidence sufficient to reroute coverage and degrade mission posture for that sector? What is the cost of a false alarm versus a missed failure? How does the rerouting affect the rest of the mesh?
 
-These are the questions that precise measurement makes it possible to ask. Without a calibrated anomaly score and a {% term(url="#def-26", def="Age of the most recent observation from a remote node; anomaly confidence is discounted proportionally as staleness grows, preventing stale data from triggering healing decisions") %}staleness{% end %}-bounded observation, there is no meaningful basis for any healing decision at all.
+These are the questions that precise measurement makes it possible to ask. Without a calibrated anomaly score and a {% term(url="#def-26", def="Time elapsed since an observation was made") %}staleness{% end %}-bounded observation, there is no meaningful basis for any healing decision at all.
 
 ---
 
 ## Related Work
 
-**Gossip and epidemic dissemination.** The gossip health protocol in this article ({% term(url="#def-24", def="Gossip Health Protocol: epidemic dissemination where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds") %}Definition 24{% end %}) is grounded in the epidemic-algorithm literature. Demers et al. {{ cite(ref="1", title="Demers et al. (1987). Epidemic Algorithms for Replicated Database Maintenance") }} introduced the epidemic model for replicated database reconciliation, demonstrating logarithmic propagation times in fully connected networks, the direct antecedent of the \\(O(\ln n / f_g)\\) convergence bound in {% term(url="#prop-12", def="Gossip Convergence: all nodes reach consistent health state in logarithmically many rounds under the Gossip Health Protocol") %}Proposition 12{% end %}. Kermarrec et al. {{ cite(ref="6", title="Kermarrec et al. (2003). Probabilistic Reliable Dissemination in Large-Scale Systems") }} tightened these results for probabilistic reliable dissemination in large-scale systems under message loss, providing the theoretical basis for the lossy sparse-mesh extension in {% term(url="#prop-13", def="Gossip Convergence on Lossy Sparse Mesh: convergence time bound for gossip when packet loss stays below fifty percent; degrades gracefully with increasing loss") %}Proposition 13{% end %}. Both papers treat the fully-connected and sparse cases separately; the synthesis into the edge mesh model, with explicit mesh diameter \\(D\\), per-edge loss probability \\(p_\text{loss}\\), and the planning assumption \\(\Phi \geq 1/D\\) on degree-normalized conductance, is specific to the contested-environment setting developed here.
+**Gossip and epidemic dissemination.** The gossip health protocol in this article ({% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}Definition 24{% end %}) is grounded in the epidemic-algorithm literature. Demers et al. {{ cite(ref="1", title="Demers et al. (1987). Epidemic Algorithms for Replicated Database Maintenance") }} introduced the epidemic model for replicated database reconciliation. They showed logarithmic propagation times in fully connected networks, the direct antecedent of the \\(O(\ln n / f_g)\\) convergence bound in {% term(url="#prop-12", def="Fleet-wide spread time of order ln n over the gossip rate in a full mesh") %}Proposition 6{% end %}. Kermarrec et al. {{ cite(ref="6", title="Kermarrec et al. (2003). Probabilistic Reliable Dissemination in Large-Scale Systems") }} tightened these results for reliable dissemination in large-scale systems under message loss, which grounds the lossy sparse-mesh extension in {% term(url="#prop-13", def="Convergence bound for sparse lossy meshes, scaled by conductance and delivery probability") %}Proposition 7{% end %}. Both papers treat the fully connected and sparse cases separately. The synthesis into the edge mesh model, with explicit mesh diameter \\(D\\), per-edge loss probability \\(p_\text{loss}\\), and the planning assumption \\(\Phi \geq 1/D\\) on degree-normalized conductance, is specific to the contested-environment setting developed here.
 
-**Anomaly detection and change-point methods.** The CUSUM statistic (Page {{ cite(ref="3", title="Page (1954). Continuous Inspection Schemes") }}) remains the standard for optimal detection of step shifts in mean, and its optimality for that specific problem class (proven by Moustakides) motivates its placement alongside EWMA rather than as a replacement. The Kalman-based adaptive baseline ({% term(url="#def-20", def="Adaptive Baseline Estimator: Kalman-filter EWMA that adjusts its noise model as capability level changes, preventing false alarms during mode transitions") %}Definition 20{% end %}) follows the linear filtering framework introduced in Kalman {{ cite(ref="4", title="Kalman (1960). A New Approach to Linear Filtering and Prediction Problems") }}; the scalar form used here for edge deployment is the degenerate one-dimensional case of the full matrix filter, with the key insight that EWMA with fixed \\(\alpha\\) is a special case where the Riccati equation is prevented from converging. The Bayesian interpretation of the Surprise metric ({% term(url="#def-21", def="Bayesian Surprise Metric: per-reading surprise score measuring deviation from the adaptive baseline in standard-deviation units") %}Definition 21{% end %}) connects to the Bayesian framework for inference under uncertainty in Gelman et al. {{ cite(ref="5", title="Gelman et al. (2003). Bayesian Data Analysis") }}; the log Bayes factor formulation follows standard practice for sequential hypothesis testing in that tradition.
+**Anomaly detection and change-point methods.** The CUSUM statistic (Page {{ cite(ref="3", title="Page (1954). Continuous Inspection Schemes") }}) remains the standard for optimal detection of step shifts in mean, and its optimality for that specific problem class (proven by Moustakides) motivates its placement alongside EWMA as a complement. The Kalman-based adaptive baseline ({% term(url="#def-20", def="Kalman estimate of the drifting sensor mean that replaces the fixed EWMA weight") %}Definition 20{% end %}) follows the linear filtering framework introduced in Kalman {{ cite(ref="4", title="Kalman (1960). A New Approach to Linear Filtering and Prediction Problems") }}. The scalar form used here for edge deployment is the one-dimensional case of the full matrix filter, and EWMA with fixed \\(\alpha\\) is the special case in which the Riccati recursion is held at a fixed point. The Bayesian interpretation of the Surprise metric ({% term(url="#def-21", def="Kalman-based CUSUM that accumulates log-likelihood ratios against the adaptive baseline") %}Definition 21{% end %}) connects to the Bayesian framework for inference under uncertainty in Gelman et al. {{ cite(ref="5", title="Gelman et al. (2003). Bayesian Data Analysis") }}, and the log Bayes factor formulation follows standard practice for sequential hypothesis testing in that tradition.
 
-**Byzantine fault tolerance.** The classical impossibility result that correct consensus requires more than \\(2/3\\) of nodes to be honest was established by Lamport, Shostak, and Pease {{ cite(ref="7", title="Lamport, Shostak, Pease (1982). The Byzantine Generals Problem") }}. The trust-weighted generalization in {% term(url="#prop-15", def="Byzantine Tolerance Bound: gossip health protocol maintains correctness when fewer than n/3 nodes are Byzantine under majority-weight voting") %}Proposition 15{% end %}, replacing the node-count fraction with a trust-weight fraction, is a natural extension; Byzantine trust weight below \\(1/3\\) is a necessary condition. Castro and Liskov {{ cite(ref="8", title="Castro & Liskov (1999). Practical Byzantine Fault Tolerance") }} demonstrated practical BFT in asynchronous networks through PBFT, which operates under the same \\(f < n/3\\) bound but with full replication semantics inapplicable to the gossip-health problem. The trust-decay and behavioral-fingerprint mechanisms ({% term(url="#def-28", def="Behavioral Fingerprint: a per-node statistical signature of normal operating patterns used for anomaly detection and peer trust evaluation") %}Behavioral Fingerprint{% end %}, Soft-Quorum Ejection, and Trust-Root Anchor) address the gap between the instantaneous fraction bound and the slow-accumulation attack that falls below the threshold until a coordinated action.
+**Byzantine fault tolerance.** Lamport, Shostak and Pease established the classical impossibility result that correct consensus requires more than \\(2/3\\) of nodes to be honest {{ cite(ref="7", title="Lamport, Shostak, Pease (1982). The Byzantine Generals Problem") }}. The {% term(url="#prop-15", def="Byzantine nodes must hold less than one third of total trust weight") %}Byzantine trust bound{% end %} replaces the node-count fraction with a trust-weight fraction. In this natural extension, Byzantine trust weight below \\(1/3\\) is a necessary condition. Castro and Liskov {{ cite(ref="8", title="Castro & Liskov (1999). Practical Byzantine Fault Tolerance") }} demonstrated practical BFT in asynchronous networks through PBFT. It operates under the same \\(f < n/3\\) bound, with full replication semantics that do not apply to the gossip-health problem. The trust-decay and behavioral-fingerprint mechanisms ({% term(url="#def-28", def="Per-node statistical signature of score distribution, neighbor correlation and action rate") %}Behavioral Fingerprint{% end %}, Soft-Quorum Ejection, and Trust-Root Anchor) address the gap between the instantaneous fraction bound and the slow-accumulation attack. That attack stays below the threshold until a coordinated action.
 
-**Autonomic computing and edge self-management.** The MAPE-K control loop (Monitor–Analyze–Plan–Execute with Knowledge Base) was formalized by Kephart and Chess {{ cite(ref="9", title="Kephart & Chess (2003). The Vision of Autonomic Computing") }} as the organizing framework for self-managing systems; the four-phase structure pervades this article's local anomaly detection pipeline and the closing measurement-action loop. Huebscher and McCann {{ cite(ref="10", title="Huebscher & McCann (2008). A Survey of Autonomic Computing") }} surveyed the degrees and models of autonomic behavior, noting the dependence on local state awareness as a prerequisite for any self-* capability. That dependence is why this series treats self-measurement as the foundational problem. The edge computing context (limited compute, constrained memory, contested connectivity) follows the landscape surveyed by Satyanarayanan {{ cite(ref="2", title="Satyanarayanan (2017). The Emergence of Edge Computing") }}, which identifies local processing and graceful disconnection as the distinguishing design properties of edge deployments relative to cloud architectures.
+**Autonomic computing and edge self-management.** The MAPE-K control loop (Monitor, Analyze, Plan and Execute over a Knowledge Base) was formalized by Kephart and Chess {{ cite(ref="9", title="Kephart & Chess (2003). The Vision of Autonomic Computing") }} as the organizing framework for self-managing systems, and the four-phase structure runs through this article's local anomaly detection pipeline and the closing measurement-action loop. Huebscher and McCann {{ cite(ref="10", title="Huebscher & McCann (2008). A Survey of Autonomic Computing") }} surveyed the degrees and models of autonomic behavior, noting the dependence on local state awareness as a prerequisite for any self-* capability. That dependence is why this series treats self-measurement as the foundational problem. The edge computing context (limited compute, constrained memory, contested connectivity) follows the field surveyed by Satyanarayanan {{ cite(ref="2", title="Satyanarayanan (2017). The Emergence of Edge Computing") }}, which identifies local processing and graceful disconnection as the distinguishing design properties of edge deployments relative to cloud architectures.
 
 ---
 
-Three results carry forward from this article. First, the cost-optimal detection threshold ({% term(url="#prop-9", def="Optimal Anomaly Threshold: minimizes total misclassification cost by balancing false-positive and false-negative penalties") %}Proposition 9{% end %}) places the decision boundary where the ratio of anomaly likelihoods equals the ratio of error costs, a concrete, tunable criterion that replaces the ad hoc \\(2\sigma\\) or \\(3\sigma\\) thresholds common in practice. Second, {% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}gossip{% end %} convergence in \\(O(\ln n / f_g)\\) time ({% term(url="#prop-12", def="Gossip Convergence: all nodes reach consistent health state in logarithmically many rounds under the Gossip Health Protocol") %}Proposition 12{% end %}) means that fleet-wide health awareness scales gracefully: doubling a 47-drone swarm adds roughly 1.4 seconds to convergence at 1 Hz {% term(url="#def-24", def="Epidemic dissemination protocol where each node contacts random neighbors to propagate state; convergence guaranteed in logarithmic rounds by Proposition 12") %}gossip{% end %} rate, not a proportional delay. Third, the maximum useful staleness bound ({% term(url="#prop-14", def="Maximum Useful Staleness: bound on gossip record age beyond which stale data increases the false-positive rate faster than fresh gossip would decrease it") %}Proposition 14{% end %}) gives designers a principled way to size observation frequency: the tighter the decision margin \\(\Delta h\\), the higher the sampling rate must be, in a quadratic relationship that makes aggressive margin requirements expensive.
+Three results carry forward from this article. First, the cost-optimal detection threshold ({% term(url="#prop-9", def="Cost-optimal threshold where the likelihood ratio equals the ratio of error costs") %}Proposition 4{% end %}) places the decision boundary where the ratio of anomaly likelihoods equals the ratio of error costs. That tunable criterion replaces the ad hoc \\(2\sigma\\) or \\(3\sigma\\) thresholds common in practice. Second, {% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}gossip{% end %} convergence in \\(O(\ln n / f_g)\\) time ({% term(url="#prop-12", def="Fleet-wide spread time of order ln n over the gossip rate in a full mesh") %}Proposition 6{% end %}) means that fleet-wide health awareness scales gracefully. Doubling a 47-drone swarm adds roughly 1.4 seconds to convergence at a 1 Hz {% term(url="#def-24", def="Random pairwise exchange of health state between nodes") %}gossip{% end %} rate. Third, the {% term(url="#prop-14", def="Observation age at which the diffusion confidence interval reaches the decision precision") %}maximum useful staleness bound{% end %} gives designers a principled way to size observation frequency. The tighter the decision margin \\(\Delta h\\), the higher the sampling rate must be, and the quadratic relationship makes aggressive margins expensive.
 
 But measurement is only half the loop. A system that can diagnose a failure with 78% confidence still faces the question of what to do about it: which recovery actions are safe to attempt, in what order, under what resource constraints, and with what guarantees of stability. This post leaves those questions open, along with the stability conditions under which closed-loop recovery would converge.
 
