@@ -1,0 +1,915 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <!-- Generic Description Meta Tag -->
+  <meta name="description" content="Split model serving across machines, as production systems now do, and memory can run out while the slot counter still shows plenty of room. The model here grows from one resource to three: compute, memory and network. It shows which one breaks first and how early, and leads to a redline that watches all of them. Game theory, asking a different question, finds the same kind of cliff near saturation." />
+
+  <!-- Open Graph -->
+  <meta property="og:site_name" content="Mindset Footprint" />
+  <meta property="og:title" content="Multi-Resource Capacity and the Price of Anarchy - Mindset Footprint" />
+  <meta property="og:url" content="https:&#x2F;&#x2F;e-mindset.space&#x2F;blog&#x2F;no-safe-number-part3-bottleneck-moves&#x2F;" />
+  <meta property="og:description" content="Split model serving across machines, as production systems now do, and memory can run out while the slot counter still shows plenty of room. The model here grows from one resource to three: compute, memory and network. It shows which one breaks first and how early, and leads to a redline that watches all of them. Game theory, asking a different question, finds the same kind of cliff near saturation." />
+  <meta name="author" content="Yuriy Polyulya" />
+  <meta property="og:type" content="article" />
+
+  <title>Multi-Resource Capacity and the Price of Anarchy - Mindset Footprint</title>
+
+  <link rel="canonical" href="https:&#x2F;&#x2F;e-mindset.space&#x2F;blog&#x2F;no-safe-number-part3-bottleneck-moves&#x2F;" />
+  <link rel="stylesheet" type="text/css" href="https://e-mindset.space/css/main.css?h=57562f106257" />
+  <link rel="apple-touch-icon" sizes="180x180" href="https://e-mindset.space/icon/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="32x32" href="https://e-mindset.space/icon/favicon-32x32.png" />
+  <link rel="icon" type="image/png" sizes="16x16" href="https://e-mindset.space/icon/favicon-16x16.png" />
+  <link rel="manifest" href="https://e-mindset.space/icon/site.webmanifest" />
+
+  
+
+    <!-- Cookie Consent by TermsFeed https://www.TermsFeed.com -->
+    <script type="text/javascript" src="https://e-mindset.space/js/cookie-consent-code.js" charset="UTF-8"></script>
+    <script type="text/javascript" charset="UTF-8">
+      document.addEventListener('DOMContentLoaded', function () {
+        cookieconsent.run({
+          "notice_banner_type":"simple",
+          "consent_type":"express",
+          "palette":"light",
+          "language":"en",
+          "page_load_consent_levels":["strictly-necessary"],
+          "notice_banner_reject_button_hide":false,
+          "preferences_center_close_button_hide":false,
+          "page_refresh_confirmation_buttons":false,
+          "website_name":"https://e-mindset.space/"
+        });
+      });
+    </script>
+
+    <!-- Google Analytics -->
+        <script type="text/plain" data-cookie-consent="tracking" async src="https://www.googletagmanager.com/gtag/js?id=G-X0M5X84BLR"></script>
+        <script type="text/plain" data-cookie-consent="tracking">
+            window.dataLayer = window.dataLayer || [];
+            function gtag(){dataLayer.push(arguments);}
+            gtag('js', new Date());
+
+            gtag('config', 'G-X0M5X84BLR');
+        </script>
+    <!-- end of Google Analytics-->
+
+    <noscript>Free cookie consent management tool by <a href="https://www.termsfeed.com/">TermsFeed Generator</a></noscript>
+  
+
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.3.0/css/all.min.css" />
+
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.27/dist/katex.min.css" integrity="sha384-Pu5+C18nP5dwykLJOhd2U4Xen7rjScHN/qusop27hdd2drI+lL5KvX7YntvT8yew" crossorigin="anonymous">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.27/dist/katex.min.js" integrity="sha384-2B8pfmZZ6JlVoScJm/5hQfNS2TI/6hPqDZInzzPc8oHpN5SgeNOf4LzREO6p5YtZ" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.27/dist/contrib/auto-render.min.js" integrity="sha384-hCXGrW6PitJEwbkoStFjeJxv+fSOOQKOPbJxSfM6G5sWZjAyWhXiTIIAmQqnlLlh" crossorigin="anonymous" onload="renderMathInElement(document.body, { strict: true });"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.27/dist/contrib/mathtex-script-type.min.js" integrity="sha384-sg4gBRJTqTCyzYbB7e72xGs3dA2LK994XRZS6urZW6Uh6Mu3j2JJ3YG2s9HALO8U" crossorigin="anonymous"></script>
+
+
+  <script src="https://cdn.jsdelivr.net/npm/feather-icons/dist/feather.min.js"></script>
+
+  <script type="module">
+    import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11.9.0/dist/mermaid.esm.min.mjs";
+
+    function getCSSVariable(variable, fallback) {
+      if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+        return getComputedStyle(document.documentElement).getPropertyValue(variable).trim() || fallback;
+      }
+      return fallback;
+    };
+
+    mermaid.initialize({
+      startOnLoad: false,
+      theme: 'base',
+      themeVariables: {
+        primaryColor: getCSSVariable('--mermaid-primary-color', '#ffffff'),
+        primaryTextColor: getCSSVariable('--mermaid-primary-text-color', '#1f2937'),
+        primaryBorderColor: getCSSVariable('--mermaid-primary-border-color', '#374151'),
+        lineColor: getCSSVariable('--mermaid-line-color', '#4b5563'),
+        secondaryColor: getCSSVariable('--mermaid-secondary-color', '#f8f6f4'),
+        secondaryTextColor: getCSSVariable('--mermaid-secondary-text-color', '#1f2937'),
+        secondaryBorderColor: getCSSVariable('--mermaid-secondary-border-color', '#6b7280'),
+        tertiaryColor: getCSSVariable('--mermaid-tertiary-color', '#fdfcfb'),
+        tertiaryTextColor: getCSSVariable('--mermaid-tertiary-text-color', '#374151'),
+        tertiaryBorderColor: getCSSVariable('--mermaid-tertiary-border-color', '#9ca3af'),
+        edgeLabelBackground: getCSSVariable('--mermaid-edge-label-background', '#ffffff'),
+        edgeLabelColor: getCSSVariable('--mermaid-edge-label-color', '#374151'),
+        clusterBkg: 'transparent',
+        clusterBorder: '#6b7280',
+        titleColor: '#1f2937',
+        nodeTextColor: '#1f2937',
+        actorBkg: '#ffffff',
+        actorBorder: '#1f2937',
+        actorTextColor: '#1f2937',
+        actorLineColor: '#9ca3af',
+        signalColor: '#374151',
+        signalTextColor: '#1f2937',
+        labelBoxBkgColor: '#ffffff',
+        labelBoxBorderColor: '#374151',
+        noteBkgColor: '#fdfcfb',
+        noteBorderColor: '#6b7280',
+        noteTextColor: '#374151',
+        activationBkgColor: '#f8f6f4',
+        activationBorderColor: '#374151',
+        sectionBkgColor: '#f8f6f4',
+        altSectionBkgColor: '#ffffff',
+        taskBkgColor: '#f8f6f4',
+        taskBorderColor: '#6b7280',
+        taskTextColor: '#1f2937',
+        doneTaskBkgColor: '#ffffff',
+        doneTaskBorderColor: '#6b7280',
+        activeTaskBkgColor: '#f3f0ff',
+        activeTaskBorderColor: '#7c3aed',
+        critBkgColor: '#ddd6fe',
+        critBorderColor: '#7c3aed',
+        todayLineColor: '#7c3aed',
+        gridColor: '#e8e5e1',
+        fontSize: '13px',
+        fontFamily: '"IBM Plex Mono", "Hack", ui-monospace, Menlo, monospace'
+      },
+      flowchart: {
+        padding: 8,
+        nodeSpacing: 40,
+        rankSpacing: 40,
+        curve: 'basis',
+        wrappingWidth: 280
+      },
+      sequence: {
+        actorFontFamily: '"IBM Plex Mono", "Hack", ui-monospace, Menlo, monospace',
+        noteFontFamily: '"IBM Plex Mono", "Hack", ui-monospace, Menlo, monospace',
+        messageFontFamily: '"IBM Plex Mono", "Hack", ui-monospace, Menlo, monospace',
+        diagramMarginX: 8,
+        diagramMarginY: 8,
+        actorMargin: 40,
+        boxMargin: 8,
+        boxTextMargin: 4,
+        noteMargin: 8,
+        messageMargin: 30
+      },
+      gantt: {
+        titleTopMargin: 15,
+        barHeight: 18,
+        barGap: 3,
+        topPadding: 40,
+        leftPadding: 60,
+        gridLineStartPadding: 30,
+        fontSize: 12
+      }
+    });
+    // Render after the site fonts load, so Mermaid sizes every box with the font it draws in.
+    // Diagrams fit the column; a click opens the drawing at full size in a scrollable viewer.
+    (document.fonts ? Promise.all(['400 13px "IBM Plex Mono"', '600 13px "IBM Plex Mono"'].map((f) => document.fonts.load(f))).then(() => document.fonts.ready) : Promise.resolve()).then(() => mermaid.run()).then(() => {
+      const viewer = document.createElement('dialog');
+      viewer.className = 'diagram-viewer';
+      viewer.innerHTML = '<button type="button" class="diagram-viewer-close" aria-label="Close diagram">Close</button><div class="diagram-viewer-sheet mermaid"></div>';
+      document.body.appendChild(viewer);
+      const sheet = viewer.querySelector('.diagram-viewer-sheet');
+      viewer.querySelector('.diagram-viewer-close').addEventListener('click', () => viewer.close());
+      viewer.addEventListener('click', (e) => { if (e.target === viewer) viewer.close(); });
+      viewer.addEventListener('close', () => { sheet.replaceChildren(); });
+      document.querySelectorAll('.mermaid').forEach((box) => {
+        const svg = box.querySelector('svg');
+        if (!svg) return;
+        box.classList.add('is-zoomable');
+        box.setAttribute('tabindex', '0');
+        box.setAttribute('role', 'button');
+        box.setAttribute('aria-label', 'Open diagram full size');
+        const open = () => {
+          const copy = svg.cloneNode(true);
+          const w = svg.viewBox && svg.viewBox.baseVal ? svg.viewBox.baseVal.width : 0;
+          copy.style.maxWidth = 'none';
+          if (w) copy.style.width = Math.round(w) + 'px';
+          sheet.replaceChildren(copy);
+          viewer.showModal();
+        };
+        box.addEventListener('click', open);
+        box.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
+      });
+    });
+  </script>
+
+</head>
+<body>
+  <header id="site-nav">
+    <nav aria-label="Main navigation">
+        <ul>
+            <li>
+                <a href="https://e-mindset.space/" aria-current="page">
+                    <span class="nav-text">Blog</span>
+                </a>
+            </li>
+            <li>
+                <a href="https://github.com/immediatus/immediatus.github.io/discussions" target="_blank" rel="noopener">
+                    <span class="nav-text">Discussions</span><span class="nav-ext" aria-label="(opens on GitHub)">↗</span>
+                </a>
+            </li>
+            <li>
+                <a href="https://e-mindset.space/about">
+                    <span class="nav-text">About</span>
+                </a>
+            </li>
+        </ul>
+        <div id="cookies-preferences">
+            <a href="#" id="open_preferences_center" aria-label="Cookie preferences">
+                <i data-feather="settings" class="ico"></i>
+            </a>
+        </div>
+    </nav>
+</header>
+<div id="main" class="container">
+    
+<header class="post-header">
+  <h1>Multi-Resource Capacity and the Price of Anarchy</h1>
+
+  <div class="post-meta"><time class="post-issued" datetime="2026-08-09" pubdate>09 Aug 2026</time><span class="post-revised" title="Revised 22 Dec 2026"><svg class="rev-mark" viewBox="0 0 20 18" width="13" height="12" aria-hidden="true" focusable="false"><path d="M10 1.5 18.5 16.5 1.5 16.5Z"/></svg><span class="visually-hidden">Revised </span><time datetime="2026-12-22">22 Dec 2026</time></span><span class="meta-separator" aria-hidden="true">•</span><span class="post-author">Yuriy Polyulya</span>
+  </div>
+
+  <div class="post-links">
+    
+    
+        
+        
+          <div class="post-tags">
+              <a class="tag" href="https://e-mindset.space/tags/distributed-systems/">#distributed-systems</a>
+              <a class="tag" href="https://e-mindset.space/tags/capacity-planning/">#capacity-planning</a>
+              <a class="tag" href="https://e-mindset.space/tags/queueing-theory/">#queueing-theory</a>
+              <a class="tag" href="https://e-mindset.space/tags/game-theory/">#game-theory</a>
+          </div>
+        
+
+  </div>
+</header>
+
+
+
+
+
+
+
+
+
+
+<h2 id="when-the-alert-fires-after-the-failure">When the Alert Fires After the Failure</h2>
+<p>A 2025 empirical study examined 156 high-severity incidents on a hyperscale LLM-serving platform. Its labels agree closely across raters, with Cohen’s <script type="math/tex">\kappa \approx 0.89</script>
+, and its three months of quantitative analysis rest on a taxonomy built from a year of operational experience <a href="#ref-1" class="cite-ref" data-def="Ranganathan, B., Zhang, M. & Wu, K. (2025). Enhancing reliability in AI inference services: An empirical study on real production incidents" aria-label="Ranganathan, B., Zhang, M. & Wu, K. (2025). Enhancing reliability in AI inference services: An empirical study on real production incidents">[1]</a>. Inference-engine failures make up about 60% of the incidents, and within that category timeouts and resource exhaustion together outweigh outright crashes. The study also reports monitoring gaps that let requests keep flowing to an engine that could no longer serve them, and observability gaps that delayed detection. Read against this series, that is the generic shape of a system that watches one signal while a different resource runs out. Usage looks normal until it breaks, and the alert fires after the failure. The shape belongs to dashboards of this kind in general, beyond any one platform. This post shows it happening in this series’ specimen, with numbers attached.</p>
+<p><a href="https://e-mindset.space/blog/no-safe-number-part1-blood-oath/">The Newsvendor Problem Under a Heavy Tail</a> named this gap in its own terms. <em>“The case study’s 32-slot pool is already a mild simplification here: what actually binds is VRAM, and duration is a proxy for VRAM occupancy: accurate in this case because a generation never releases any of its KV cache early, so time-in-slot and time-holding-memory are the same clock… the vector-valued generalization that vocabulary would need (‘heavy’ as more than a scalar, the binding resource shifting depending on what else runs concurrently) is a real gap.”</em> This post closes that gap.</p>
+<p>The redline of Definition 2 in <a href="https://e-mindset.space/blog/no-safe-number-part2-provisioning-window/#def-2">The Phase MAPE-K Usually Skips</a> watches one gauge: <script type="math/tex">H(t)</script>
+, headroom against VRAM. It is correct, and that post verified it against real numbers at length. It is also scoped to a pool where VRAM is the only resource that can run out, on a single node with one machine to watch. A disaggregated architecture splits what used to be one node’s job into two phases on separate hardware. That split creates resources that never existed separately in Definition 2’s world: GPU compute, spent entirely on the prefill pass, and network bandwidth, spent moving the KV cache between the two machines. VRAM still matters. The decode node needs it watched, and this post still watches it, now with real numbers behind it. Definition 2 has no way to see the other two. Its threshold is fine, and the resource in trouble was never wired to its gauge.</p>
+<p><strong>The specimen, extended.</strong> The pool, the reasoning-trace workload and the <script type="math/tex">\alpha=2.2</script>
+ tail stay the same. They are reinterpreted through the architecture production LLM serving has converged on, disaggregated prefill/decode <a href="#ref-2" class="cite-ref" data-def="Patel, P., Choukse, E., Zhang, C., Shah, A., Goiri, Í., Maleki, S. & Bianchini, R. (2024). Splitwise: Efficient Generative LLM Inference Using Phase Splitting" aria-label="Patel, P., Choukse, E., Zhang, C., Shah, A., Goiri, Í., Maleki, S. & Bianchini, R. (2024). Splitwise: Efficient Generative LLM Inference Using Phase Splitting">[2]</a>. The two phases of generation run on separate machines, where one node used to run both. <em>Prefill</em> processes the input prompt in a single compute-bound pass. <em>Decode</em> generates output tokens one at a time, bound more by memory bandwidth than by compute. Once the prompt pass finishes, the KV cache built during prefill is physically transferred to a decode node. This is the locality lock of <a href="https://e-mindset.space/blog/no-safe-number-part1-blood-oath/#def-1">The Newsvendor Problem Under a Heavy Tail</a> (Definition 1, property 3), an old mechanism. Disaggregation <em>deliberately pays</em> the cross-link relocation cost that discussion calls categorically expensive. In exchange it scales two resources independently: prefill’s GPU compute, and decode’s memory, which holds the KV cache resident for as long as generation runs. A third resource, the network link between them, is one neither phase needed alone.</p>
+<p>Splitwise’s characterization of real Azure inference traces gives two service profiles to instantiate against. A coding service has a median prompt of 1,500 tokens and a median output of 13 tokens. A conversation service has a median prompt of 1,020 tokens and a median output of 129. In both, prompts are longer than outputs, the opposite of what “heavy” meant in <a href="https://e-mindset.space/blog/no-safe-number-part1-blood-oath/">The Newsvendor Problem Under a Heavy Tail</a> and <a href="https://e-mindset.space/blog/no-safe-number-part2-provisioning-window/">The Phase MAPE-K Usually Skips</a>, where duration was purely an output-generation quantity. The same paper measures the ratio that justifies putting the phases on different hardware at all. For BLOOM-176B, a 1,500-token prompt phase takes the same wall-clock time as a 6-token output phase, roughly 250 input tokens of prefill compute per output token of decode compute. Prefill and decode are different costs, at a 250:1 ratio. That is why a VRAM-headroom gauge scoped to decode-phase occupancy says nothing about prefill-phase GPU pressure building on a different machine.</p>
+<p><span id="def-4a"></span></p>
+<details>
+<summary>Definition 4a (Multi-Resource Achievable Region): each resource keeps its own separable frontier, and only the demotion decision is shared</summary>
+<p><strong>Definition 4a</strong> (Multi-Resource Achievable Region). Given resources <script type="math/tex">r \in \{\text{GPU}, \text{mem}, \text{I/O}\}</script>
+, each with its own reserved margin <script type="math/tex">H_{\min}^r</script>
+, its own arrival process <script type="math/tex">G_r</script>
+ for additional demand during a bridging window, and its own underage/overage cost pair <script type="math/tex">(C_u^r, C_o^r)</script>
+, each resource has its own achievable region. That region has the same two-cost frontier shape as Definition 2a of <a href="https://e-mindset.space/blog/no-safe-number-part2-provisioning-window/#def-2a">The Phase MAPE-K Usually Skips</a>, reconstructed per resource with nothing carried over by analogy. These regions are separable: reserving margin on one resource consumes none of another’s budget. There is no joint frontier across resources in the sense that Definition 0 of <a href="https://e-mindset.space/blog/no-safe-number-part1-blood-oath/#def-0">The Newsvendor Problem Under a Heavy Tail</a> and Definition 2a are frontiers within a single resource. The demotion decision is inseparable. A single admitted task typically holds all three resources for its entire lifetime, so demoting it releases pressure on all three at once. The coupling this post has to formalize lives in that shared decision, while the cost structures stay separate.</p>
+</details>
+<blockquote>
+<p>The distinction matters. If the resources traded off against each other, with more GPU margin costing memory margin, this would be a single joint optimization problem, and the framing of Dominant Resource Fairness <a href="#ref-3" class="cite-ref" data-def="Ghodsi, A., Zaharia, M., Hindman, B., Konwinski, A., Shenker, S. & Stoica, I. (2011). Dominant Resource Fairness: Fair Allocation of Multiple Resource Types" aria-label="Ghodsi, A., Zaharia, M., Hindman, B., Konwinski, A., Shenker, S. & Stoica, I. (2011). Dominant Resource Fairness: Fair Allocation of Multiple Resource Types">[3]</a>, a fair <em>share</em> of a <em>pooled</em> set of resources, would be the natural fit. They never trade off, because VRAM headroom and GPU-compute headroom come from physically separate budgets on physically separate machines. What DRF’s framing contributes to this post is narrower: a way to <em>compare</em> unlike quantities, a GPU-slot count against a memory-byte count against a network-Mbps figure, on one common scale with no shared pool to allocate. With it, “which resource is closest to its own limit” becomes a well-posed question. Definition 4, later, states that comparison exactly.</p>
+</blockquote>
+<h2 id="what-a-genuinely-heavy-task-actually-costs">What a Genuinely Heavy Task Actually Costs</h2>
+<p>Turning output-token counts into a memory-headroom threat needs a real per-token cost. Llama-2-70B has 80 layers, hidden size 8,192, 64 attention heads and 8 key-value heads via grouped-query attention, a published model configuration <a href="#ref-4" class="cite-ref" data-def="Touvron, H. et al. (2023). Llama 2: Open Foundation and Fine-Tuned Chat Models" aria-label="Touvron, H. et al. (2023). Llama 2: Open Foundation and Fine-Tuned Chat Models">[4]</a>. Its KV cache costs <script type="math/tex">2 \times L \times n_{kv} \times d_{\text{head}} \times 2\text{ bytes (fp16)} = 327{,}680\text{ bytes} = 320</script>
+ KiB per token, straight from the architecture. That is a binary figure, exactly <script type="math/tex">320\times2^{10}</script>
+ bytes, and the post applies the same GiB-versus-GB care to its own arithmetic that it applies to the A100’s spec below. Applied to Splitwise’s two profiles, the coding service’s 1,513-token full context costs 496 MB of resident KV cache per sequence at peak, and the conversation service’s 1,149 tokens cost 377 MB. The capacity these have to fit into is smaller than the raw HBM total, because the model’s weights occupy most of it first. Llama-2-70B’s 70 billion parameters at fp16 need 140 GB just to reside in memory, 70<script type="math/tex">\times10^9</script>
+ parameters times 2 bytes, a decimal figure with no ambiguity in it. The GPU side needs the byte-level care <a href="https://e-mindset.space/blog/no-safe-number-part1-blood-oath/">The Newsvendor Problem Under a Heavy Tail</a> applies elsewhere. NVIDIA’s “40GB” A100 is a binary figure, 40 GiB, which is <script type="math/tex">40 \times 2^{30} = 42.95</script>
+GB decimal (the card reports 40,960 MiB). Next to a decimal parameter count, a reader would default to 40 GB decimal. Treating “40” as sharing the weight figure’s base is the kind of unit mismatch this series has caught in itself before. On one consistent decimal basis, 4<script type="math/tex">\times</script>
+42.95GB <script type="math/tex">\approx</script>
+171.8GB total, minus the 140GB weight footprint, leaves <strong>31.80GB</strong> for KV cache, optimistically ignoring activation memory. Against that 31.80GB, which is neither 80 nor a naively subtracted 20, the pool holds roughly 64 to 84 concurrent <em>ordinary</em> sequences before memory runs out, well ahead of GPU compute. The word ordinary carries the sentence: 496 MB and 377 MB are Splitwise’s real medians, and they describe traffic this series has never been about.</p>
+<p><script type="math/tex">E[S_{\text{prefill}}]</script>
+ needs its own holding-time estimate, the way Definition 2a needed <script type="math/tex">E[S_h]=300</script>
+s for decode. A real, if dated, single-request benchmark runs Llama-2-70B on 4<script type="math/tex">\times</script>
+A100 40GB with version 0.9.4 of HuggingFace’s text-generation-inference server <a href="#ref-5" class="cite-ref" data-def="TrueFoundry (2024). Benchmarking Llama-2-70B" aria-label="TrueFoundry (2024). Benchmarking Llama-2-70B">[5]</a>. A 50-input, 500-output-token request completes in 33 seconds for a single user. That gives a decode rate of roughly 15.15 tokens/second, with almost no prefill component mixed in. The estimate chains three approximations. The first is this decode rate, from a 2024 serving stack that predates later optimizations. The second is the 250:1 prefill-to-decode compute ratio, measured on BLOOM-176B, a different and larger model, and applied here as an order-of-magnitude architectural argument. The third is a representative prefill length, borrowed from Splitwise’s conversation-service median of 1,020 tokens. The result is <script type="math/tex">0.264</script>
+ms per input token via the 250:1 ratio, so <script type="math/tex">E[S_{\text{prefill}}] \approx 0.27</script>
+s for a 1,020-token prompt, three orders of magnitude shorter than decode’s 300s. That gap is the quantitative reason prefill and decode were worth separating onto different hardware in the first place.</p>
+<p><em>One tension remains.</em> <script type="math/tex">E[S_h]=300</script>
+s is a slot-holding duration, and Splitwise’s 129-token median is a per-call token count. Treating them as interchangeable, as if a task’s occupancy time equals its token count divided by a decode rate, assumes the occupancy is continuous token generation with no idle time folded in. That is a checkable modeling choice this post has to defend itself. A July 2026 paper on agentic scheduling studies an adjacent problem <a href="#ref-6" class="cite-ref" data-def="Wang, J., Lin, K., Zhang, K., Han, J., Wei, X., Shen, S., Fang, C., Yu, W., Chen, R. & Chen, H. (2026). SMetric: Rethink LLM Scheduling for Serving Agents with Balanced Session-centric Scheduling" aria-label="Wang, J., Lin, K., Zhang, K., Han, J., Wei, X., Shen, S., Fang, C., Yu, W., Chen, R. & Chen, H. (2026). SMetric: Rethink LLM Scheduling for Serving Agents with Balanced Session-centric Scheduling">[6]</a>. Wang and nine coauthors build a scheduling metric around KV-cache-locality load imbalance in agentic serving, evaluated on real-world traces. Schedulers that over-prioritize cache affinity route too many sessions onto too few instances while others sit idle. That is evidence session-centric agentic serving is under careful 2026 study. It says nothing about whether <script type="math/tex">E[S_h]</script>
+ represents continuous decode or a longer session with idle gaps, so this post answers that question without another paper’s authority.</p>
+<blockquote>
+<p><strong>Design Guardrail.</strong> This post resolves the ambiguity toward continuous decode, a modeling choice that no citation proves.</p>
+</blockquote>
+<p><strong>Why the obvious textual support is weaker than it looks.</strong> <a href="https://e-mindset.space/blog/no-safe-number-part1-blood-oath/">The Newsvendor Problem Under a Heavy Tail</a> describes the reasoning trace’s KV cache as <em>“built incrementally, one token at a time, as the reasoning trace grows”</em>. That says <em>how</em> the cache accumulates whenever generation happens. It says nothing about whether anything else happens in between. A session with idle gaps still builds its cache “one token at a time” during each burst, so the quote cannot distinguish continuous decode from a longer, gappier session.</p>
+<p><strong>The real basis for the choice is narrower.</strong> Blood Oath, as <a href="https://e-mindset.space/blog/no-safe-number-part1-blood-oath/">The Newsvendor Problem Under a Heavy Tail</a> built it, is a single non-preemptible generation. It has no orchestrated multi-step agent loop and no tool calls in between. That workload differs from the session-centric agentic case the cited paper studies, so the paper settles nothing in this post’s favor.</p>
+<p><strong>The resulting number.</strong> At 15.15 tokens/second, 300 seconds of continuous decode is <script type="math/tex">300 \times 500/33 \approx 4{,}545</script>
+ output tokens. Splitwise’s 129 describes ordinary traffic, the population this series has never been about. Paired with the conversation profile’s 1,020-token prompt, the heavy task’s resident context peaks at <script type="math/tex">1{,}020+4{,}545=5{,}565</script>
+ tokens: <script type="math/tex">5{,}565 \times 320\text{KiB} \approx 1.824</script>
+GB, roughly five times the 377 MB an ordinary request needs. A task this series calls “heavy” holds about five times the context of an ordinary one, which is what heavy was defined to mean.</p>
+<p>One caveat remains. A deployment running a session-structured agentic workload, with meaningful idle time between generation bursts, matches the pattern the cited paper’s production study is built around. It would need a smaller footprint than this derivation gives, closer to Splitwise’s raw median. It should re-derive the number against its own measured idle-time fraction before reusing either this post’s 1.824 GB or Splitwise’s 377 MB.</p>
+<h2 id="not-every-resource-sediments-the-same-way">Not Every Resource Sediments the Same Way</h2>
+<p>The obvious next move is to copy the Sedimentation Threshold of <a href="https://e-mindset.space/blog/no-safe-number-part2-provisioning-window/#prop-1">The Phase MAPE-K Usually Skips</a> three times: <script type="math/tex">\rho_r = \lambda_r \cdot E[S_r] \geq C_r</script>
+ for <script type="math/tex">r \in \{\text{GPU}, \text{mem}, \text{I/O}\}</script>
+, the same removed-face framing, one instance per resource. Checked against this specimen’s numbers before writing it that way, the obvious move turns out to be wrong for two of the three resources, and wrong in a way worse than imprecision.</p>
+<p><span id="prop-4"></span></p>
+<details>
+<summary>Proposition 2 (Vector Sedimentation): Little's Law generalizes to occupancy resources: exactly for a constant holding quantity, and via H=λG for a quantity that accumulates with age, and does not generalize to throughput resources by substitution alone</summary>
+<p><strong>Proposition 2</strong> (Vector Sedimentation). Take a resource <script type="math/tex">r</script>
+ where “heavy” means <em>long residency</em>: a task holds <script type="math/tex">r</script>
+ for its entire holding time <script type="math/tex">S_r</script>
+. The expected aggregate occupancy is <script type="math/tex">\rho_r = \lambda_r \cdot E[M_r] \cdot E[S_r] \geq C_r</script>
+, where <script type="math/tex">E[M_r]</script>
+ is the expected quantity of <script type="math/tex">r</script>
+ a task holds at a random point in its own residency. It is a time-averaged, per-task figure in units of <script type="math/tex">r</script>
+ (as opposed to <script type="math/tex">r</script>
+ per second). The <script type="math/tex">E[S_r]</script>
+ factor converts that per-task average into an aggregate, fleet-wide occupancy, the same role <script type="math/tex">E[S_r]</script>
+ played in the Sedimentation Threshold’s <script type="math/tex">\rho = \lambda \cdot E[S]</script>
+. Past this threshold, <script type="math/tex">r</script>
+ alone, in expectation, can exhaust itself regardless of the other resources’ state, the same removed-face exclusion the Sedimentation Threshold established, now per resource. <script type="math/tex">E[M_r]</script>
+ itself splits into two structurally different cases, and treating them as one is where a generalization like this most easily goes wrong:</p>
+<ul>
+<li><strong>Constant occupancy.</strong> A task that reserves a fixed quantity <script type="math/tex">m</script>
+ of <script type="math/tex">r</script>
+ at admission and holds exactly <script type="math/tex">m</script>
+ until departure gives <script type="math/tex">E[M_r] = m</script>
+. Then <script type="math/tex">\rho_r = \lambda_r \cdot m \cdot E[S_r]</script>
+ reduces to the Sedimentation Threshold’s formula directly, with no dependence on the shape of <script type="math/tex">S_r</script>
+’s distribution beyond its mean.</li>
+<li><strong>Accumulating occupancy.</strong> A task whose held quantity grows with age <script type="math/tex">a</script>
+ during residency, <script type="math/tex">m(a)</script>
+, needs the exact generalization of Little’s Law to accumulated cost, <script type="math/tex">H = \lambda G</script>
+ <a href="#ref-7" class="cite-ref" data-def="Glynn, P.W. & Whitt, W. (1989). Extensions of the Queueing Relations L=λW and H=λG" aria-label="Glynn, P.W. & Whitt, W. (1989). Extensions of the Queueing Relations L=λW and H=λG">[7]</a>:</li>
+</ul>
+<script type="math/tex;mode=display">E[M_r] = E\left[\int_0^{S_r} m(a)\,da\right] / E[S_r], \qquad \rho_r = \lambda_r \cdot E\left[\int_0^{S_r} m(a)\,da\right]</script>
+<p>Decode’s KV cache is this case. It is prompt tokens resident from handoff plus output tokens accumulating one at a time, exactly as <a href="https://e-mindset.space/blog/no-safe-number-part1-blood-oath/">The Newsvendor Problem Under a Heavy Tail</a> described it. That is far from a fixed quantity held for the entire holding time.</p>
+<p><strong>For a fixed component <script type="math/tex">P</script>
+ present from admission plus a component growing linearly at rate <script type="math/tex">\sigma</script>
+:</strong></p>
+<script type="math/tex;mode=display">\rho_r = \lambda_r\left(P \cdot E[S_r] + \sigma \cdot \dfrac{E[S_r^2]}{2}\right)</script>
+<p>where:</p>
+<ul>
+<li><script type="math/tex">m(a)</script>
+: the quantity of <script type="math/tex">r</script>
+ held at age <script type="math/tex">a</script>
+ into residency</li>
+<li><script type="math/tex">P</script>
+: the fixed component present from admission</li>
+<li><script type="math/tex">\sigma</script>
+: the growth rate of the accumulating component</li>
+<li><script type="math/tex">E[S_r^2]</script>
+: the <em>second</em> moment of holding time, as distinct from a snapshot at the mean</li>
+</ul>
+<blockquote>
+<p><strong>Design Guardrail.</strong> Substituting <script type="math/tex">(E[S_r])^2</script>
+ for <script type="math/tex">E[S_r^2]/2</script>
+ is exact only when the coefficient of variation of <script type="math/tex">S_r</script>
+ is exactly 1, as for the exponential distribution. Making that substitution silently reintroduces the light-tailed assumption this series exists to break.</p>
+</blockquote>
+<p><strong>The domain this formula needs, stated up front for a reader plugging in a different tail.</strong> For <script type="math/tex">S_r</script>
+ Pareto<script type="math/tex">(x_m, \alpha)</script>
+, the <script type="math/tex">k</script>
+-th moment exists only for <script type="math/tex">\alpha > k</script>
+, so <script type="math/tex">E[S_r^2] = \alpha x_m^2/(\alpha-2)</script>
+ is finite only for <script type="math/tex">\alpha > 2</script>
+. This specimen’s <script type="math/tex">\alpha=2.2</script>
+ clears that bar, narrowly. A deployment with a heavier measured tail, <script type="math/tex">\alpha \leq 2</script>
+, finds that <script type="math/tex">\rho_r</script>
+ itself diverges. The number is undefined and no bigger buffer reaches it, because the accumulating-occupancy quantity has no finite expectation to aggregate. A team that measures its own <script type="math/tex">\alpha</script>
+ below 2 should treat this whole generalization as inapplicable.</p>
+<p><strong>Why “diverges” is beyond the reach of a sturdier statistic.</strong> <script type="math/tex">\rho_r</script>
+ is the long-run <em>mean</em> occupancy of <script type="math/tex">H=\lambda G</script>
+, the average itself. For <script type="math/tex">1<\alpha\leq 2</script>
+ the mean holding time <script type="math/tex">E[S_r]</script>
+ is still finite, so the accumulating-occupancy process does settle into a stationary distribution. Under Poisson arrivals the number of resident tasks is Poisson with mean <script type="math/tex">\lambda E[S_r]</script>
+, and each resident task’s age follows the equilibrium density <script type="math/tex">P(S_r>a)/E[S_r]</script>
+. That distribution exists, and its mean is what diverges. The tail of stationary memory decays like a power law with index <script type="math/tex">\alpha-1\leq 1</script>
+, so a sample mean over a longer measurement window keeps climbing and never settles. No margin computed from the mean exists. Percentiles of the stationary distribution do exist, and a percentile-based sizing rule returns a finite number, but it routes around nothing. With a tail index at or below 1, the expected overshoot past any percentile is itself infinite, and each additional nine of coverage multiplies the required margin by roughly <script type="math/tex">10^{1/(\alpha-1)}</script>
+, tenfold or more. A long-running task also holds its growing footprint for a long stretch, which keeps the process correlated across long time spans, so a percentile measured over any finite window converges slowly.</p>
+<p><strong>The only valid response changes which distribution is in play.</strong> A hard, enforced ceiling on <script type="math/tex">S_r</script>
+ truncates the tail. The bounded distribution then has a finite second moment by construction, which restores a finite <script type="math/tex">\rho_r</script>
+ and a tail light enough to size against. It has to be the right kind of ceiling. An absolute task timeout is a kill, and Blood Oath’s execution-immortality property rules that out directly: <em>“once admitted, a task cannot be preempted, yielded, or retried”</em> (Definition 1, property 2). A context-length cap avoids that problem, because it limits how much a task <em>could ever generate</em> and never intervenes against one that is running. Once a reasoning trace reaches the model’s maximum context window, there is no room left to decode into. <script type="math/tex">L</script>
+ is reached because the model runs out of space, with nothing evicted. That is the only truncation mechanism this post can use without contradicting the property the series is built on, and no capacity <script type="math/tex">C_r</script>
+ or reserved margin <script type="math/tex">H_{\min}^r</script>
+ can substitute for it.</p>
+<details class="proof">
+<summary>Mathematical proof: the truncated second moment, closed form</summary>
+<p>For <script type="math/tex">S_r</script>
+ truncated to a hard ceiling <script type="math/tex">L</script>
+, the Pareto density is renormalized over <script type="math/tex">[x_m, L]</script>
+ in place of <script type="math/tex">[x_m,\infty)</script>
+. The second moment is</p>
+<script type="math/tex;mode=display">E[S_{\text{trunc}}^2] = \frac{\dfrac{\alpha}{\alpha-2}\left(x_m^2 - x_m^{\alpha} L^{2-\alpha}\right)}{1-(x_m/L)^{\alpha}}</script>
+<p>finite for <em>every</em> <script type="math/tex">\alpha</script>
+, including every <script type="math/tex">\alpha \leq 2</script>
+ the untruncated formula excludes, since a bounded random variable’s second moment cannot diverge once <script type="math/tex">L</script>
+ is finite. The displayed expression is a separate, narrower claim. It is a <script type="math/tex">0/0</script>
+ indeterminate form at exactly <script type="math/tex">\alpha=2</script>
+, since <script type="math/tex">\alpha-2\to0</script>
+ in the denominator while <script type="math/tex">x_m^2-x_m^{\alpha}L^{2-\alpha}\to x_m^2-x_m^2=0</script>
+ in the same numerator factor. The limit exists and is finite: <script type="math/tex">\lim_{\alpha\to2}E[S_{\text{trunc}}^2] = 2x_m^2\ln(L/x_m)/(1-(x_m/L)^2)</script>
+, which L’Hôpital’s rule on the <script type="math/tex">\alpha/(\alpha-2)</script>
+ factor confirms. A team whose measured <script type="math/tex">\alpha</script>
+ lands on exactly 2 needs that separate closed form, because the displayed one divides by zero there as written. The expression also recovers the untruncated result as <script type="math/tex">L\to\infty</script>
+ whenever <script type="math/tex">\alpha>2</script>
+: <script type="math/tex">x_m^{\alpha}L^{2-\alpha}\to0</script>
+ and <script type="math/tex">(x_m/L)^{\alpha}\to0</script>
+, leaving <script type="math/tex">\alpha x_m^2/(\alpha-2)</script>
+.</p>
+</details>
+<p>With truncation, this post’s <script type="math/tex">\rho_r</script>
+ is the same formula with <script type="math/tex">S_r</script>
+’s support corrected to what a real deployment enforces. A team that has imposed a real ceiling <script type="math/tex">L</script>
+ should plug this expression into <script type="math/tex">\rho_r = \lambda_r\left(P\cdot E[S_r] + \sigma \cdot E[S_{\text{trunc}}^2]/2\right)</script>
+ and stop treating the <script type="math/tex">\alpha\leq2</script>
+ case as unrecoverable. The queueing derivation stays exact, with no heuristic standing in, once it is applied to the distribution the deployment actually runs.</p>
+<p>For a resource where “heavy” means <em>fast, repeated cycling</em>, a task acquires and releases <script type="math/tex">r</script>
+ in a small fraction of its total lifetime. Prefill acquires GPU compute for a single short pass, and the KV-cache handoff acquires network bandwidth for a single short transfer. Occupancy is then bounded by construction: <script type="math/tex">E[S_r]</script>
+ is too small, at the arrival rates this specimen produces, for <script type="math/tex">\rho_r</script>
+ to approach any physically plausible <script type="math/tex">C_r</script>
+. If such a resource threatens to exhaust, it does so through aggregate throughput saturation, total work requested per second exceeding the resource’s rate capacity. That is a structurally different claim, and substituting into the same formula cannot reach it, so the throughput check below takes it up.</p>
+</details>
+<blockquote>
+<p>“Heavy” meant one thing in <a href="https://e-mindset.space/blog/no-safe-number-part1-blood-oath/">The Newsvendor Problem Under a Heavy Tail</a>: a task that sits in its slot a long time. That definition carried an assumption the multi-resource setting can no longer afford, that holding a resource for a long time and threatening to exhaust it are the same fact. They are the same fact only for a resource a task occupies continuously. Memory is the clean case: a byte held is a byte unavailable to anyone else for as long as the task runs, so Little’s Law’s occupancy logic transfers. <em>How</em> it transfers still depends on whether the number of bytes held is constant or growing, and decode memory is the growing kind. A task’s KV cache is built one token at a time after admission, so the aggregate has to be weighted by how long, and how variably, each task keeps growing it. Treating every resident task as if it already holds its final size gets the aggregate wrong. GPU compute and the network link avoid the problem entirely: a task touches them in a single short burst and moves on, so concurrent traffic never makes any one holder’s occupancy the risk. Proposition 2 draws the formal line between those three failure shapes. Reaching for the Sedimentation Threshold’s original formula unmodified, on a throughput resource or on an accumulating one, would answer a question neither resource was ever going to fail by.</p>
+</blockquote>
+<p>The KV-cache handoff needs its own I/O estimate, corrected for what exists at handoff time. It moves the <em>prompt’s</em> KV cache only, because decode has not started and there is no output to move yet. A single 200 Gb/s port on NVIDIA’s ConnectX-7 <a href="#ref-8" class="cite-ref" data-def="NVIDIA (2021). ConnectX-7 InfiniBand Adapter Card Datasheet" aria-label="NVIDIA (2021). ConnectX-7 InfiniBand Adapter Card Datasheet">[8]</a> transfers 1,020 tokens’ worth, <script type="math/tex">1{,}020 \times 320\text{KiB} \approx 0.334</script>
+GB, in <script type="math/tex">0.334\text{ GB} / 25\text{ GB/s} = 13.4</script>
+ms.</p>
+<div class="illustrative">
+<table><thead><tr><th style="text-align: left">Resource</th><th style="text-align: left"><script type="math/tex">E[S_r]</script>
+</th><th style="text-align: left"><script type="math/tex">\rho_r</script>
+ at 89/hr</th><th style="text-align: left"><script type="math/tex">\rho_r</script>
+ at 384/hr</th><th style="text-align: left">Against <script type="math/tex">C_r</script>
+</th></tr></thead><tbody>
+<tr><td style="text-align: left">Memory (decode, heavy-task footprint)</td><td style="text-align: left">300s</td><td style="text-align: left">20.55 GB</td><td style="text-align: left">88.68 GB</td><td style="text-align: left">64.6% of 31.80 GB at baseline, 278.9% at threshold</td></tr>
+<tr><td style="text-align: left">GPU (prefill)</td><td style="text-align: left">0.27s</td><td style="text-align: left">0.0067 slots</td><td style="text-align: left">0.029 slots</td><td style="text-align: left">no natural occupancy ceiling to state (see <em>below</em>)</td></tr>
+<tr><td style="text-align: left">I/O (KV-cache handoff, 200 Gbps link)</td><td style="text-align: left">13.4ms</td><td style="text-align: left">0.0003 transfers in flight</td><td style="text-align: left">0.0014</td><td style="text-align: left">no natural occupancy ceiling either</td></tr>
+</tbody></table>
+</div>
+<p><em>Occupancy demand for all three resources at baseline (89/hr) and at the slot-based Sedimentation Threshold (384/hr). Only memory approaches its real capacity ceiling.</em></p>
+<p>Memory is the only one of the three that behaves like the resource the Sedimentation Threshold was built for, an occupancy threat that grows toward a real ceiling as the arrival rate climbs. Size the footprint to the tail this series specifies, beyond the median Splitwise happens to report. Then aggregate it the way an accumulating quantity aggregates, through the <script type="math/tex">H=\lambda G</script>
+ case of Proposition 2, weighted by <script type="math/tex">E[S_h^2]</script>
+ in place of a mean-duration snapshot. The threshold is already crossed several times over. At the Sedimentation Threshold this series has used, memory demand is 278.9% of the decode node’s real 31.80 GB budget, nearly three full capacities of expected demand against one.</p>
+<p>That threshold, 384 arrivals per hour, is the Sedimentation Threshold of <a href="https://e-mindset.space/blog/no-safe-number-part2-provisioning-window/">The Phase MAPE-K Usually Skips</a>, computed once from slot capacity. It concretizes the proxy relationship <a href="https://e-mindset.space/blog/no-safe-number-part1-blood-oath/">The Newsvendor Problem Under a Heavy Tail</a> named, duration standing in for VRAM occupancy, and it was never the real memory constraint. Solving <script type="math/tex">\rho_{\text{mem}} = C_{\text{mem}}</script>
+ directly gives the rate at which memory alone exhausts: <script type="math/tex">\lambda^* = C_{\text{mem}} / \left(P \cdot E[S_h] + \sigma \cdot E[S_h^2]/2\right) \approx 137.7</script>
+ arrivals per hour. That is roughly a third of the slot-based threshold the series has treated as <em>the</em> line to watch since <a href="https://e-mindset.space/blog/no-safe-number-part2-provisioning-window/">The Phase MAPE-K Usually Skips</a>. The pool holds at rest, because 137.7 is well above this specimen’s 89-per-hour baseline, but the margin is far smaller than the 384/hour a slot-based sizing exercise would have trusted. This is the <a href="https://e-mindset.space/blog/microlearning-platform-part6-meta-framework/#the-constraint-sequence-framework" class="defined-term" data-def="A candidate constraint cannot be resolved by re-optimizing at the level of abstraction that revealed it, and the dependency graph determines which constraint must be secured before the next one becomes binding" aria-label="A candidate constraint cannot be resolved by re-optimizing at the level of abstraction that revealed it, and the dependency graph determines which constraint must be secured before the next one becomes binding">Constraint Sequence Framework</a> at work, one level below where it last applied. A threshold computed against slot capacity, an abstraction that treats every admitted task as a fungible unit, stops being the tightest binding constraint once the resource underneath is resolved at the byte level. The 384/hour figure is correct: the pool really does run out of physical slots at that rate. Slots were simply never the first thing to run out.</p>
+<p>GPU and I/O pose no capacity threat, for a structural reason unrelated to this specimen being under-loaded. They stay clear at any arrival rate this workload could plausibly produce. Their holding times are more than three orders of magnitude shorter than decode’s for GPU (0.27s against 300s) and more than four orders shorter for I/O (13.4ms against 300s). Even a hundred times the Sedimentation Threshold, 38,400 arrivals/hour with no physical meaning for this pool, leaves GPU occupancy at 2.88 slots and I/O occupancy under 1 transfer in flight.</p>
+<p><em>Why the table leaves <script type="math/tex">C_r</script>
+ unstated for GPU and I/O.</em> The omission is deliberate. Memory has a physical occupancy ceiling, a fixed number of bytes an admitted task holds resident for its whole lifetime, which makes <script type="math/tex">C_{\text{mem}}=31.80</script>
+GB a meaningful number to divide by. GPU compute and network bandwidth have no analogous <em>occupancy</em> ceiling. No real system caps “prefill slots” or “transfers in flight” the way it caps concurrent decode sequences, because neither resource is rationed in units of concurrent holders. A GPU saturates when the <em>rate</em> of requested prefill work exceeds its FLOPS budget. That is a throughput constraint, tokens per second of aggregate demand against tokens per second of aggregate capacity, and concurrently held slots mean nothing to it. Definition 4’s dominant-share comparison, next, still needs a headroom fraction for every resource, whichever failure mode threatens it. The fraction is well defined for a throughput resource too, computed against rate capacity in place of occupancy capacity. Vector Sedimentation, as stated, covers the occupancy case, and the throughput check later in this post covers the other side.</p>
+<h2 id="the-mechanism-that-watches-all-three">The Mechanism That Watches All Three</h2>
+<p><span id="def-4"></span></p>
+<details>
+<summary>Definition 4 (The Dominant Redline): demote when any resource crosses its own line, and use a unit-normalized comparison to know which one is closest before any of them do</summary>
+<p><strong>Definition 4</strong> (The Dominant Redline). Demotion triggers whenever any resource crosses its own reserved margin: <script type="math/tex">H_r(t) \leq H_{\min}^r</script>
+ for some <script type="math/tex">r \in \{\text{GPU}, \text{mem}, \text{I/O}\}</script>
+. That is the direct per-resource generalization of Definition 2’s single-resource rule, and it already catches the failure Definition 2 cannot: a resource other than VRAM crossing its line while VRAM stays comfortable. On top of that bare per-resource OR-condition, the rule adds what Definition 2’s single-resource design never needed, a single comparable signal for <em>which</em> resource is under the most pressure at any moment. That signal is the headroom fraction <script type="math/tex">h_r(t) = H_r(t)/C_r \in [0,1]</script>
+, unit-normalized so a GPU-slot count, a memory-byte count and a network-Mbps figure become comparable on one scale. The dominant resource at time <script type="math/tex">t</script>
+ is <script type="math/tex">\arg\min_r h_r(t)</script>
+, the resource proportionally closest to its own limit, whatever units it is measured in.</p>
+<p>where:</p>
+<ul>
+<li><script type="math/tex">H_r(t)</script>
+, <script type="math/tex">H_{\min}^r</script>
+: headroom and reserved margin, per resource <script type="math/tex">r</script>
+</li>
+<li><script type="math/tex">h_r(t) = H_r(t)/C_r \in [0,1]</script>
+: the unit-normalized headroom fraction</li>
+<li><script type="math/tex">\arg\min_r h_r(t)</script>
+: the dominant resource, proportionally closest to its own limit</li>
+</ul>
+</details>
+<p>The bridging-window arrival count from Definition 2a, <script type="math/tex">G = \text{Poisson}(2.22)</script>
+, still counts how many additional heavy tasks arrive during the bridging window. Converting that count to bytes by multiplying by the task’s mean-duration footprint (1.824 GB) repeats the error Proposition 2 just corrected, one level down. It assumes a task arriving at any point in the window instantly holds the footprint it only reaches after running its mean duration of 300s, more than three times the 90s window itself. What a newly arrived task holds <em>by the time the window closes</em> depends on how long ago it arrived. A task arriving early in the window has been decoding for nearly the full 90s, and one arriving late has barely started. Arrivals within a fixed-length Poisson window are uniformly distributed in time, a standard property of the Poisson process, so a task’s age at the window’s end is <script type="math/tex">A \sim \text{Uniform}(0, T_{\text{scale}})</script>
+. Its held memory is <script type="math/tex">M(A) = P + \sigma A</script>
+, the accumulating-occupancy case of Proposition 2 at the scale of one arrival. Every task that arrives within a 90-second window is still resident when the window ends, because the Pareto minimum duration, <script type="math/tex">x_m \approx 163.6</script>
+s, already exceeds <script type="math/tex">T_{\text{scale}}</script>
+. No arriving task can complete inside the window, so no truncation correction is needed.</p>
+<p><script type="math/tex">E[M(A)] = P + \sigma T_{\text{scale}}/2 \approx 0.558</script>
+GB, and <script type="math/tex">\text{Var}(M(A)) = \sigma^2 T_{\text{scale}}^2/12 \approx 0.0166</script>
+GB<script type="math/tex">^2</script>
+, giving <script type="math/tex">E[M(A)^2] \approx 0.328</script>
+GB<script type="math/tex">^2</script>
+.</p>
+<p>where:</p>
+<ul>
+<li><script type="math/tex">A \sim \text{Uniform}(0, T_{\text{scale}})</script>
+: a newly arrived task’s age when the window closes</li>
+<li><script type="math/tex">M(A) = P + \sigma A</script>
+: that task’s held memory at age <script type="math/tex">A</script>
+</li>
+<li><script type="math/tex">P</script>
+: the fixed prompt-cache component</li>
+<li><script type="math/tex">\sigma</script>
+: the per-second growth rate</li>
+</ul>
+<p>The aggregate demand from <script type="math/tex">G</script>
+ newly arrived tasks is a compound Poisson sum, which differs from <script type="math/tex">G</script>
+ copies of a fixed number. Its mean is <script type="math/tex">\lambda_h T_{\text{scale}} \cdot E[M(A)]</script>
+ and its variance <script type="math/tex">\lambda_h T_{\text{scale}} \cdot E[M(A)^2]</script>
+, by the standard compound-Poisson moment identities. At this specimen’s <script type="math/tex">\Lambda=2.22</script>
+, the 32:1 critical fractile of that sum is <script type="math/tex">H_{\min}^{\text{mem}} \approx 3.08</script>
+GB against the 31.80 GB decode-node budget, checked by direct simulation because a compound Poisson sum has no closed-form quantile. That is <script type="math/tex">h_{\min}^{\text{mem}} \approx 0.097</script>
+, a standing memory margin of roughly 9.7% of the decode node’s real capacity. The naive count-times-mean-footprint approach takes 5 task-equivalents, the same 32:1 fractile count as before, at 1.824GB each, 9.12GB. Against this post’s corrected 31.80GB budget, which isolates what this section alone fixes, that is 28.7% against 9.7%. Against the naively subtracted 20GB budget, the same 9.12GB reads 45.6%. That comparison folds in a second, separate correction, the unit-conversion fix earlier in this post, and overstates what the aggregation fix alone buys. The earlier number got the count of arrivals right, since <script type="math/tex">G=\text{Poisson}(2.22)</script>
+ is exact. It got wrong how much memory each arrival holds by the time the margin has to absorb it.</p>
+<p><strong>Checked against the baseline this series calls comfortable.</strong> <script type="math/tex">H_{\min}^{\text{mem}}</script>
+ is a demotion trigger, set short of the full-exhaustion line: Definition 4 fires the moment headroom crosses it, well before the resource hits zero. At 89 arrivals per hour, <script type="math/tex">\rho_{\text{mem}}(89) \approx 20.55</script>
+GB against a 31.80 GB budget is <script type="math/tex">64.6</script>
+%, inside raw capacity with real headroom left before the trigger. The arrival rate at which headroom exactly meets the 3.08 GB margin is <script type="math/tex">\lambda_{\text{margin}} = (C_{\text{mem}} - H_{\min}^{\text{mem}}) / \left(P \cdot E[S_h] + \sigma \cdot E[S_h^2]/2\right) \approx 124.4</script>
+ arrivals per hour. That is below the corrected 137.7-per-hour full-exhaustion rate and still above this specimen’s 89-per-hour baseline. The baseline, the resting, pre-incident state every other proposition in this series assumes, stays out of trouble on the memory dimension. Definition 4’s trigger has not fired, and the raw 31.80 GB budget has room left. The finding is how much closer the byte-level threshold sits to baseline than the slot-based number suggested. The reserved margin is touched at 124.4 arrivals per hour, against a slot-based Sedimentation Threshold of 384. Measured from the 89-per-hour baseline, that is 35.4 arrivals per hour of room against 295, under an eighth of what a team sizing this pool against slots alone would have assumed. Sized the way <a href="https://e-mindset.space/blog/no-safe-number-part1-blood-oath/">The Newsvendor Problem Under a Heavy Tail</a> and <a href="https://e-mindset.space/blog/no-safe-number-part2-provisioning-window/">The Phase MAPE-K Usually Skips</a> sized it, this specimen has real memory headroom at its resting baseline. Once the heavy task’s footprint is aggregated the way an accumulating quantity has to be, that headroom is far smaller, and lost far sooner to ordinary load growth, than a slot-based accounting shows.</p>
+<blockquote>
+<p>The borrowing from Dominant Resource Fairness is easy to overstate, and this mechanism does not redo DRF’s algorithm for a different problem. DRF equalizes dominant <em>shares</em> across competing tenants deciding how to split a pool going forward. That is a genuine multi-agent allocation problem, with its own strategy-proofness guarantee to protect. This mechanism has one tenant class deciding which of its own already-admitted tasks to deprioritize. It uses DRF’s normalization idea, comparing unlike resources as fractions of their own capacity, for a single-agent monitoring decision with no multi-agent allocation involved. The borrowed idea carries real weight. Without it, “GPU is at 90% free and memory is at 8% free” compares nothing with nothing, and a system watching three unnormalized gauges has no principled way to say which one matters most right now. With it, the comparison is well posed.</p>
+</blockquote>
+<p>One more step keeps DRF’s name from carrying more weight than it is owed. Converting heterogeneous quantities to fractions of their own capacity predates DRF, and this mechanism needs none of DRF’s machinery to justify it. Usage as a percentage of a budget is older and more generic than any fair-allocation paper. What DRF contributes, and what this post leans on by name, is the framing of “which resource is the <em>tightest</em> one right now” as a single, well-posed question. The answer comes from comparing normalized fractions against each other, with no resource’s headroom treated as an isolated concern. DRF’s dominant-share concept is the closest well-known precedent for that framing, though the arithmetic underneath is older. The borrowing is a named precedent for the <em>comparison</em>, with no dependency on DRF’s theory for the normalization itself.</p>
+<p><em>The failure Definition 2 cannot see lies outside memory.</em> VRAM is the gauge Definition 2 already watches. After the corrected arithmetic above, a Definition 2 recalibrated against 124.4 arrivals per hour catches memory sedimentation by itself, with no generalization required. What Definition 2 has no way to see is a resource that did not exist separately in the world it was built for. That resource is GPU compute, spent entirely on the prefill pass, on a machine that world never had.</p>
+<p><strong>The scenario.</strong> Suppose a burst of prompt-heavy traffic pushes prefill-node GPU demand toward whatever fraction of its FLOPS budget the throughput check, below, shows is the real ceiling. That is a genuine possibility for a different workload mix, even though this specimen’s numbers, computed there, keep it comfortable. VRAM headroom on the decode node, the only thing Definition 2 was wired to read, shows exactly what it showed a moment before. The prefill node’s pressure has no channel back to a gauge built for a world without a separate prefill node.</p>
+<p><strong>The asymmetry.</strong> GPU’s failure here needs a “suppose”, and this specimen’s demand keeps it clear, as the throughput check will show. Memory’s failure needs no hypothetical: the margin arithmetic above already showed how close it sits to this specimen’s baseline, with no burst required.</p>
+<p><strong>What closes the gap.</strong> Definition 4’s per-resource rule, <script type="math/tex">H_{\text{GPU}}(t) \leq H_{\min}^{\text{GPU}}</script>
+, trips on its own signal once the throughput check supplies a real <script type="math/tex">H_{\min}^{\text{GPU}}</script>
+ to trip against. VRAM’s reading is irrelevant, because the rule was never conditioned on VRAM. This is a second application of the <a href="https://e-mindset.space/blog/microlearning-platform-part6-meta-framework/#the-constraint-sequence-framework" class="defined-term" data-def="A candidate constraint cannot be resolved by re-optimizing at the level of abstraction that revealed it, and the dependency graph determines which constraint must be secured before the next one becomes binding" aria-label="A candidate constraint cannot be resolved by re-optimizing at the level of abstraction that revealed it, and the dependency graph determines which constraint must be secured before the next one becomes binding">Constraint Sequence Framework</a>. A single-resource redline is structurally blind to a whole class of failure its world never contained, which is far worse than being almost sufficient.</p>
+<p><em>Two boundaries this mechanism leaves visible.</em> First, it borrows DRF’s dominant-share <em>normalization</em> and leaves the strategy-proofness <em>proof</em> behind. That proof covers a mechanism allocating against <strong>declared</strong> demand vectors, stated in advance. This mechanism acts on <strong>observed</strong> resource consumption, after the fact, by tasks already admitted under Blood Oath’s ingress blindness (Definition 1, property 1), a condition the proof’s prerequisites were never built to cover. Second, the “splintered clock”: three resources whose holding times span three to four orders of magnitude cross their confidence thresholds on different clocks. The MAPE-K Monitor phase (Definition 3 of <a href="https://e-mindset.space/blog/no-safe-number-part2-provisioning-window/#def-3">The Phase MAPE-K Usually Skips</a>) therefore has to run asynchronously per resource. That cost belongs to Definition 1b of <a href="https://e-mindset.space/blog/no-safe-number-part1-blood-oath/#def-1b">The Newsvendor Problem Under a Heavy Tail</a>, applied per resource. DRF bears none of it, because DRF is a static comparison over observed or declared demand and says nothing about detection timing.</p>
+<pre class="mermaid">
+    
+    sequenceDiagram
+    participant GPU as Prefill GPU clock (0.27s)
+    participant Mem as Decode memory clock (300s)
+    participant IO as KV-cache handoff clock (13.4ms)
+    participant Monitor as MAPE-K Monitor (Definition 3)
+    Note over GPU,IO: three resources, three native timescales:<br/>22,000x apart between the fastest and slowest
+    par I/O: reports every 13.4ms
+        IO->>Monitor: handoff completes or stalls
+    and GPU: reports every 0.27s
+        GPU->>Monitor: prefill pass completes or stalls
+    and Memory: still mid-generation, silent for ~300s
+        Mem->>Monitor: decode headroom crosses threshold
+    end
+    Note over Monitor: a single shared tick would either<br/>miss I/O's fast failures entirely,<br/>or poll memory 22,000x more often<br/>than its own signal changes
+</pre>
+<p><strong>What this means for the Monitor phase:</strong> one shared polling interval is wrong at every timescale at once, too slow for I/O and absurdly wasteful for memory. Definition 3’s Monitor has to run per resource, on each resource’s clock.</p>
+<p><em>A third boundary reaches back into the machinery of <a href="https://e-mindset.space/blog/no-safe-number-part2-provisioning-window/">The Phase MAPE-K Usually Skips</a>.</em> Definition 4 refuses admission the instant a resource crosses its line. Every refusal is then a heavy arrival that never reaches decode. That matters because the Knowledge phase re-derives <script type="math/tex">G</script>
+ from <script type="math/tex">\hat{\lambda}</script>
+, an EWMA of “the observed arrival count” of tasks Definition 1b classifies as heavy. The phrase was unambiguous when it was written, because nothing yet existed to refuse anything, and every classified arrival was an admitted one by construction. Definition 4 breaks that equivalence. An implementation that logs “heavy tasks that reached decode” in place of “heavy tasks Definition 1b classified, admitted or refused” narrows the input of <script type="math/tex">\hat{\lambda}</script>
+ to a censored sample. It undercounts true demand by exactly as many tasks as Definition 4 is turning away, and that is worst during a real surge, when refusals are most frequent and an accurate <script type="math/tex">G</script>
+ matters most. The fix costs nothing structurally, the same way decoupling Knowledge’s sampling clock from <script type="math/tex">T_{\text{scale}}</script>
+ did: count at Definition 1b’s classification point, before Definition 4’s gate. Getting the order wrong fails silently, teaching the system that demand is lower than it is during the stretch where that lesson costs the most.</p>
+<h3 id="does-the-demotion-rule-itself-oscillate">Does the Demotion Rule Itself Oscillate?</h3>
+<p>Definition 4 demotes, refusing new admissions, when a resource’s headroom crosses its margin. The question, asked with the skepticism this post has applied to everything else, is whether the rule stays stable once it runs, or creates its own pathology. A June 2026 paper models memory-constrained LLM serving under threshold-based admission and eviction as a discrete-time dynamical system <a href="#ref-9" class="cite-ref" data-def="Ao, R., Dong, J., Luo, G. & Simchi-Levi, D. (2026). Service-Induced Congestion in Memory-Constrained LLM Serving" aria-label="Ao, R., Dong, J., Luo, G. & Simchi-Levi, D. (2026). Service-Induced Congestion in Memory-Constrained LLM Serving">[9]</a>. Its answer for the <em>eviction</em> case is alarming. In the saturated-input regime, where waiting work is always available, and for homogeneous workloads, the eviction-free equilibrium is <em>unstable</em>. Outside a measure-zero set of exact-capture initial conditions, too thin to lean on for safety, the system provably converges to a worst-case limit cycle. That cycle is a self-sustaining oscillation between admission and eviction, with throughput losses as large as 50%. The paper calls the mechanism “service-induced congestion”: the service process creates its own future capacity pressure, because KV caches keep growing as generation proceeds. A system that admits freely today manufactures the memory shortage that forces it to evict tomorrow, discarding compute already spent on tasks it now has to cut short.</p>
+<p>This result transfers to Definition 4 only indirectly. The paper’s instability is an <em>eviction</em> pathology: it requires a system that can interrupt and discard already-admitted, in-progress work under memory pressure. Blood Oath’s property 2 rules that mechanism out by construction. Under it a task runs once to completion or the node dies with it, as <a href="https://e-mindset.space/blog/no-safe-number-part1-blood-oath/">The Newsvendor Problem Under a Heavy Tail</a> established, and every post since has relied on it. Definition 4 never evicts. It demotes at the <em>admission</em> boundary, refusing new heavy tasks while every already-admitted task runs to completion untouched. The feedback loop the paper proves unstable (evict, free memory, admit more, grow again, evict again) has no channel to operate through here, because there is no evict step.</p>
+<pre class="mermaid">
+    
+    flowchart TD
+    classDef trigger fill:#f8f6f4,stroke:#6b7280,stroke-width:1px;
+    classDef broken fill:#ddd6fe,stroke:#7c3aed,stroke-width:2px,stroke-dasharray:4 4;
+    classDef used fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px;
+
+    P["KV cache grows during generation:<br/>memory pressure rises toward the margin"]:::trigger
+
+    P -->|"blocked here: Blood Oath<br/>property 2 forbids preemption"| E1["Evict an in-flight task<br/>to free memory"]:::broken
+    E1 --> E2["Compute already spent on<br/>that task is wasted"]:::broken
+    E2 --> E3["Freed memory admits new tasks,<br/>which grow again"]:::broken
+    E3 -.->|"worst-case limit cycle,<br/>50% throughput loss<br/>(Ao et al. 2026)"| P
+
+    P -->|"Definition 4: H_r(t) ≤ H_min"| A1["Refuse new admissions:<br/>nothing already running is touched"]:::used
+    A1 --> A2["Already-admitted tasks run to<br/>completion untouched: property 2"]:::used
+    A2 --> A3["Memory frees as tasks<br/>finish naturally"]:::used
+    A3 -->|"resume admissions"| P
+</pre>
+<p><em>Same trigger, two mechanisms.</em> The dashed, bold lavender path is the one the cited paper proves unstable. Blood Oath’s non-preemptibility rules it out before it can start, since there is no evict step to take. The solid, light lavender path is what Definition 4 does: refuse new admissions and touch nothing in flight. Whether that admission-refusal loop has its own oscillation risk is a question the next paragraph cannot answer with a yes.</p>
+<p>Definition 4 is still not free and clear. Refusing admissions under pressure and resuming them once memory frees up is a control loop with delay in it, the same “splintered clock” asynchrony named above. Delay in a feedback loop is a well-known source of instability in control theory generally <a href="#ref-10" class="cite-ref" data-def="Hellerstein, J.L., Diao, Y., Parekh, S. & Tilbury, D.M. (2004). Feedback Control of Computing Systems" aria-label="Hellerstein, J.L., Diao, Y., Parekh, S. & Tilbury, D.M. (2004). Feedback Control of Computing Systems">[10]</a>. Even without an eviction step, enough tasks finishing around the same time can push headroom back above the margin all at once. Admission then resumes in a burst, and if that burst’s tasks also tend to finish together, the cycle can repeat. What this section lacks is a formal stability margin for Definition 4’s admission/resumption loop as a delay system. A Nyquist-style criterion, or an equivalent frequency-domain bound for feedback loops with dead time, would supply one. That would go beyond the heavy-tail desynchronization argument borrowed by analogy below. The analysis has concrete inputs to run against: this specimen’s EWMA time constant, the <script type="math/tex">T_{\text{scale}}</script>
+ reaction lag, and the completion-rate distribution feeding resumption bursts. This post leaves that analysis unrun, which is narrower than having no stability argument at all.</p>
+<p>The paper’s stated fix is suggestive, even though its problem differs slightly from this post’s. It finds that workload heterogeneity, completions desynchronized from each other, stabilizes the system by preventing this kind of mass-simultaneous-completion resonance. In its setting the desynchronization comes from coprime decoding lengths, and the result is stated for a specific regime. Under what the paper calls input-dominated scaling, coprime lengths stabilize the eviction-free equilibrium, while non-coprime lengths under the same scaling create synchronized instability. This post’s specimen inherits the heavy-tailed duration distribution of Proposition 0 in <a href="https://e-mindset.space/blog/no-safe-number-part1-blood-oath/#prop-0">The Newsvendor Problem Under a Heavy Tail</a>, which already spreads completions out over time. That is a structural reason to expect Definition 4’s admission-refusal loop to behave better than a fixed-duration system would. It is an argument from analogy on two counts, though. This post has neither proven Definition 4’s loop stable nor checked whether this specimen’s scaling falls inside the input-dominated regime the stabilization result is stated for. Whether the admission/resumption loop is provably stable, the way the paper proves its own eviction loop <em>unstable</em>, is unfinished work.</p>
+<h2 id="closing-the-gap-two-independent-confirmations">Closing the Gap: Two Independent Confirmations</h2>
+<p><span id="prop-4b"></span></p>
+<details>
+<summary>The throughput check (throughput capacity, instantiated): even modeled correctly as a rate constraint, GPU and I/O stay clear of binding at this specimen's numbers</summary>
+<p><strong>The throughput check</strong> (throughput capacity, instantiated). For a throughput-type resource, the analog of the occupancy-based Sedimentation Threshold is a rate comparison: aggregate demand in units of work per second against aggregate capacity in the same units. A resource sediments in the throughput sense when demand approaches capacity, the removed-face logic of the Sedimentation Threshold and Proposition 2 restated in rate terms. This is a modeling statement and needs no proof. The work lies in the numbers below.</p>
+</details>
+<blockquote>
+<p>Occupancy and throughput answer different questions about the same word, “full.” A pool is occupancy-full when every slot holds a task that has not left yet, a fact about who is currently there. A GPU is throughput-full when incoming work arrives as fast as the hardware can retire it, a fact about flow. The Sedimentation Threshold and Proposition 2 asked the first question, correctly, for resources where residency is the risk. The throughput check asks the second, because prefill and network transfer are over in a fraction of a second and residency was never their risk.</p>
+</blockquote>
+<p>A dense transformer’s forward pass costs approximately <script type="math/tex">2N</script>
+ FLOPs per token, with <script type="math/tex">N</script>
+ the parameter count. It is the standard estimate in the ML-systems literature for this kind of capacity planning, and it folds self-attention’s compute into the weight-matmul term, a simplification named here and checked below. For Llama-2-70B that is <script type="math/tex">2 \times 70\times10^9 = 140</script>
+ GFLOPs per prefill token. The same 4<script type="math/tex">\times</script>
+A100 40GB setup cited for the decode-rate benchmark delivers a published 312 TFLOPS of dense FP16/BF16 tensor throughput per GPU <a href="#ref-11" class="cite-ref" data-def="NVIDIA (2020). A100 Tensor Core GPU Datasheet" aria-label="NVIDIA (2020). A100 Tensor Core GPU Datasheet">[11]</a>, 1,248 TFLOPS across four. No real system sustains peak FLOPS. This post takes 30 to 50 percent model-FLOPS utilization for prefill and 8 to 12 percent for decode at moderate batch sizes as working ranges. They are typical of reported figures and tied to no single cited measurement. Their gap is consistent with the compute-bound-versus-memory-bandwidth-bound split this specimen is built on. Taking the <em>worst</em> case for this argument, 30% MFU, still gives 2,674 tokens/second of real prefill throughput. Against that ceiling, this specimen’s demand at the Sedimentation Threshold (384 arrivals/hour, each carrying the conversation profile’s 1,020-token prompt) is 108.8 tokens/second, 4.1% of the worst-case ceiling.</p>
+<p>Decode also has an ongoing streaming cost, separate from the one-time KV-cache handoff: generated tokens stream back to the client for the full decode duration. Take a deliberately generous per-token overhead of 50 bytes, covering UTF-8 token text plus typical chunked-transfer framing, an estimate flagged as such. At that overhead, this series’ heavy output of <script type="math/tex">\approx4{,}545</script>
+ tokens per task, against Splitwise’s 129-token median, demands roughly 24,240 bytes per second of sustained streaming bandwidth at the Sedimentation Threshold’s 384/hour. That is thirty-five times the median-output estimate, and still under one ten-thousandth of one percent of the 200 Gb/s ConnectX-7 port computed for the handoff. GPU and I/O stay far from their limits under either lens, occupancy or throughput, and the correction that made memory’s numbers much worse never touched theirs.</p>
+<p><em>A second, independently derived argument reaches the same warning from a different direction.</em> Everything above used one method, queueing occupancy with Little’s Law generalized per resource. It found this specimen’s real margin far thinner than a slot-based sizing exercise showed: still uncrossed at rest, but much closer to baseline than 384 per hour suggested. <script type="math/tex">\rho_{\text{mem}}(\lambda)</script>
+ is exactly linear in the arrival rate. The finding is that this specimen’s baseline sits below two corrected thresholds, but with a small fraction of the headroom a slot-based sizing exercise assumed it had. That is a straight line closing in on a misjudged threshold, with no nonlinearity in it. A different method, applied to the production system cited above and sharing no mathematical structure with queueing theory, reaches a different kind of warning: a metric that is itself nonlinear. A 2026 price-of-anarchy analysis models NVIDIA Dynamo’s prefill/decode split as three coupled games <a href="#ref-12" class="cite-ref" data-def="Georgiou, A. (2026). The Price of Anarchy in Disaggregated Inference" aria-label="Georgiou, A. (2026). The Price of Anarchy in Disaggregated Inference">[12]</a>. Cache placement and request routing are validated empirically on Dynamo v0.9.0, with Llama-3.1-70B and Nemotron-4-340B, and GPU allocation between the phases is treated analytically:</p>
+<ul>
+<li>a resource-competition game between prefill and decode GPU pools bidding for capacity</li>
+<li>a selfish caching game over hierarchical KV-cache tier placement, which cache tier a given sequence’s state lives in, decided by each pool acting in its own interest, with no global optimum steering it</li>
+<li>a congestion game with positive externalities for request routing, where one pool’s routing choice changes the congestion every other pool experiences</li>
+</ul>
+<p>The price of anarchy is the efficiency gap between this selfish, uncoordinated equilibrium and a centrally coordinated optimum. The paper measures it with an estimator it describes as an upper bound under an uncalibrated cost model, so its values are indices to compare, short of calibrated costs. Below saturation the estimate is small and flat with load, and statistically indistinguishable across the router’s parameters. For the 70B model it is <script type="math/tex">\text{PoA}\approx7.47\pm0.08</script>
+ across 16 configurations on the 1P/2D topology (one prefill worker, two decode workers). On 1P/5D it is 14.93, a higher plateau the paper attributes to the larger five-worker routing game. At saturation, on 1P/5D, the estimate jumps to <strong>66.4</strong>, about <strong>4.4 times</strong> its below-saturation plateau. The hardware, model and architecture are the same, and the only change is how close to the edge the system runs. The 1P/2D topology breaks the same way at saturation. The paper’s saturation-aware adaptive routing cuts the saturated-phase estimate 3.1-fold on 1P/5D, from 66.4 to 21.5 at a 13% throughput cost, and 2.2-fold on 1P/2D. On the 340B model’s 1P/2D configuration it cuts the saturated-phase aggregate P99 time-to-first-token 4.8-fold, from <script type="math/tex">28.3</script>
+s to <script type="math/tex">5.9</script>
+s. Even with the fix, 21.5 stays above the 14.93 plateau: the fix recovers part of the saturated gap and leaves the rest.</p>
+<p>What the two arguments share has to be stated exactly, because the value of pairing them depends on it. They measure different quantities, and they make different <em>kinds</em> of mathematical claim.</p>
+<p>The queueing argument concerns a single resource, decode-node memory, exhausting under Little’s Law in this post’s specimen. <script type="math/tex">\rho_{\text{mem}}</script>
+ is a straight line in arrival rate, with no nonlinearity anywhere in it. The finding is sharp because that straight line crosses a threshold a coarser abstraction had misjudged.</p>
+<p>The game-theoretic argument concerns equilibrium inefficiency across three different games (GPU allocation, cache placement, routing) in Dynamo deployments on hardware unrelated to this post’s Llama-2-70B/4-A100 configuration. It makes no claim about memory occupancy at all. The price of anarchy there is nonlinear: flat below saturation, then growing rapidly above a knee, by a proof sketch in the paper and in its measurements. The bend is in the metric itself.</p>
+<table><thead><tr><th style="text-align: left"></th><th style="text-align: left">Queueing argument</th><th style="text-align: left">Price-of-Anarchy argument</th></tr></thead><tbody>
+<tr><td style="text-align: left">Claim type</td><td style="text-align: left">Threshold crossed on a straight line</td><td style="text-align: left">Metric itself accelerates, nonlinearly</td></tr>
+<tr><td style="text-align: left">Scope</td><td style="text-align: left">This specimen’s decode-node memory</td><td style="text-align: left">General Dynamo deployments, not this specimen</td></tr>
+<tr><td style="text-align: left">Below saturation</td><td style="text-align: left"><script type="math/tex">\rho_{\text{mem}}</script>
+ at 64.6% of budget at baseline, below both thresholds</td><td style="text-align: left">PoA <script type="math/tex">\approx7.47</script>
+ on 1P/2D and 14.93 on 1P/5D, flat with load</td></tr>
+<tr><td style="text-align: left">At/past saturation</td><td style="text-align: left">Same linear formula, now past a corrected threshold</td><td style="text-align: left">PoA jumps to <strong>66.4</strong> on 1P/5D, a 4.4-fold nonlinear break</td></tr>
+<tr><td style="text-align: left">Shared conclusion</td><td style="text-align: left">Margins near a resource limit are less forgiving than a coarse abstraction suggests</td><td style="text-align: left">Same</td></tr>
+</tbody></table>
+<p><em>Two structurally unrelated arguments, a linear queueing threshold and a nonlinear equilibrium metric, converge on the same qualitative warning without sharing assumptions or mathematical structure.</em></p>
+<p>Claiming the two “have the same shape” would overclaim the very equivalence the paragraphs above rule out. What they share is narrower, and stronger for it. Both conclude that a system’s real margin against its resource limits is smaller than an intuition calibrated on the wrong quantity suggests, and that misjudging it costs more. In one case a threshold was computed one level of abstraction too coarse. In the other the metric accelerates exactly where a naive picture expects it to stay flat.</p>
+<p>Two arguments with no shared mathematical structure reaching the same qualitative conclusion, that margins near a resource limit are less forgiving than they look, are a different kind of evidence from either alone. The agreement is hard to attribute to an assumption specific to one method, since the two methods share none. It says nothing about the two quantities behaving alike, and this post’s claim stands without that stronger, false version.</p>
+<p>“The bottleneck moves” is true in general. Across a wide enough range of workloads and hardware ratios, GPU or network pressure can dominate memory, which is why Definition 4 has to watch all three. For <em>this</em> specimen, at <em>these</em> numbers, the bottleneck stays put: it was already memory. Sizing the heavy task’s footprint against the tail it comes from, in place of an ordinary request’s median, and aggregating it the way an accumulating quantity has to be aggregated, makes the case stronger. At the slot-based Sedimentation Threshold memory demand reaches 278.9% of budget, where an ordinary-traffic footprint would naively give a comfortable 37.9%. The real full-exhaustion rate is 137.7 arrivals per hour, and Definition 4’s reserved-margin trigger sits lower still, at 124.4. Both are above this specimen’s 89/hour baseline, so the pool holds at rest, and both sit far below the 384/hour a slot-based sizing exercise would have trusted. GPU and I/O never come close to either kind of claim. No burst, correlated shift or long-context traffic mix brings either within reach of its throughput ceiling at any rate this specimen plausibly produces.</p>
+<h2 id="what-real-systems-actually-do-and-where-this-post-s-model-breaks">What Real Systems Actually Do, and Where This Post’s Model Breaks</h2>
+<p>Definition 4 was built from first principles, the way this series builds things, without first checking what production disaggregated-serving systems do today. Checked now, NVIDIA Dynamo and the vLLM Router <a href="#ref-13" class="cite-ref" data-def="NVIDIA (2025). Introducing NVIDIA Dynamo, technical blog" aria-label="NVIDIA (2025). Introducing NVIDIA Dynamo, technical blog">[13]</a> use no threshold-crossing redline at all. Dynamo routes on live KV-cache-block availability and load, and the vLLM Router targets prefill/decode-aware load balancing under latency SLOs, with no resource-headroom threshold. The two kinds of system do different jobs, and neither replaces the other. Dynamo’s router and the vLLM Router are optimizing schedulers that decide, continuously and in the common case, which worker minimizes latency for a request under an SLO. Definition 4 is a safety backstop. Given a system running under whatever scheduling policy governs it, it asks whether any resource has crossed a line that means the node is about to fail the way the Sedimentation Threshold shows it can. CoDel stands in the same relationship to a full traffic-engineering stack in networking. A deployment running Dynamo’s scheduler still needs an answer for when the scheduler’s assumptions break, for example under a correlated surge outside the traffic pattern it was tuned for. This post’s mechanism is that answer, and it complements the scheduler.</p>
+<p>A separate line of work breaks this post’s separability assumption on purpose. A load-aware prefill-deflection scheduler <a href="#ref-14" class="cite-ref" data-def="Arun, S., Parayil, A., Bharadwaj, S., St. Amant, R. & Rühle, V. (2026). Towards Load-Aware Prefill Deflection for Disaggregated LLM Serving" aria-label="Arun, S., Parayil, A., Bharadwaj, S., St. Amant, R. & Rühle, V. (2026). Towards Load-Aware Prefill Deflection for Disaggregated LLM Serving">[14]</a> lets decode nodes serve <em>chunked</em> prefill steps interleaved with their own in-flight decode batches, whenever that keeps the decodes within their latency SLO. The same physical GPU then absorbs both phases’ work when it helps. That is exactly the coupling Definition 4a declared away: <em>“reserving margin on one resource consumes none of another’s budget.”</em> That claim holds for the strict, fully disaggregated architecture this specimen takes from Splitwise’s original proposal. It fails the moment a deployment adopts chunked-prefill interleaving to reclaim idle decode-node compute. Such a deployment needs Definition 4a’s separable regions re-derived against a joint frontier, and the result sits closer to the single joint frontier of Definition 0 than to the structure this post built.</p>
+<p><strong>A second, narrower way the separability assumption can break needs no chunked prefill at all. The strict, fully disaggregated architecture this specimen assumes produces it while doing exactly what it was built to do.</strong> Chunked prefill couples GPU compute across phases deliberately, by software design. The KV-cache handoff computed above couples I/O and decode’s memory bandwidth by hardware topology, whether anyone chose it or not. On any accelerator where the NIC and the compute lack fully separate memory paths, the incoming handoff writes the prompt’s KV cache over the same path that decode’s ongoing generation reads and writes. Definition 4’s <script type="math/tex">h_{\text{I/O}}(t)</script>
+ and <script type="math/tex">h_{\text{mem}}(t)</script>
+ treat these as independent axes because Definition 4a states they draw from separate budgets. On hardware where the handoff contends with decode’s memory bandwidth, an I/O-heavy moment can suppress the decode rate <script type="math/tex">\sigma</script>
+ that Proposition 2 treats as a fixed constant. Chunked prefill couples resources by software choice, and this couples them through ordinary, every-task handoff traffic, on hardware where avoiding chunked prefill does nothing to prevent it. A team with a dedicated, isolated NIC path per accelerator, the kind this post’s ConnectX-7 figure implicitly assumes, should not see the effect. A team whose handoff traffic and decode compute share a memory controller or PCIe root complex should check whether <script type="math/tex">\sigma</script>
+ holds steady under sustained handoff load before trusting the constant-<script type="math/tex">\sigma</script>
+ accounting of Proposition 2.</p>
+<p><strong>A third source of variation in <script type="math/tex">\sigma</script>
+ comes from the decode algorithm itself.</strong> It remains even on a dedicated NIC path that clears both risks above. Proposition 2’s <script type="math/tex">\sigma</script>
+ assumes a fixed bytes-per-second accumulation rate, derived from a fixed tokens-per-second decode rate. Speculative decoding breaks that by design. A draft model proposes several tokens per step, and the target model verifies them in one pass. The number accepted, and therefore committed to the KV cache, varies step to step with how well the draft’s guesses matched. The same variability appears, more mundanely, whenever a real traffic mix varies prompt and output composition from request to request, where this specimen’s worked numbers hold both fixed. Neither source needs shared hardware to bite. A team running speculative decoding, or any workload whose per-request generation rate varies, should treat <script type="math/tex">\sigma</script>
+ as a distribution with its own variance around this post’s single value. A dedicated interconnect removes none of that variance.</p>
+<p><strong>A fourth source is a systematic drift within a single task’s generation.</strong> It is present with no speculative decoding and no hardware contention, and it differs from the noise around a fixed value that the sources above add. Per-step decode attention costs <script type="math/tex">O(P)</script>
+ in the sequence’s current context length <script type="math/tex">P</script>
+, linear in how many tokens have already accumulated, while <script type="math/tex">\sigma</script>
+ assumes a constant per-token cost. A token generated early in a long response attends over a short context, and a token generated late attends over nearly the whole thing. Summed across a generation this integrates to the same <script type="math/tex">O(P^2)</script>
+ total this post computes below for prefill, but the <em>per-step</em> effect is what matters here. Wall-clock time per output token grows with the task’s context, so fewer bytes accumulate per second of decode late in a task than early, the opposite of what a single time-constant <script type="math/tex">\sigma</script>
+ assumes. Whether the constant-<script type="math/tex">\sigma</script>
+ model over- or underestimates <script type="math/tex">M(a) = P + \sigma a</script>
+ at a given age <script type="math/tex">a</script>
+ depends on where in the generation <script type="math/tex">\sigma</script>
+‘s benchmark figure was measured. A rate calibrated on short-context decode overstates the memory held late in a long generation, and a rate averaged across the generation understates it in the early and middle part. This series’ <script type="math/tex">\sigma \approx 4.97</script>
+MB/s comes from a published benchmark’s aggregate figure that does not resolve context length. Which direction it biases <script type="math/tex">E[M_r]</script>
+ for this specimen’s heavy-tailed output lengths, with some tasks running far longer than the benchmark’s typical context, is an unchecked question, distinct from the jitter named above. A team pushing this specimen toward long, heavy-tailed outputs should re-measure <script type="math/tex">\sigma</script>
+ as a function of elapsed context before assuming the aggregate figure holds across a task’s full duration.</p>
+<p>A structurally different response attacks the same problem, prefill and decode demand drifting away from the ratio a static cluster split was provisioned for. It moves the split itself while each instance keeps its resources apart.</p>
+<table><thead><tr><th style="text-align: left">System</th><th style="text-align: left">Approach</th><th style="text-align: left">Reported gain</th></tr></thead><tbody>
+<tr><td style="text-align: left">Arrow <a href="#ref-15" class="cite-ref" data-def="Wu, Y., Liu, T., Zeng, Y., Wu, S., Xiong, J., Dong, X., Yang, H., Zhang, K. & Li, J. (2025). Arrow: Adaptive Scheduling Mechanisms for Disaggregated LLM Inference Architecture" aria-label="Wu, Y., Liu, T., Zeng, Y., Wu, S., Xiong, J., Dong, X., Yang, H., Zhang, K. & Li, J. (2025). Arrow: Adaptive Scheduling Mechanisms for Disaggregated LLM Inference Architecture">[15]</a></td><td style="text-align: left">Prefill/decode as a property of the <em>request</em>, with stateless instances reassigned between roles on live signals</td><td style="text-align: left">up to 2.55<script type="math/tex">\times</script>
+ higher request serving rate vs. state-of-the-art disaggregated serving</td></tr>
+<tr><td style="text-align: left">HeteroScale <a href="#ref-16" class="cite-ref" data-def="Li, R., Du, R., Chu, Z., Zhao, S., Han, C., Shi, Z., Shao, Y., Han, H., Huang, L., Liu, Z. & Liu, S. (2025). Taming the Chaos: Coordinated Autoscaling for Heterogeneous and Disaggregated LLM Inference" aria-label="Li, R., Du, R., Chu, Z., Zhao, S., Han, C., Shi, Z., Shao, Y., Han, H., Huang, L., Liu, Z. & Liu, S. (2025). Taming the Chaos: Coordinated Autoscaling for Heterogeneous and Disaggregated LLM Inference">[16]</a></td><td style="text-align: left">Jointly scaling prefill/decode pools against one production-derived metric, at tens of thousands of GPUs</td><td style="text-align: left">26.6-percentage-point gain in average GPU utilization</td></tr>
+</tbody></table>
+<p><em>Two systems that treat the prefill/decode split itself as a live, load-responsive variable, one of them deployed in production at scale.</em></p>
+<p><strong>Bottom line: capacity per role is a live variable.</strong> Two independently developed systems converge on it, one of them reported in production on tens of thousands of GPUs. That moves the idea from a caveat to a likely production reality. It breaks a less visible assumption than chunked prefill does. Every <script type="math/tex">C_r</script>
+ this post computed, the 31.80 GB memory budget and the 2,674-token/second GPU ceiling, was derived once from fixed hardware and held fixed for a given prompt length and a static cluster split. The quadratic-attention correction below revises the GPU figure across <em>prompt lengths</em>, a modeling refinement. Arrow and HeteroScale break something <em>operational</em>: the split itself moves in production, which no sharper formula for a fixed split captures.</p>
+<p>When the prefill/decode split responds to load, <script type="math/tex">C_r</script>
+ moves on the same timescale as the demand it is compared against. Definition 4’s headroom fraction <script type="math/tex">h_r(t) = H_r(t)/C_r</script>
+ then needs its denominator re-checked as often as its numerator, a monitoring cost this post’s fixed-capacity specimen never had to pay. The fraction survives without being rebuilt. A ratio re-evaluated at each observation tolerates a moving denominator far better than a threshold stated as a fixed number.</p>
+<p>Elastic reallocation also reaches upstream into <a href="https://e-mindset.space/blog/no-safe-number-part2-provisioning-window/">The Phase MAPE-K Usually Skips</a>. Its <script type="math/tex">T_{\text{scale}}</script>
+, the 90-second reaction latency behind the tail-index-dependent scaling-viability result, was scoped to threshold-based autoscaling standing up new infrastructure, which that post spelled out as detection, cooldown and provisioning. Reassigning an already-running, stateless Arrow-style instance from prefill to decode is a structurally different operation: no cold boot and no new instance, just a flushed queue and a reconfigured role. Nothing in this post’s numbers says how fast that reassignment completes, and asserting a replacement figure here would be the kind of unfounded precision this series has worked to avoid. The direction of the effect is settled, because the condition in <a href="https://e-mindset.space/blog/no-safe-number-part2-provisioning-window/">The Phase MAPE-K Usually Skips</a> already states it: viability holds unconditionally, at any detection time, whenever <script type="math/tex">\alpha < E[S_h]/T_{\text{scale}}</script>
+. Shrinking <script type="math/tex">T_{\text{scale}}</script>
+ only makes that inequality easier to satisfy. With a fast enough reassignment, the trap window that post derives around <script type="math/tex">x_m</script>
+ for lighter tails (larger <script type="math/tex">\alpha</script>
+) closes entirely. A team running elastic role reassignment should drop the cold-boot <script type="math/tex">T_{\text{scale}}=90</script>
+s from that calculation, measure its own reassignment latency, and re-run the condition against that number.</p>
+<h2 id="model-scope-and-failure-envelope">Model Scope and Failure Envelope</h2>
+<p><a href="https://e-mindset.space/blog/no-safe-number-part1-blood-oath/">The Newsvendor Problem Under a Heavy Tail</a> named its assumptions, and <a href="https://e-mindset.space/blog/no-safe-number-part2-provisioning-window/">The Phase MAPE-K Usually Skips</a> gave the same accounting. This post owes it twice over: every assumption those two named still applies, plus a second layer specific to going multi-resource.</p>
+<table><thead><tr><th style="text-align: left">Assumption</th><th style="text-align: left">Checked against</th><th style="text-align: left">Result</th></tr></thead><tbody>
+<tr><td style="text-align: left">One prompt-length profile represents real traffic</td><td style="text-align: left">Splitwise’s second profile (coding, 1,500 tokens)</td><td style="text-align: left">Conclusion survives, exact margin moves</td></tr>
+<tr><td style="text-align: left">The BLOOM-176B compute ratio transfers to Llama-2-70B</td><td style="text-align: left">A <script type="math/tex">24\times</script>
+ margin against worst-case MFU</td><td style="text-align: left">Survives a real model-size mismatch</td></tr>
+<tr><td style="text-align: left">30% MFU is a fixed hardware property</td><td style="text-align: left">Sequence-length variance under heavy-tailed load</td><td style="text-align: left">Survives, <script type="math/tex">12\times</script>
+ margin, but never separately bounded</td></tr>
+<tr><td style="text-align: left">Self-attention’s FLOPs are negligible (<script type="math/tex">2N</script>
+ per token)</td><td style="text-align: left">Prompt length from 1,020 to 32,000 tokens</td><td style="text-align: left">Negligible at baseline, <script type="math/tex">\approx60\%</script>
+ of the weight-matmul term at 32K</td></tr>
+<tr><td style="text-align: left">Arrivals are non-adversarial across three resources</td><td style="text-align: left">DRF’s strategy-proofness scope</td><td style="text-align: left">No defense exists, the same gap as in <a href="https://e-mindset.space/blog/no-safe-number-part2-provisioning-window/">The Phase MAPE-K Usually Skips</a>, now tripled</td></tr>
+<tr><td style="text-align: left">Resource correlation runs only across time, never within one request</td><td style="text-align: left">Context length driving prefill and memory together</td><td style="text-align: left">A real, unmeasured within-request coupling</td></tr>
+<tr><td style="text-align: left">The three resources stay separable (Definition 4a)</td><td style="text-align: left">Chunked prefill and handoff-traffic contention, plus elastic reallocation, which breaks fixed capacity</td><td style="text-align: left">Two separability boundaries, one by design and one by hardware topology, plus a capacity boundary</td></tr>
+<tr><td style="text-align: left">KV-cache handoff doesn’t couple network and memory</td><td style="text-align: left">This specimen’s 13.4ms handoff, 384 arrivals/hour</td><td style="text-align: left">Real coupling, <script type="math/tex">700\times</script>
+ margin at this demand</td></tr>
+<tr><td style="text-align: left">Reported free memory is actually usable (no fragmentation)</td><td style="text-align: left">Page-based allocation (PagedAttention)</td><td style="text-align: left">Mostly closed, a residual byte-versus-page gap remains</td></tr>
+</tbody></table>
+<p><em>Nine assumption boundaries this post depends on, in the order the paragraphs below name them.</em></p>
+<p><strong>Every quantitative claim in this post uses one workload profile’s prompt length.</strong> A distribution over profiles would matter more than a single number shows. The conversation service’s 1,020-token prompt ran through every memory calculation above, paired with this series’ heavy-task output length of <script type="math/tex">\approx4{,}545</script>
+ tokens, which comes from <script type="math/tex">E[S_h]</script>
+ and is independent of Splitwise. Rerun the arithmetic against Splitwise’s <em>other</em> prompt profile (coding, 1,500 tokens). Memory utilization at the Sedimentation Threshold climbs from 278.9% to 294.7% of the same 31.80 GB budget, purely from the longer prompt. A heavy task’s output length does not depend on which Splitwise profile a request started as, because this series’ duration distribution sets it whatever the traffic type. Prefill demand barely moves in relative terms, 160 tokens/second against the same 2,674-token/second worst-case ceiling, still under 6%, because that ceiling sits far above either profile’s demand. The conclusion that memory dominates badly and GPU/I/O stay clear survives the switch, and the exact margin by which memory has already failed changes. Estimating which profile dominates a deployment’s real traffic is an ordinary binomial proportion problem, cheap relative to the stakes, but “cheap” has a confidence level. With <script type="math/tex">n=625</script>
+ observed requests, the worst-case-variance proportion is bounded to <script type="math/tex">\pm2</script>
+ percentage points at one standard error, roughly 68% confidence, below the 95% a reader would likely assume “precision” means. The conventional 95% bound needs <script type="math/tex">n \approx 2{,}401</script>
+ at the same <script type="math/tex">\pm2</script>
+ points (<script type="math/tex">z=1.96</script>
+ in place of <script type="math/tex">z=1</script>
+), roughly 27 hours at this specimen’s baseline rate against seven, just over a full day. Both are cheap next to the much longer history the Hill estimator of <a href="https://e-mindset.space/blog/no-safe-number-part2-provisioning-window/">The Phase MAPE-K Usually Skips</a> needs for the tail index. A mix fraction only needs a count of each request’s type, with no special supply of extreme observations. A result in under a working day holds only at the weaker confidence level. Both profiles land far past the slot-based threshold, so memory is a problem under either profile before anyone measures. What the measurement buys is where the real margin sits. The memory-exhaustion rate is 130.3 arrivals per hour for the coding profile against 137.7 for the conversation profile, a band under 8 arrivals per hour wide that matters to a team running near it.</p>
+<p><strong>The GPU throughput ceiling crosses a model-size boundary its source material covers only partly.</strong> The 250:1 prefill-to-decode compute ratio behind <script type="math/tex">E[S_{\text{prefill}}]</script>
+ was measured on BLOOM-176B. The FLOPS-per-token estimate and MFU ranges behind the throughput check’s ceiling were applied to Llama-2-70B, a smaller, architecturally different model. Both are treated as order-of-magnitude architectural arguments, because compute-bound against memory-bandwidth-bound is a property of the phase split itself more than a same-model exact figure. That is a named approximation. A different model family could shift the exact ratio meaningfully. A different attention mechanism could, and so could mixture-of-experts routing, which changes which parameters activate per token and so the real FLOPs per token. A KV-cache compression scheme could change the memory-to-compute ratio this specimen is built on. The qualitative conclusion this post leans on, that GPU throughput stays far from binding at this specimen’s demand, has enough margin to absorb such a change without flipping: 108.8 against 2,674 tokens/second, a 24<script type="math/tex">\times</script>
+ gap. Memory’s margin has no comparable slack. That asymmetry tells a team which of this post’s numbers to re-derive first on different hardware.</p>
+<p><strong>Two further corrections move the ceiling and leave the conclusion standing.</strong> Halving MFU to 15% for batches of uneven length still leaves a 12<script type="math/tex">\times</script>
+ gap, and counting attention’s quadratic FLOPs lowers the ceiling to roughly 2,488 tokens/second at <script type="math/tex">P=4{,}000</script>
+. At <script type="math/tex">P=32{,}000</script>
+ the attention term reaches roughly 60% of the weight-matmul term, and the ceiling has to be recomputed.</p>
+<details>
+<summary>Deeper: sequence-length variance, and attention's share of the FLOPs count</summary>
+<p><strong>A third uncertainty is a property of the workload’s variance.</strong> It holds whichever model the ratio was measured on. The 30% MFU this post takes as its worst case is a working value for ordinary, low-variance batches, so it depends on more than the hardware. Sequence-length variance within a batch fragments tensor-parallel execution and introduces pipeline bubbles, as shorter sequences finish and wait for longer ones. MFU degrades as that variance grows, so a discount applied once understates it. A heavy-tailed mix of ordinary and reasoning-trace-length prompts is the traffic this series is built to survive. The moments most likely to push MFU below the 30% floor are the correlated, heavy-tailed surges the redline exists to catch. Checked against this post’s margin: even halving MFU to 15%, well below the working range, gives roughly 1,337 tokens per second against this specimen’s 108.8 tokens per second of demand. A 12<script type="math/tex">\times</script>
+ gap is uncomfortable and still leaves the conclusion standing, the same way the model-size mismatch does. What this post has never done is bound how far MFU could fall under this specimen’s actual sequence-length distribution, or check whether reported 30% floors already account for it.</p>
+<p><strong>A second, more specific approximation: <script type="math/tex">2N</script>
+ per token treats self-attention’s compute as negligible.</strong> That depends on prompt length in a way the rest of this section does not. Full-sequence self-attention costs <script type="math/tex">4 \times L \times d_{\text{model}} \times P^2</script>
+ FLOPs for a <script type="math/tex">P</script>
+-token prompt. Llama-2-70B’s 80 layers and 8,192 hidden size give <script type="math/tex">4 \times 80 \times 8192 \approx 2.62</script>
+ million FLOPs per squared prompt token, against the 140 GFLOPs per token of <script type="math/tex">2N</script>
+. At this section’s <script type="math/tex">P=1{,}020</script>
+-token baseline that is <script type="math/tex">\approx1.9</script>
+% of the weight-matmul term, negligible, and the <script type="math/tex">2N</script>
+ approximation is fine as stated. It grows past negligible at prompt lengths this post tests. At the <script type="math/tex">P=4{,}000</script>
+-token context examined below, the ratio grows to <script type="math/tex">\approx7.5</script>
+%, since attention cost scales with <script type="math/tex">P^2</script>
+ while the weight-matmul term scales only with <script type="math/tex">P</script>
+. Correcting for it lowers the ceiling there to roughly 2,488 tokens/second, down from 2,674, and raises the utilization quoted below from 15.96% to roughly 17.2%. That is still nowhere close to binding. The correction moves the number and leaves the conclusion alone, but it is a quantifiable gap in treating <script type="math/tex">C_{\text{GPU}}</script>
+ as a constant independent of prompt length. A team pushing this specimen toward long contexts, tens of thousands of tokens, should recompute the ratio first. At <script type="math/tex">P=32{,}000</script>
+ it reaches roughly 60%, a correction of a different order of magnitude.</p>
+<p>Attention’s FLOPs count is quadratic in <script type="math/tex">P</script>
+, and the weight-matmul term it is measured against is itself linear in <script type="math/tex">P</script>
+ (2N per token, times <script type="math/tex">P</script>
+ tokens). One power of <script type="math/tex">P</script>
+ cancels, which leaves the <em>ratio itself</em> linear in <script type="math/tex">P</script>
+:</p>
+<script type="math/tex;mode=display">\frac{\text{attention FLOPs}}{\text{weight-matmul FLOPs}} = \frac{4Ld_{\text{model}}P^2}{2N \cdot P} = \frac{2Ld_{\text{model}}}{N} \cdot P</script>
+<p>where:</p>
+<ul>
+<li><script type="math/tex">L, d_{\text{model}}</script>
+: layer count and hidden size (80 and 8,192 for Llama-2-70B)</li>
+<li><script type="math/tex">N</script>
+: parameter count (70 billion)</li>
+<li><script type="math/tex">P</script>
+: prompt length in tokens</li>
+</ul>
+<p>At this post’s <script type="math/tex">P=1{,}020</script>
+-token baseline the ratio is negligible, and at <script type="math/tex">P=32{,}000</script>
+ it reaches roughly 60%. A team running this specimen against long-context traffic should check where its own prompt lengths fall on that line before assuming the baseline’s negligibility transfers.</p>
+</details>
+<p><strong>Non-adversarial, statistically ordinary demand is still assumed.</strong> It carries more weight here than it did in <a href="https://e-mindset.space/blog/no-safe-number-part2-provisioning-window/">The Phase MAPE-K Usually Skips</a>. That post scoped the boundary to a single resource, VRAM, gamed by concealing a task’s true duration from the ingress classifier. Here it has to hold across three resources at once, and the Dominant Redline’s scope caveat explains why that is harder. DRF’s strategy-proofness proof was never available to lean on, because this mechanism acts on consumption after the fact and never sees declared demand. The 2026 game-theoretic analysis of this production architecture leaves the gap open as well. It studies algorithmic pools under a centralized router’s control, with no strategic tenants misrepresenting demand to game admission, a different actor model that leaves this post’s question unanswered. A tenant with an incentive to avoid demotion on <em>any one</em> of three resources, beyond the one this series spent two posts defending, has three signatures to game. It could look GPU-light while building memory pressure, or the reverse. This post’s mechanisms have no more defense against that than <a href="https://e-mindset.space/blog/no-safe-number-part2-provisioning-window/">The Phase MAPE-K Usually Skips</a> had against a single resource.</p>
+<p><strong>Resource correlation also runs within a single request.</strong> Definition 2a already named the arrival-count correlation across time. The Splitwise profiles show input and output token counts with different medians in real traces, a sign that GPU-heavy and memory-heavy tasks might be different tasks. That holds across the population. Within a single request, though, context length drives prefill compute <em>and</em> resident KV-cache size together. <a href="https://e-mindset.space/blog/no-safe-number-part1-blood-oath/">The Newsvendor Problem Under a Heavy Tail</a> and <a href="https://e-mindset.space/blog/no-safe-number-part2-provisioning-window/">The Phase MAPE-K Usually Skips</a> modeled the light/heavy split as one scalar duration, which cannot express that.</p>
+<p><strong>The check.</strong> Hold the heavy task’s output length fixed at this series’ <script type="math/tex">\approx4{,}545</script>
+ tokens, to isolate the prompt-length effect. Then push the prompt from 1,020 tokens to 4,000, an unremarkable context for document analysis or a moderately long agentic tool-call history.</p>
+<div class="illustrative">
+<table><thead><tr><th style="text-align: left">Quantity</th><th style="text-align: left">at 1,020 tokens</th><th style="text-align: left">at 4,000 tokens</th></tr></thead><tbody>
+<tr><td style="text-align: left"><script type="math/tex">E[S_{\text{prefill}}]</script>
+</td><td style="text-align: left">0.27s</td><td style="text-align: left">1.06s</td></tr>
+<tr><td style="text-align: left">Per-sequence KV cache</td><td style="text-align: left">1.824 GB</td><td style="text-align: left">2.80 GB</td></tr>
+<tr><td style="text-align: left"><script type="math/tex">\rho_{\text{mem}}</script>
+ at Sedimentation Threshold</td><td style="text-align: left">278.9%</td><td style="text-align: left">377.1%</td></tr>
+<tr><td style="text-align: left">Full-exhaustion rate</td><td style="text-align: left">137.7/hr</td><td style="text-align: left">101.8/hr</td></tr>
+<tr><td style="text-align: left">Margin-crossing rate</td><td style="text-align: left">124.4/hr</td><td style="text-align: left">76.0/hr</td></tr>
+<tr><td style="text-align: left">Prefill throughput utilization</td><td style="text-align: left">4.07%</td><td style="text-align: left">15.96% (17.2% corrected)</td></tr>
+</tbody></table>
+</div>
+<p><em>How this specimen’s memory and GPU margins move when prompt length roughly quadruples from 1,020 to 4,000 tokens, output length held fixed. Memory’s reserved margin is breached at rest, and GPU stays comfortable.</em></p>
+<p><strong>Bottom line: under a long-context mix, the reserved margin is breached at rest.</strong> The raw budget still has room. The margin-crossing rate, 76.0/hr, falls below this specimen’s 89-per-hour baseline, so Definition 4 fires at rest under this profile, which the 1,020-token profile’s 124.4/hr never does. Full exhaustion, at 101.8/hr, stays just above baseline, so the raw budget survives in expectation, a narrower claim than the margin-crossing one. A longer prompt raises <script type="math/tex">H_{\min}^{\text{mem}}</script>
+ itself, because each arrival’s resident prompt cache is bigger, so the 32:1 margin costs 8.05GB against 3.08GB. That pulls the margin-crossing rate down further than the raw exhaustion rate falls. Prefill throughput moves too, and stays comfortable. The two resources move together in <em>direction</em> without moving together in <em>how close to binding they get</em>. Proposition 2 and the throughput check already established that asymmetry. It persists under a correlated shift, so it is no artifact of treating the resources as independent.</p>
+<p><strong>Strict prefill/decode disaggregation is assumed throughout.</strong> The section on real systems showed that some deployments drop it. Definition 4a’s separable achievable regions, and everything built on them, hold for the architecture Splitwise proposed and this specimen adopts wholesale. Chunked-prefill interleaving is a deployed alternative that couples GPU and memory pressure on purpose. A system running it needs Definition 4a re-derived against a joint frontier before Definition 4’s per-resource mechanism can be trusted as stated. Elastic reallocation, as Arrow and HeteroScale do it, breaks a different assumption in a different place: capacity itself, while resource separability stays intact.</p>
+<p><strong>A third coupling exists inside the architecture this post adopts as is.</strong> Its size matters, because ignoring it and assuming the worst are both errors. A prefill node’s VRAM stays occupied by a completed sequence’s KV cache until that cache has finished crossing the link to its decode node. Until the handoff clears, the prefill node cannot fully reclaim the memory a finished request used. That couples the network resource to the memory resource on the prefill side, and Definition 4a’s separable regions leave it unmeasured. Checked against this specimen’s numbers, a single handoff takes 13.4ms, from the conversation profile’s prompt size. At the Sedimentation Threshold’s 384 arrivals/hour, aggregate egress demand is roughly 35.7 MB/s against a 25 GB/s link, a 700<script type="math/tex">\times</script>
+ margin. Under the long-context shift just above, egress grows with the prompt to about 140 MB/s, and the margin is still about 180<script type="math/tex">\times</script>
+. Thirteen milliseconds of pinned VRAM is also under 5% of prefill’s <script type="math/tex">\approx0.27</script>
+s per-request compute time, a negligible fraction of the resource’s duty cycle. The coupling is real and far from binding at this specimen’s demand, the same shape of finding as the quadratic-attention correction. It would grow past negligible at much higher demand or on a much slower link than this specimen’s ConnectX-7 figure, and a team running either should re-check this margin before assuming 700<script type="math/tex">\times</script>
+ headroom transfers.</p>
+<p><strong><script type="math/tex">H_{\text{mem}}(t)</script>
+ assumes every reported free byte is usable.</strong> Memory-allocator terms call that assumption no fragmentation. A naive byte counter, capacity minus allocated, can report comfortable headroom while the free bytes are scattered across gaps each too small to hold the next KV-cache block a task needs, the classic external-fragmentation failure. The redline reads green, and an admission or a relocation target fails to fit. That gap between “bytes reported free” and “bytes usable” is the same kind of blind spot Definition 4 was built to remove across resources, reopened here inside a single resource. This post’s infrastructure assumption narrows the exposure substantially without closing it. The KV-cache relocation work this series cites, PagedAttention foremost, manages memory in fixed-size pages in place of variable-size contiguous blocks, specifically to eliminate external fragmentation the way OS virtual memory eliminated it decades earlier. Any free page satisfies any request needing one, so scattered free bytes stop being unusable. What survives that design is coarser and narrower. It is internal fragmentation from partially filled pages, plus a residual gap between “bytes free” and “pages free” whenever the page allocator’s bookkeeping drifts from the byte-level accounting this post’s formulas assume. A team implementing <script type="math/tex">H_{\text{mem}}(t)</script>
+ should read it from the page allocator’s free-page count, converted to bytes at the fixed page size. A general-purpose memory API has no reason to know pages are the unit of allocation here. Under a page-based allocator the difference is small and still above zero. Treating <script type="math/tex">H_{\text{mem}}(t)</script>
+ as byte-exact when it is page-quantized is the narrower version of this gap to check before trusting the redline at its stated precision.</p>
+<p>Three instincts opened <a href="https://e-mindset.space/blog/no-safe-number-part2-provisioning-window/">The Phase MAPE-K Usually Skips</a>: catch it before it happens, catch it while it is happening, and ride it out and add capacity. This post adds a fourth question underneath all three: catch it <em>where</em>, when the binding resource may be one nobody instrumented.</p>
+<ul>
+<li><strong>Do you know which resource binds first, or are you assuming it is the one you already monitor?</strong> Definition 2’s redline is structurally blind to a resource that did not exist in its world. Prefill’s GPU-compute pressure builds on a machine a single-node VRAM gauge was never wired to.</li>
+<li><strong>Is the number you call “the threshold” computed against the real resource, or against a proxy one level up?</strong> This post’s 384-arrivals-per-hour Sedimentation Threshold came from the slot-count abstraction of <a href="https://e-mindset.space/blog/no-safe-number-part2-provisioning-window/">The Phase MAPE-K Usually Skips</a>. Counted in bytes, and aggregated by the accumulating quantity’s second moment in place of a mean-duration snapshot, the real full-exhaustion ceiling turned out to be 137.7 arrivals per hour. The reserved-margin trigger, recomputed the same way, with the margin aggregated by how long each newly arrived task has been accumulating, sat lower still, at 124.4. That is still <em>above</em> the arrival rate this series has treated as an uncontroversial baseline, and far below the slot-based 384 that baseline’s safety margin was sized against.</li>
+<li><strong>Have you classified each resource as occupancy-type or throughput-type before reusing a Little’s-Law formula on it?</strong> An occupancy formula applied to a throughput-bound resource asks a question that formula was never built to answer.</li>
+<li><strong>Does your hardware give the relocation NIC and the decode accelerator’s memory controller separate paths, or do they share a PCIe root complex</strong> where ordinary KV-cache handoff traffic could throttle decode’s generation rate under load? Definition 4a’s separable regions assume separate paths, so check before inheriting the assumption.</li>
+<li><strong>Is your GPU throughput ceiling computed against a plausible MFU for your traffic’s actual sequence-length variance, or against a low-variance working figure</strong> that this post’s worst case discounts once but never for variance specifically? Check the margin either way: a comfortable multiple survives a real MFU hit, and a thin one might not.</li>
+<li><strong>Does your admission control only refuse new work, or can it also evict work in flight?</strong> Dynamical-systems research from 2026 proves that eviction-based memory management under saturated demand, with homogeneous workloads, converges to a worst-case limit cycle. It does not degrade gracefully. Blood Oath’s non-preemptibility rules that pathology out for this series’ mechanism. The general lesson remains: know which failure mode your control loop is exposed to before assuming it is stable.</li>
+</ul>
+<p>If you compare resources on a common scale, do you know what you borrowed to make the comparison legitimate, and what you left behind? Definition 4’s headroom fraction borrows DRF’s normalization idea and leaves its strategy-proofness proof behind. The game-theoretic analysis of this production architecture studies a different actor model, centrally routed pools in place of strategic tenants, so it leaves that gap open too, and no citation resolves it. Does your architecture keep your resources separable, or does it couple them for efficiency? Chunked-prefill interleaving trades this post’s separable regions for better hardware utilization, and which side of that trade a deployment is on decides whether Definition 4a’s math applies as written. Is your <script type="math/tex">C_r</script>
+ a constant, or is something in your stack already treating it as a control variable? Arrow and HeteroScale both do, independently, and HeteroScale in production, so the denominator of Definition 4’s headroom fraction changes on the same timescale as its numerator. And have you measured your own resource ratios, or are you reusing this specimen’s? Older GPUs, a larger model, a slower interconnect, or a workload skewed toward long-context requests can each move a currently comfortable resource into contention. Measure before assuming this post’s percentages transfer.</p>
+<div class="cognitive-map-widget" data-root="Multi-Resource Capacity and the Price of Anarchy">
+  <script type="application/json" class="cm-data">{
+  "groups": [
+    {
+      "theme": "One Gauge, Three Resources: Where the Old Redline Goes Blind",
+      "c": "mint",
+      "points": [
+        "The single-resource redline was scoped to VRAM because a single node only ever had one resource that could run out. Splitting a workload's two phases onto separate hardware creates two more resources, GPU compute and network bandwidth, that the old gauge was never wired to see.",
+        "Resources sediment in different ways. A resource held at a fixed size for a task's entire lifetime aggregates the way the original slot-based threshold did. A resource whose held quantity grows with age needs the exact generalization of that queueing identity, weighted by the second moment of holding time.",
+        "Apply that corrected aggregation to a heavy task's real footprint, sized against the tail this series specifies in place of an ordinary request's median. Decode memory then demands nearly three times its budget at the threshold the earlier slot-based accounting trusted.",
+        "GPU compute and network bandwidth stay clear for a structural reason. Their holding times sit three to four orders of magnitude shorter than decode's, so no arrival rate this workload could plausibly produce brings either one within reach of its limit."
+      ]
+    },
+    {
+      "theme": "The Dominant Redline: Comparing Unlike Resources on One Scale",
+      "c": "sky",
+      "points": [
+        "Demotion now triggers whenever any one of three resources crosses its own margin. Each is compared on one common scale as a fraction of its own capacity, so a GPU-slot count, a memory-byte count, and a network-bandwidth figure become comparable.",
+        "Converting an arrival count directly into bytes by multiplying by a task's mean-duration footprint repeats the same aggregation error one level down. Correcting it drops the reserved margin sharply once the calculation accounts for how much memory a newly-arrived task actually holds by the time the margin needs to have absorbed it.",
+        "The real memory-exhaustion rate, aggregated correctly, sits at a fraction of the slot-based threshold the whole series had trusted since the redline was first built. It is above the resting baseline, but far closer to it than the slot-based number suggested.",
+        "Three resources with holding times spanning several orders of magnitude cannot be monitored on one shared clock. The monitoring phase has to run separately on each resource's native timescale because one shared tick is wrong for all three at once."
+      ]
+    },
+    {
+      "theme": "Does the New Mechanism Oscillate?",
+      "c": "peach",
+      "points": [
+        "A recent dynamical-systems result proves that threshold-based eviction under saturated demand is provably unstable, converging to a self-sustaining limit cycle between admission and eviction with real throughput losses.",
+        "The feedback loop that result proves unstable requires an eviction step interrupting already-admitted work. The non-preemptibility this whole series is built on rules that mechanism out by construction, since nothing already running is ever touched.",
+        "The refusal-only mechanism is still not free and clear. A control loop with delay in it is a known source of instability whether or not it evicts, and this post has no formal stability analysis of it.",
+        "The same heavy-tailed duration distribution that makes this workload dangerous also desynchronizes completions. That is a structural reason to expect better behavior than a fixed-duration system, and an argument from analogy that falls short of proving this loop stable."
+      ]
+    },
+    {
+      "theme": "Two Unrelated Arguments, One Warning",
+      "c": "rose",
+      "points": [
+        "A second, structurally unrelated argument reaches the same qualitative warning from a different direction. An equilibrium-inefficiency metric for the same production architecture stays small and stable below saturation, then more than quadruples once the system crosses it.",
+        "The two arguments share no mathematical structure and are not measuring the same quantity. One is a threshold crossed on an otherwise straight line, the other is a metric that itself accelerates, and claiming they have the same shape would overclaim exactly what makes pairing them meaningful.",
+        "What production disaggregated-serving systems do confirms this mechanism's job. It is a safety backstop underneath an optimizing scheduler, complementing it, the way a queue-latency circuit breaker complements a full traffic-engineering stack.",
+        "Two boundaries limit the separable-resources assumption this post depends on. A software choice couples GPU compute across phases on purpose, and ordinary handoff traffic couples network and memory by hardware topology alone. A production reality where the resource split itself becomes a live variable breaks a different assumption, fixed capacity."
+      ]
+    }
+  ]
+}</script>
+  <p class="cm-lede">Click a theme to branch it out and read its points. Each point shows the full path back to the root.</p>
+  <div class="cm-canvas-holder">
+    <svg class="cm-svg" viewBox="0 0 900 760" preserveAspectRatio="xMidYMid meet"></svg>
+  </div>
+  <div class="cm-deck">
+    <div class="crumb"><span class="seg current">Multi-Resource Capacity and the Price of Anarchy</span></div>
+  </div>
+</div>
+<details>
+<summary>Read the Cognitive Map as plain text</summary>
+<p><strong>One Gauge, Three Resources: Where the Old Redline Goes Blind</strong></p>
+<ol>
+<li>The single-resource redline was scoped to VRAM because a single node only ever had one resource that could run out. Splitting a workload’s two phases onto separate hardware creates two more resources, GPU compute and network bandwidth, that the old gauge was never wired to see.</li>
+<li>Resources sediment in different ways. A resource held at a fixed size for a task’s entire lifetime aggregates the way the original slot-based threshold did. A resource whose held quantity grows with age needs the exact generalization of that queueing identity, weighted by the second moment of holding time.</li>
+<li>Apply that corrected aggregation to a heavy task’s real footprint, sized against the tail this series specifies in place of an ordinary request’s median. Decode memory then demands nearly three times its budget at the threshold the earlier slot-based accounting trusted.</li>
+<li>GPU compute and network bandwidth stay clear for a structural reason. Their holding times sit three to four orders of magnitude shorter than decode’s, so no arrival rate this workload could plausibly produce brings either one within reach of its limit.</li>
+</ol>
+<p><strong>The Dominant Redline: Comparing Unlike Resources on One Scale</strong></p>
+<ol start="5">
+<li>Demotion now triggers whenever any one of three resources crosses its own margin. Each is compared on one common scale as a fraction of its own capacity, so a GPU-slot count, a memory-byte count, and a network-bandwidth figure become comparable.</li>
+<li>Converting an arrival count directly into bytes by multiplying by a task’s mean-duration footprint repeats the same aggregation error one level down. Correcting it drops the reserved margin sharply once the calculation accounts for how much memory a newly-arrived task actually holds by the time the margin needs to have absorbed it.</li>
+<li>The real memory-exhaustion rate, aggregated correctly, sits at a fraction of the slot-based threshold the whole series had trusted since the redline was first built. It is above the resting baseline, but far closer to it than the slot-based number suggested.</li>
+<li>Three resources with holding times spanning several orders of magnitude cannot be monitored on one shared clock. The monitoring phase has to run separately on each resource’s native timescale because one shared tick is wrong for all three at once.</li>
+</ol>
+<p><strong>Does the New Mechanism Oscillate?</strong></p>
+<ol start="9">
+<li>A recent dynamical-systems result proves that threshold-based eviction under saturated demand is provably unstable, converging to a self-sustaining limit cycle between admission and eviction with real throughput losses.</li>
+<li>The feedback loop that result proves unstable requires an eviction step interrupting already-admitted work. The non-preemptibility this whole series is built on rules that mechanism out by construction, since nothing already running is ever touched.</li>
+<li>The refusal-only mechanism is still not free and clear. A control loop with delay in it is a known source of instability whether or not it evicts, and this post has no formal stability analysis of it.</li>
+<li>The same heavy-tailed duration distribution that makes this workload dangerous also desynchronizes completions. That is a structural reason to expect better behavior than a fixed-duration system, and an argument from analogy that falls short of proving this loop stable.</li>
+</ol>
+<p><strong>Two Unrelated Arguments, One Warning</strong></p>
+<ol start="13">
+<li>A second, structurally unrelated argument reaches the same qualitative warning from a different direction. An equilibrium-inefficiency metric for the same production architecture stays small and stable below saturation, then more than quadruples once the system crosses it.</li>
+<li>The two arguments share no mathematical structure and are not measuring the same quantity. One is a threshold crossed on an otherwise straight line, the other is a metric that itself accelerates, and claiming they have the same shape would overclaim exactly what makes pairing them meaningful.</li>
+<li>What production disaggregated-serving systems do confirms this mechanism’s job. It is a safety backstop underneath an optimizing scheduler, complementing it, the way a queue-latency circuit breaker complements a full traffic-engineering stack.</li>
+<li>Two boundaries limit the separable-resources assumption this post depends on. A software choice couples GPU compute across phases on purpose, and ordinary handoff traffic couples network and memory by hardware topology alone. A production reality where the resource split itself becomes a live variable breaks a different assumption, fixed capacity.</li>
+</ol>
+</details>
+> Two independent methods, two different mathematical shapes, one conclusion. That convergence is this post's actual claim, more than any single derivation.
+<hr />
+<p><sup>[1]</sup> Ranganathan, B., Zhang, M. &amp; Wu, K. (2025). <em>Enhancing reliability in AI inference services: An empirical study on real production incidents.</em> arXiv:2511.07424.</p>
+<p><sup>[2]</sup> Patel, P., Choukse, E., Zhang, C., Shah, A., Goiri, Í., Maleki, S. &amp; Bianchini, R. (2024). <em>Splitwise: Efficient Generative LLM Inference Using Phase Splitting.</em> Proceedings of the 51st Annual International Symposium on Computer Architecture (ISCA 2024).</p>
+<p><sup>[3]</sup> Ghodsi, A., Zaharia, M., Hindman, B., Konwinski, A., Shenker, S. &amp; Stoica, I. (2011). <em>Dominant Resource Fairness: Fair Allocation of Multiple Resource Types.</em> 8th USENIX Symposium on Networked Systems Design and Implementation (NSDI 11).</p>
+<p><sup>[4]</sup> Touvron, H. et al. (2023). <em>Llama 2: Open Foundation and Fine-Tuned Chat Models.</em> arXiv:2307.09288.</p>
+<p><sup>[5]</sup> TrueFoundry (2024). <em>Benchmarking Llama-2-70B.</em></p>
+<p><sup>[6]</sup> Wang, J., Lin, K., Zhang, K., Han, J., Wei, X., Shen, S., Fang, C., Yu, W., Chen, R. &amp; Chen, H. (2026). <em>SMetric: Rethink LLM Scheduling for Serving Agents with Balanced Session-centric Scheduling.</em> arXiv:2607.08565.</p>
+<p><sup>[7]</sup> Glynn, P.W. &amp; Whitt, W. (1989). <em>Extensions of the Queueing Relations L=λW and H=λG.</em> Operations Research, 37(4), 634–644.</p>
+<p><sup>[8]</sup> NVIDIA (2021). <em>ConnectX-7 InfiniBand Adapter Card Datasheet.</em></p>
+<p><sup>[9]</sup> Ao, R., Dong, J., Luo, G. &amp; Simchi-Levi, D. (2026). <em>Service-Induced Congestion in Memory-Constrained LLM Serving.</em> arXiv:2606.15555.</p>
+<p><sup>[10]</sup> Hellerstein, J.L., Diao, Y., Parekh, S. &amp; Tilbury, D.M. (2004). <em>Feedback Control of Computing Systems.</em> Wiley-IEEE Press.</p>
+<p><sup>[11]</sup> NVIDIA (2020). <em>A100 Tensor Core GPU Datasheet.</em></p>
+<p><sup>[12]</sup> Georgiou, A. (2026). <em>The Price of Anarchy in Disaggregated Inference.</em> arXiv:2606.17081.</p>
+<p><sup>[13]</sup> NVIDIA (2025). <em>Introducing NVIDIA Dynamo, technical blog.</em></p>
+<p><sup>[14]</sup> Arun, S., Parayil, A., Bharadwaj, S., St. Amant, R. &amp; Rühle, V. (2026). <em>Towards Load-Aware Prefill Deflection for Disaggregated LLM Serving.</em> arXiv:2607.02043.</p>
+<p><sup>[15]</sup> Wu, Y., Liu, T., Zeng, Y., Wu, S., Xiong, J., Dong, X., Yang, H., Zhang, K. &amp; Li, J. (2025). <em>Arrow: Adaptive Scheduling Mechanisms for Disaggregated LLM Inference Architecture.</em> arXiv:2505.11916.</p>
+<p><sup>[16]</sup> Li, R., Du, R., Chu, Z., Zhao, S., Han, C., Shi, Z., Shao, Y., Han, H., Huang, L., Liu, Z. &amp; Liu, S. (2025). <em>Taming the Chaos: Coordinated Autoscaling for Heterogeneous and Disaggregated LLM Inference.</em> arXiv:2508.19559.</p>
+
+
+
+<p class="claim-note">This post predates the claim tiers used here since <a href="https:&#x2F;&#x2F;e-mindset.space&#x2F;blog&#x2F;portable-mind-part1-requisite-variety&#x2F;">Noticing and the Cost of Not Knowing Enough</a> (Aug 2026), which mark each formal claim as a bound, a fit, an estimate or a measurement.</p>
+
+<nav class="post-chrome" aria-label="Post navigation" data-part="3" data-parts="7" data-prev="https://e-mindset.space/blog/no-safe-number-part2-provisioning-window/" data-next="https://e-mindset.space/blog/asymptotically-ruined-part4-eviction-crossover/">
+  <div class="dim-head">
+    <span class="pc-lbl">Series</span>
+    <a class="dim-series" href="https://e-mindset.space/series/no-safe-number/">Asymptotically Ruined</a>
+    <span class="pc-lbl">Part 3 / 7</span>
+  </div>
+  <div class="dim">
+    <div class="dim-track">
+      <i class="dim-arrow dim-arrow-l" aria-hidden="true"></i><i class="dim-arrow dim-arrow-r" aria-hidden="true"></i>
+      <a class="dim-seg" href="https://e-mindset.space/blog/no-safe-number-part1-blood-oath/" title="Part 1 · The Newsvendor Problem Under a Heavy Tail" aria-label="Part 1: The Newsvendor Problem Under a Heavy Tail"><span class="dim-num">1</span><span class="dim-bar"></span></a>
+      <a class="dim-seg" href="https://e-mindset.space/blog/no-safe-number-part2-provisioning-window/" title="Part 2 · The Phase MAPE-K Usually Skips" aria-label="Part 2: The Phase MAPE-K Usually Skips"><span class="dim-num">2</span><span class="dim-bar"></span></a>
+      <span class="dim-seg is-here" title="Part 3 · Multi-Resource Capacity and the Price of Anarchy" aria-current="page"><span class="dim-num">3</span><span class="dim-bar"></span></span>
+      <a class="dim-seg" href="https://e-mindset.space/blog/asymptotically-ruined-part4-eviction-crossover/" title="Part 4 · Optimal Stopping at the Edge of a Limit Cycle" aria-label="Part 4: Optimal Stopping at the Edge of a Limit Cycle"><span class="dim-num">4</span><span class="dim-bar"></span></a>
+      <a class="dim-seg" href="https://e-mindset.space/blog/asymptotically-ruined-part5-square-root-routing/" title="Part 5 · The Square Root That Doesn&#x27;t Cover Routing" aria-label="Part 5: The Square Root That Doesn&#x27;t Cover Routing"><span class="dim-num">5</span><span class="dim-bar"></span></a>
+      <a class="dim-seg" href="https://e-mindset.space/blog/asymptotically-ruined-part6-meta-constraint/" title="Part 6 · The Meta-Constraint This Series Never Priced" aria-label="Part 6: The Meta-Constraint This Series Never Priced"><span class="dim-num">6</span><span class="dim-bar"></span></a>
+      <a class="dim-seg" href="https://e-mindset.space/blog/asymptotically-ruined-part7-building-the-proof/" title="Part 7 · Building What Six Posts Only Proved" aria-label="Part 7: Building What Six Posts Only Proved"><span class="dim-num">7</span><span class="dim-bar"></span></a>
+    </div>
+  </div>
+  <div class="nb">
+    <a class="nb-prev" href="https://e-mindset.space/blog/no-safe-number-part2-provisioning-window/"><span class="pc-lbl">← Part 2</span><span class="nb-title">The Phase MAPE-K Usually Skips</span></a>
+    <a class="nb-next" href="https://e-mindset.space/blog/asymptotically-ruined-part4-eviction-crossover/"><span class="pc-lbl">Part 4 →</span><span class="nb-title">Optimal Stopping at the Edge of a Limit Cycle</span></a>
+  </div>
+</nav>
+<!--/post-chrome-->
+
+</div>
+  <footer id="site-footer">
+  <p><small>Powered by <a href="https://www.getzola.org">Zola</a></small></p>
+</footer>
+
+<script src="https://e-mindset.space/js/site.js?h=7af0d773f264"></script>
+<script defer src="https://e-mindset.space/js/cognitive-map.js?h=80b36d6ff51b"></script>
+</body>
+</html>

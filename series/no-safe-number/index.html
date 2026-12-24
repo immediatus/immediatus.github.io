@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <!-- Generic Description Meta Tag -->
+  <meta name="description" content="The paradox this series follows: the simplest answer capacity planning offers, one safe number computed from a fitted demand distribution, is the answer heavy-tailed demand breaks. Capacity planning under heavy-tailed demand differs in structure from planning under light-tailed demand, and this seri…" />
+
+  <!-- Open Graph -->
+  <meta property="og:site_name" content="Mindset Footprint" />
+  <meta property="og:title" content="Asymptotically Ruined: Capacity Planning Beyond the Light-Tailed Assumption - Mindset Footprint" />
+  <meta property="og:url" content="https:&#x2F;&#x2F;e-mindset.space&#x2F;series&#x2F;no-safe-number&#x2F;" />
+  <meta property="og:description" content="The paradox this series follows: the simplest answer capacity planning offers, one safe number computed from a fitted demand distribution, is the answer heavy-tailed demand breaks. Capacity planning under heavy-tailed demand differs in structure from planning under light-tailed demand, and this seri…" />
+  <meta name="author" content="Yuriy Polyulya" />
+  <meta property="og:type" content="website" />
+
+  <title>Asymptotically Ruined: Capacity Planning Beyond the Light-Tailed Assumption - Mindset Footprint</title>
+
+  <link rel="canonical" href="https:&#x2F;&#x2F;e-mindset.space&#x2F;series&#x2F;no-safe-number&#x2F;" />
+  <link rel="stylesheet" type="text/css" href="https://e-mindset.space/css/main.css?h=57562f106257" />
+  <link rel="apple-touch-icon" sizes="180x180" href="https://e-mindset.space/icon/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="32x32" href="https://e-mindset.space/icon/favicon-32x32.png" />
+  <link rel="icon" type="image/png" sizes="16x16" href="https://e-mindset.space/icon/favicon-16x16.png" />
+  <link rel="manifest" href="https://e-mindset.space/icon/site.webmanifest" />
+
+  
+
+    <!-- Cookie Consent by TermsFeed https://www.TermsFeed.com -->
+    <script type="text/javascript" src="https://e-mindset.space/js/cookie-consent-code.js" charset="UTF-8"></script>
+    <script type="text/javascript" charset="UTF-8">
+      document.addEventListener('DOMContentLoaded', function () {
+        cookieconsent.run({
+          "notice_banner_type":"simple",
+          "consent_type":"express",
+          "palette":"light",
+          "language":"en",
+          "page_load_consent_levels":["strictly-necessary"],
+          "notice_banner_reject_button_hide":false,
+          "preferences_center_close_button_hide":false,
+          "page_refresh_confirmation_buttons":false,
+          "website_name":"https://e-mindset.space/"
+        });
+      });
+    </script>
+
+    <!-- Google Analytics -->
+        <script type="text/plain" data-cookie-consent="tracking" async src="https://www.googletagmanager.com/gtag/js?id=G-X0M5X84BLR"></script>
+        <script type="text/plain" data-cookie-consent="tracking">
+            window.dataLayer = window.dataLayer || [];
+            function gtag(){dataLayer.push(arguments);}
+            gtag('js', new Date());
+
+            gtag('config', 'G-X0M5X84BLR');
+        </script>
+    <!-- end of Google Analytics-->
+
+    <noscript>Free cookie consent management tool by <a href="https://www.termsfeed.com/">TermsFeed Generator</a></noscript>
+  
+
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.3.0/css/all.min.css" />
+
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.27/dist/katex.min.css" integrity="sha384-Pu5+C18nP5dwykLJOhd2U4Xen7rjScHN/qusop27hdd2drI+lL5KvX7YntvT8yew" crossorigin="anonymous">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.27/dist/katex.min.js" integrity="sha384-2B8pfmZZ6JlVoScJm/5hQfNS2TI/6hPqDZInzzPc8oHpN5SgeNOf4LzREO6p5YtZ" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.27/dist/contrib/auto-render.min.js" integrity="sha384-hCXGrW6PitJEwbkoStFjeJxv+fSOOQKOPbJxSfM6G5sWZjAyWhXiTIIAmQqnlLlh" crossorigin="anonymous" onload="renderMathInElement(document.body, { strict: true });"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.27/dist/contrib/mathtex-script-type.min.js" integrity="sha384-sg4gBRJTqTCyzYbB7e72xGs3dA2LK994XRZS6urZW6Uh6Mu3j2JJ3YG2s9HALO8U" crossorigin="anonymous"></script>
+
+
+  <script src="https://cdn.jsdelivr.net/npm/feather-icons/dist/feather.min.js"></script>
+
+  <script type="module">
+    import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11.9.0/dist/mermaid.esm.min.mjs";
+
+    function getCSSVariable(variable, fallback) {
+      if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+        return getComputedStyle(document.documentElement).getPropertyValue(variable).trim() || fallback;
+      }
+      return fallback;
+    };
+
+    mermaid.initialize({
+      startOnLoad: false,
+      theme: 'base',
+      themeVariables: {
+        primaryColor: getCSSVariable('--mermaid-primary-color', '#ffffff'),
+        primaryTextColor: getCSSVariable('--mermaid-primary-text-color', '#1f2937'),
+        primaryBorderColor: getCSSVariable('--mermaid-primary-border-color', '#374151'),
+        lineColor: getCSSVariable('--mermaid-line-color', '#4b5563'),
+        secondaryColor: getCSSVariable('--mermaid-secondary-color', '#f8f6f4'),
+        secondaryTextColor: getCSSVariable('--mermaid-secondary-text-color', '#1f2937'),
+        secondaryBorderColor: getCSSVariable('--mermaid-secondary-border-color', '#6b7280'),
+        tertiaryColor: getCSSVariable('--mermaid-tertiary-color', '#fdfcfb'),
+        tertiaryTextColor: getCSSVariable('--mermaid-tertiary-text-color', '#374151'),
+        tertiaryBorderColor: getCSSVariable('--mermaid-tertiary-border-color', '#9ca3af'),
+        edgeLabelBackground: getCSSVariable('--mermaid-edge-label-background', '#ffffff'),
+        edgeLabelColor: getCSSVariable('--mermaid-edge-label-color', '#374151'),
+        clusterBkg: 'transparent',
+        clusterBorder: '#6b7280',
+        titleColor: '#1f2937',
+        nodeTextColor: '#1f2937',
+        actorBkg: '#ffffff',
+        actorBorder: '#1f2937',
+        actorTextColor: '#1f2937',
+        actorLineColor: '#9ca3af',
+        signalColor: '#374151',
+        signalTextColor: '#1f2937',
+        labelBoxBkgColor: '#ffffff',
+        labelBoxBorderColor: '#374151',
+        noteBkgColor: '#fdfcfb',
+        noteBorderColor: '#6b7280',
+        noteTextColor: '#374151',
+        activationBkgColor: '#f8f6f4',
+        activationBorderColor: '#374151',
+        sectionBkgColor: '#f8f6f4',
+        altSectionBkgColor: '#ffffff',
+        taskBkgColor: '#f8f6f4',
+        taskBorderColor: '#6b7280',
+        taskTextColor: '#1f2937',
+        doneTaskBkgColor: '#ffffff',
+        doneTaskBorderColor: '#6b7280',
+        activeTaskBkgColor: '#f3f0ff',
+        activeTaskBorderColor: '#7c3aed',
+        critBkgColor: '#ddd6fe',
+        critBorderColor: '#7c3aed',
+        todayLineColor: '#7c3aed',
+        gridColor: '#e8e5e1',
+        fontSize: '13px',
+        fontFamily: '"IBM Plex Mono", "Hack", ui-monospace, Menlo, monospace'
+      },
+      flowchart: {
+        padding: 8,
+        nodeSpacing: 40,
+        rankSpacing: 40,
+        curve: 'basis',
+        wrappingWidth: 280
+      },
+      sequence: {
+        actorFontFamily: '"IBM Plex Mono", "Hack", ui-monospace, Menlo, monospace',
+        noteFontFamily: '"IBM Plex Mono", "Hack", ui-monospace, Menlo, monospace',
+        messageFontFamily: '"IBM Plex Mono", "Hack", ui-monospace, Menlo, monospace',
+        diagramMarginX: 8,
+        diagramMarginY: 8,
+        actorMargin: 40,
+        boxMargin: 8,
+        boxTextMargin: 4,
+        noteMargin: 8,
+        messageMargin: 30
+      },
+      gantt: {
+        titleTopMargin: 15,
+        barHeight: 18,
+        barGap: 3,
+        topPadding: 40,
+        leftPadding: 60,
+        gridLineStartPadding: 30,
+        fontSize: 12
+      }
+    });
+    // Render after the site fonts load, so Mermaid sizes every box with the font it draws in.
+    // Diagrams fit the column; a click opens the drawing at full size in a scrollable viewer.
+    (document.fonts ? Promise.all(['400 13px "IBM Plex Mono"', '600 13px "IBM Plex Mono"'].map((f) => document.fonts.load(f))).then(() => document.fonts.ready) : Promise.resolve()).then(() => mermaid.run()).then(() => {
+      const viewer = document.createElement('dialog');
+      viewer.className = 'diagram-viewer';
+      viewer.innerHTML = '<button type="button" class="diagram-viewer-close" aria-label="Close diagram">Close</button><div class="diagram-viewer-sheet mermaid"></div>';
+      document.body.appendChild(viewer);
+      const sheet = viewer.querySelector('.diagram-viewer-sheet');
+      viewer.querySelector('.diagram-viewer-close').addEventListener('click', () => viewer.close());
+      viewer.addEventListener('click', (e) => { if (e.target === viewer) viewer.close(); });
+      viewer.addEventListener('close', () => { sheet.replaceChildren(); });
+      document.querySelectorAll('.mermaid').forEach((box) => {
+        const svg = box.querySelector('svg');
+        if (!svg) return;
+        box.classList.add('is-zoomable');
+        box.setAttribute('tabindex', '0');
+        box.setAttribute('role', 'button');
+        box.setAttribute('aria-label', 'Open diagram full size');
+        const open = () => {
+          const copy = svg.cloneNode(true);
+          const w = svg.viewBox && svg.viewBox.baseVal ? svg.viewBox.baseVal.width : 0;
+          copy.style.maxWidth = 'none';
+          if (w) copy.style.width = Math.round(w) + 'px';
+          sheet.replaceChildren(copy);
+          viewer.showModal();
+        };
+        box.addEventListener('click', open);
+        box.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
+      });
+    });
+  </script>
+
+</head>
+<body>
+  <header id="site-nav">
+    <nav aria-label="Main navigation">
+        <ul>
+            <li>
+                <a href="https://e-mindset.space/" aria-current="page">
+                    <span class="nav-text">Blog</span>
+                </a>
+            </li>
+            <li>
+                <a href="https://github.com/immediatus/immediatus.github.io/discussions" target="_blank" rel="noopener">
+                    <span class="nav-text">Discussions</span><span class="nav-ext" aria-label="(opens on GitHub)">↗</span>
+                </a>
+            </li>
+            <li>
+                <a href="https://e-mindset.space/about">
+                    <span class="nav-text">About</span>
+                </a>
+            </li>
+        </ul>
+        <div id="cookies-preferences">
+            <a href="#" id="open_preferences_center" aria-label="Cookie preferences">
+                <i data-feather="settings" class="ico"></i>
+            </a>
+        </div>
+    </nav>
+</header>
+<div id="main" class="container">
+    
+
+
+  
+  
+  
+    
+      
+    
+  
+    
+      
+    
+  
+    
+      
+    
+  
+    
+      
+    
+  
+    
+      
+    
+  
+    
+      
+    
+  
+    
+      
+    
+  
+
+  
+  
+
+  
+    
+      
+        
+          <h1>Series: Asymptotically Ruined: Capacity Planning Beyond the Light-Tailed Assumption</h1>
+          <div class="series-description"><div class="series-lede">The paradox this series follows: the simplest answer capacity planning offers, one safe number computed from a fitted demand distribution, is the answer heavy-tailed demand breaks.</div>Capacity planning under heavy-tailed demand differs in structure from planning under light-tailed demand, and this series proves exactly where that difference breaks a standard capacity number. It then builds what survives it, and asks what that machinery itself costs to run before recommending any of it.</div>
+          <div class="post-links">
+    <div class="post-tags">
+      <a class="tag" href="https://e-mindset.space/tags/distributed-systems/">#distributed-systems</a>
+      <a class="tag" href="https://e-mindset.space/tags/queueing-theory/">#queueing-theory</a>
+      <a class="tag" href="https://e-mindset.space/tags/capacity-planning/">#capacity-planning</a>
+      <a class="tag" href="https://e-mindset.space/tags/optimization/">#optimization</a>
+      <a class="tag" href="https://e-mindset.space/tags/control-theory/">#control-theory</a>
+      <a class="tag" href="https://e-mindset.space/tags/game-theory/">#game-theory</a>
+      <a class="tag" href="https://e-mindset.space/tags/trade-offs/">#trade-offs</a>
+    </div>
+  </div>
+        
+      
+    
+      
+    
+      
+    
+      
+    
+      
+    
+      
+    
+      
+    
+
+    <p class="series-count">7 posts in this series</p>
+
+    <div class="series-list">
+      <ol class="series-posts">
+        
+          <li class="series-post-item">
+            <div class="series-post-content-area">
+              <h2 class="series-post-title">
+                <span class="series-post-part-badge">1.</span>
+                <a href="https:&#x2F;&#x2F;e-mindset.space&#x2F;blog&#x2F;no-safe-number-part1-blood-oath&#x2F;">The Newsvendor Problem Under a Heavy Tail</a>
+              </h2>
+              
+                <p class="series-post-description">Operations courses teach the newsvendor problem in the first weeks: one formula says how much to stock, and it works. Feed it a long tail and the formula still works, while the habit of fitting a polite curve to a short sample gets expensive. After working out the cost of that mistake, the analysis reaches a workload where even the right number fails, because tasks hide their cost and cannot be stopped or moved. No scheduler saves it, however clever.</p>
+              
+              
+                <small class="series-post-date">02 Aug 2026</small>
+              
+            </div>
+          </li>
+        
+          <li class="series-post-item">
+            <div class="series-post-content-area">
+              <h2 class="series-post-title">
+                <span class="series-post-part-badge">2.</span>
+                <a href="https:&#x2F;&#x2F;e-mindset.space&#x2F;blog&#x2F;no-safe-number-part2-provisioning-window&#x2F;">The Phase MAPE-K Usually Skips</a>
+              </h2>
+              
+                <p class="series-post-description">In the middle of an incident, a proof that no scheduler can save you is poor company. What helps is physical: a redline that watches real memory headroom and how fast it is falling, a plain account of when autoscaling arrives in time, and a safety buffer sized like newsstand stock. Then comes the phase of the MAPE-K loop most systems skip, the one that learns from each incident before the next arrives.</p>
+              
+              
+                <small class="series-post-date">05 Aug 2026</small>
+              
+            </div>
+          </li>
+        
+          <li class="series-post-item">
+            <div class="series-post-content-area">
+              <h2 class="series-post-title">
+                <span class="series-post-part-badge">3.</span>
+                <a href="https:&#x2F;&#x2F;e-mindset.space&#x2F;blog&#x2F;no-safe-number-part3-bottleneck-moves&#x2F;">Multi-Resource Capacity and the Price of Anarchy</a>
+              </h2>
+              
+                <p class="series-post-description">Split model serving across machines, as production systems now do, and memory can run out while the slot counter still shows plenty of room. The model here grows from one resource to three: compute, memory and network. It shows which one breaks first and how early, and leads to a redline that watches all of them. Game theory, asking a different question, finds the same kind of cliff near saturation.</p>
+              
+              
+                <small class="series-post-date">09 Aug 2026</small>
+              
+            </div>
+          </li>
+        
+          <li class="series-post-item">
+            <div class="series-post-content-area">
+              <h2 class="series-post-title">
+                <span class="series-post-part-badge">4.</span>
+                <a href="https:&#x2F;&#x2F;e-mindset.space&#x2F;blog&#x2F;asymptotically-ruined-part4-eviction-crossover&#x2F;">Optimal Stopping at the Edge of a Limit Cycle</a>
+              </h2>
+              
+                <p class="series-post-description">Evicting a long-running task to free memory sounds like housekeeping. Recent research shows that under a simple threshold it can trap a busy system in a loop of evicting and readmitting that wastes much of its throughput. One eviction pays for itself only under conditions that can be written down, and a heavy tail may keep the loop from forming, which is argued here and not proved. A fleet-wide coordinator would not pick better victims than each node does alone.</p>
+              
+              
+                <small class="series-post-date">12 Aug 2026</small>
+              
+            </div>
+          </li>
+        
+          <li class="series-post-item">
+            <div class="series-post-content-area">
+              <h2 class="series-post-title">
+                <span class="series-post-part-badge">5.</span>
+                <a href="https:&#x2F;&#x2F;e-mindset.space&#x2F;blog&#x2F;asymptotically-ruined-part5-square-root-routing&#x2F;">The Square Root That Doesn&#x27;t Cover Routing</a>
+              </h2>
+              
+                <p class="series-post-description">Surely a big fleet does not need the same safety margin on every machine. The instinct is right, and classical queueing theory gives the exact size of the saving: a shared reserve can be smaller. It ends once a task is running, because moving it then costs real work. With both sides computed, the router that makes sharing possible comes into question, because it pushes work on a view already going stale when machines could ask for it instead.</p>
+              
+              
+                <small class="series-post-date">16 Aug 2026</small>
+              
+            </div>
+          </li>
+        
+          <li class="series-post-item">
+            <div class="series-post-content-area">
+              <h2 class="series-post-title">
+                <span class="series-post-part-badge">6.</span>
+                <a href="https:&#x2F;&#x2F;e-mindset.space&#x2F;blog&#x2F;asymptotically-ruined-part6-meta-constraint&#x2F;">The Meta-Constraint This Series Never Priced</a>
+              </h2>
+              
+                <p class="series-post-description">Every adaptive system comes with a promise that measuring and retuning will pay for itself. This series made the same promise and never checked the bill. Here the test finally runs on that machinery, and the answer is uncomfortable: the benefit is real, the cost was never measured, and the return could go either way. What can be worked out is how cheap the machinery has to be, and why thinking about thinking needs a cap.</p>
+              
+              
+                <small class="series-post-date">19 Aug 2026</small>
+              
+            </div>
+          </li>
+        
+          <li class="series-post-item">
+            <div class="series-post-content-area">
+              <h2 class="series-post-title">
+                <span class="series-post-part-badge">7.</span>
+                <a href="https:&#x2F;&#x2F;e-mindset.space&#x2F;blog&#x2F;asymptotically-ruined-part7-building-the-proof&#x2F;">Building What Six Posts Only Proved</a>
+              </h2>
+              
+                <p class="series-post-description">A proof says a mechanism is correct. Who owns it, what it costs and what to build first are left for whoever is on call. This post turns the series into a build: an engineering answer and a runbook entry for each problem, and the order that keeps them from working against each other. Then it takes on the choice underneath them all, deciding locally on a stale view, compares it with real schedulers such as Borg and Sparrow, and states when a central one wins.</p>
+              
+              
+                <small class="series-post-date">23 Aug 2026</small>
+              
+            </div>
+          </li>
+        
+      </ol>
+    </div>
+  
+
+
+<p class="dialog-buttons">
+  <a class="inline-button" href="https://e-mindset.space/">← Back to all posts</a>
+</p>
+</div>
+  <footer id="site-footer">
+  <p><small>Powered by <a href="https://www.getzola.org">Zola</a></small></p>
+</footer>
+
+<script src="https://e-mindset.space/js/site.js?h=7af0d773f264"></script>
+<script defer src="https://e-mindset.space/js/cognitive-map.js?h=80b36d6ff51b"></script>
+</body>
+</html>

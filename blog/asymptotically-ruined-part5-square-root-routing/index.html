@@ -1,0 +1,1107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <!-- Generic Description Meta Tag -->
+  <meta name="description" content="Surely a big fleet does not need the same safety margin on every machine. The instinct is right, and classical queueing theory gives the exact size of the saving: a shared reserve can be smaller. It ends once a task is running, because moving it then costs real work. With both sides computed, the router that makes sharing possible comes into question, because it pushes work on a view already going stale when machines could ask for it instead." />
+
+  <!-- Open Graph -->
+  <meta property="og:site_name" content="Mindset Footprint" />
+  <meta property="og:title" content="The Square Root That Doesn&#x27;t Cover Routing - Mindset Footprint" />
+  <meta property="og:url" content="https:&#x2F;&#x2F;e-mindset.space&#x2F;blog&#x2F;asymptotically-ruined-part5-square-root-routing&#x2F;" />
+  <meta property="og:description" content="Surely a big fleet does not need the same safety margin on every machine. The instinct is right, and classical queueing theory gives the exact size of the saving: a shared reserve can be smaller. It ends once a task is running, because moving it then costs real work. With both sides computed, the router that makes sharing possible comes into question, because it pushes work on a view already going stale when machines could ask for it instead." />
+  <meta name="author" content="Yuriy Polyulya" />
+  <meta property="og:type" content="article" />
+
+  <title>The Square Root That Doesn&#x27;t Cover Routing - Mindset Footprint</title>
+
+  <link rel="canonical" href="https:&#x2F;&#x2F;e-mindset.space&#x2F;blog&#x2F;asymptotically-ruined-part5-square-root-routing&#x2F;" />
+  <link rel="stylesheet" type="text/css" href="https://e-mindset.space/css/main.css?h=57562f106257" />
+  <link rel="apple-touch-icon" sizes="180x180" href="https://e-mindset.space/icon/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="32x32" href="https://e-mindset.space/icon/favicon-32x32.png" />
+  <link rel="icon" type="image/png" sizes="16x16" href="https://e-mindset.space/icon/favicon-16x16.png" />
+  <link rel="manifest" href="https://e-mindset.space/icon/site.webmanifest" />
+
+  
+
+    <!-- Cookie Consent by TermsFeed https://www.TermsFeed.com -->
+    <script type="text/javascript" src="https://e-mindset.space/js/cookie-consent-code.js" charset="UTF-8"></script>
+    <script type="text/javascript" charset="UTF-8">
+      document.addEventListener('DOMContentLoaded', function () {
+        cookieconsent.run({
+          "notice_banner_type":"simple",
+          "consent_type":"express",
+          "palette":"light",
+          "language":"en",
+          "page_load_consent_levels":["strictly-necessary"],
+          "notice_banner_reject_button_hide":false,
+          "preferences_center_close_button_hide":false,
+          "page_refresh_confirmation_buttons":false,
+          "website_name":"https://e-mindset.space/"
+        });
+      });
+    </script>
+
+    <!-- Google Analytics -->
+        <script type="text/plain" data-cookie-consent="tracking" async src="https://www.googletagmanager.com/gtag/js?id=G-X0M5X84BLR"></script>
+        <script type="text/plain" data-cookie-consent="tracking">
+            window.dataLayer = window.dataLayer || [];
+            function gtag(){dataLayer.push(arguments);}
+            gtag('js', new Date());
+
+            gtag('config', 'G-X0M5X84BLR');
+        </script>
+    <!-- end of Google Analytics-->
+
+    <noscript>Free cookie consent management tool by <a href="https://www.termsfeed.com/">TermsFeed Generator</a></noscript>
+  
+
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.3.0/css/all.min.css" />
+
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.27/dist/katex.min.css" integrity="sha384-Pu5+C18nP5dwykLJOhd2U4Xen7rjScHN/qusop27hdd2drI+lL5KvX7YntvT8yew" crossorigin="anonymous">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.27/dist/katex.min.js" integrity="sha384-2B8pfmZZ6JlVoScJm/5hQfNS2TI/6hPqDZInzzPc8oHpN5SgeNOf4LzREO6p5YtZ" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.27/dist/contrib/auto-render.min.js" integrity="sha384-hCXGrW6PitJEwbkoStFjeJxv+fSOOQKOPbJxSfM6G5sWZjAyWhXiTIIAmQqnlLlh" crossorigin="anonymous" onload="renderMathInElement(document.body, { strict: true });"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.27/dist/contrib/mathtex-script-type.min.js" integrity="sha384-sg4gBRJTqTCyzYbB7e72xGs3dA2LK994XRZS6urZW6Uh6Mu3j2JJ3YG2s9HALO8U" crossorigin="anonymous"></script>
+
+
+  <script src="https://cdn.jsdelivr.net/npm/feather-icons/dist/feather.min.js"></script>
+
+  <script type="module">
+    import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11.9.0/dist/mermaid.esm.min.mjs";
+
+    function getCSSVariable(variable, fallback) {
+      if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+        return getComputedStyle(document.documentElement).getPropertyValue(variable).trim() || fallback;
+      }
+      return fallback;
+    };
+
+    mermaid.initialize({
+      startOnLoad: false,
+      theme: 'base',
+      themeVariables: {
+        primaryColor: getCSSVariable('--mermaid-primary-color', '#ffffff'),
+        primaryTextColor: getCSSVariable('--mermaid-primary-text-color', '#1f2937'),
+        primaryBorderColor: getCSSVariable('--mermaid-primary-border-color', '#374151'),
+        lineColor: getCSSVariable('--mermaid-line-color', '#4b5563'),
+        secondaryColor: getCSSVariable('--mermaid-secondary-color', '#f8f6f4'),
+        secondaryTextColor: getCSSVariable('--mermaid-secondary-text-color', '#1f2937'),
+        secondaryBorderColor: getCSSVariable('--mermaid-secondary-border-color', '#6b7280'),
+        tertiaryColor: getCSSVariable('--mermaid-tertiary-color', '#fdfcfb'),
+        tertiaryTextColor: getCSSVariable('--mermaid-tertiary-text-color', '#374151'),
+        tertiaryBorderColor: getCSSVariable('--mermaid-tertiary-border-color', '#9ca3af'),
+        edgeLabelBackground: getCSSVariable('--mermaid-edge-label-background', '#ffffff'),
+        edgeLabelColor: getCSSVariable('--mermaid-edge-label-color', '#374151'),
+        clusterBkg: 'transparent',
+        clusterBorder: '#6b7280',
+        titleColor: '#1f2937',
+        nodeTextColor: '#1f2937',
+        actorBkg: '#ffffff',
+        actorBorder: '#1f2937',
+        actorTextColor: '#1f2937',
+        actorLineColor: '#9ca3af',
+        signalColor: '#374151',
+        signalTextColor: '#1f2937',
+        labelBoxBkgColor: '#ffffff',
+        labelBoxBorderColor: '#374151',
+        noteBkgColor: '#fdfcfb',
+        noteBorderColor: '#6b7280',
+        noteTextColor: '#374151',
+        activationBkgColor: '#f8f6f4',
+        activationBorderColor: '#374151',
+        sectionBkgColor: '#f8f6f4',
+        altSectionBkgColor: '#ffffff',
+        taskBkgColor: '#f8f6f4',
+        taskBorderColor: '#6b7280',
+        taskTextColor: '#1f2937',
+        doneTaskBkgColor: '#ffffff',
+        doneTaskBorderColor: '#6b7280',
+        activeTaskBkgColor: '#f3f0ff',
+        activeTaskBorderColor: '#7c3aed',
+        critBkgColor: '#ddd6fe',
+        critBorderColor: '#7c3aed',
+        todayLineColor: '#7c3aed',
+        gridColor: '#e8e5e1',
+        fontSize: '13px',
+        fontFamily: '"IBM Plex Mono", "Hack", ui-monospace, Menlo, monospace'
+      },
+      flowchart: {
+        padding: 8,
+        nodeSpacing: 40,
+        rankSpacing: 40,
+        curve: 'basis',
+        wrappingWidth: 280
+      },
+      sequence: {
+        actorFontFamily: '"IBM Plex Mono", "Hack", ui-monospace, Menlo, monospace',
+        noteFontFamily: '"IBM Plex Mono", "Hack", ui-monospace, Menlo, monospace',
+        messageFontFamily: '"IBM Plex Mono", "Hack", ui-monospace, Menlo, monospace',
+        diagramMarginX: 8,
+        diagramMarginY: 8,
+        actorMargin: 40,
+        boxMargin: 8,
+        boxTextMargin: 4,
+        noteMargin: 8,
+        messageMargin: 30
+      },
+      gantt: {
+        titleTopMargin: 15,
+        barHeight: 18,
+        barGap: 3,
+        topPadding: 40,
+        leftPadding: 60,
+        gridLineStartPadding: 30,
+        fontSize: 12
+      }
+    });
+    // Render after the site fonts load, so Mermaid sizes every box with the font it draws in.
+    // Diagrams fit the column; a click opens the drawing at full size in a scrollable viewer.
+    (document.fonts ? Promise.all(['400 13px "IBM Plex Mono"', '600 13px "IBM Plex Mono"'].map((f) => document.fonts.load(f))).then(() => document.fonts.ready) : Promise.resolve()).then(() => mermaid.run()).then(() => {
+      const viewer = document.createElement('dialog');
+      viewer.className = 'diagram-viewer';
+      viewer.innerHTML = '<button type="button" class="diagram-viewer-close" aria-label="Close diagram">Close</button><div class="diagram-viewer-sheet mermaid"></div>';
+      document.body.appendChild(viewer);
+      const sheet = viewer.querySelector('.diagram-viewer-sheet');
+      viewer.querySelector('.diagram-viewer-close').addEventListener('click', () => viewer.close());
+      viewer.addEventListener('click', (e) => { if (e.target === viewer) viewer.close(); });
+      viewer.addEventListener('close', () => { sheet.replaceChildren(); });
+      document.querySelectorAll('.mermaid').forEach((box) => {
+        const svg = box.querySelector('svg');
+        if (!svg) return;
+        box.classList.add('is-zoomable');
+        box.setAttribute('tabindex', '0');
+        box.setAttribute('role', 'button');
+        box.setAttribute('aria-label', 'Open diagram full size');
+        const open = () => {
+          const copy = svg.cloneNode(true);
+          const w = svg.viewBox && svg.viewBox.baseVal ? svg.viewBox.baseVal.width : 0;
+          copy.style.maxWidth = 'none';
+          if (w) copy.style.width = Math.round(w) + 'px';
+          sheet.replaceChildren(copy);
+          viewer.showModal();
+        };
+        box.addEventListener('click', open);
+        box.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
+      });
+    });
+  </script>
+
+</head>
+<body>
+  <header id="site-nav">
+    <nav aria-label="Main navigation">
+        <ul>
+            <li>
+                <a href="https://e-mindset.space/" aria-current="page">
+                    <span class="nav-text">Blog</span>
+                </a>
+            </li>
+            <li>
+                <a href="https://github.com/immediatus/immediatus.github.io/discussions" target="_blank" rel="noopener">
+                    <span class="nav-text">Discussions</span><span class="nav-ext" aria-label="(opens on GitHub)">↗</span>
+                </a>
+            </li>
+            <li>
+                <a href="https://e-mindset.space/about">
+                    <span class="nav-text">About</span>
+                </a>
+            </li>
+        </ul>
+        <div id="cookies-preferences">
+            <a href="#" id="open_preferences_center" aria-label="Cookie preferences">
+                <i data-feather="settings" class="ico"></i>
+            </a>
+        </div>
+    </nav>
+</header>
+<div id="main" class="container">
+    
+<header class="post-header">
+  <h1>The Square Root That Doesn&#x27;t Cover Routing</h1>
+
+  <div class="post-meta"><time class="post-issued" datetime="2026-08-16" pubdate>16 Aug 2026</time><span class="post-revised" title="Revised 22 Dec 2026"><svg class="rev-mark" viewBox="0 0 20 18" width="13" height="12" aria-hidden="true" focusable="false"><path d="M10 1.5 18.5 16.5 1.5 16.5Z"/></svg><span class="visually-hidden">Revised </span><time datetime="2026-12-22">22 Dec 2026</time></span><span class="meta-separator" aria-hidden="true">•</span><span class="post-author">Yuriy Polyulya</span>
+  </div>
+
+  <div class="post-links">
+    
+    
+        
+        
+          <div class="post-tags">
+              <a class="tag" href="https://e-mindset.space/tags/distributed-systems/">#distributed-systems</a>
+              <a class="tag" href="https://e-mindset.space/tags/queueing-theory/">#queueing-theory</a>
+              <a class="tag" href="https://e-mindset.space/tags/capacity-planning/">#capacity-planning</a>
+          </div>
+        
+
+  </div>
+</header>
+
+
+
+
+
+
+
+
+
+
+<h2 id="one-pool-then-one-resource-then-one-task-s-decision">One Pool, Then One Resource, Then One Task’s Decision</h2>
+<p>A capacity planner who sees the <script type="math/tex">9.7\%</script>
+ figure from <a href="https://e-mindset.space/blog/no-safe-number-part3-bottleneck-moves/">Multi-Resource Capacity and the Price of Anarchy</a> for the first time almost always reacts the same way. That can’t be the best a whole fleet can do. Thirty-two decode nodes each reserve nearly a tenth of their memory against a burst that, on any given node, almost never lands. Surely a fleet that size need not carry that fraction thirty-two separate times. The instinct is right, but an instinct is no argument, and “surely volume helps” is the kind of claim this series has spent four posts refusing to accept on instinct alone. The series has met this mistake before. Proposition 0 of <a href="https://e-mindset.space/blog/no-safe-number-part1-blood-oath/#prop-0">The Newsvendor Problem Under a Heavy Tail</a> tested the instinct “the mean is right, so the shape probably doesn’t matter”, which sounded reasonable and, once checked, cost 24.5% over the true optimum. The instinct that a big fleet needs less relative margin than one node gets the same treatment here: it is computed before it is trusted.</p>
+<p>Everything built so far handled one unit at a time. <a href="https://e-mindset.space/blog/no-safe-number-part1-blood-oath/">The Newsvendor Problem Under a Heavy Tail</a> computed one 32-slot pool’s capacity number, and <a href="https://e-mindset.space/blog/no-safe-number-part2-provisioning-window/">The Phase MAPE-K Usually Skips</a> built that pool’s Physical Redline and its buffer. <a href="https://e-mindset.space/blog/no-safe-number-part3-bottleneck-moves/">Multi-Resource Capacity and the Price of Anarchy</a> opened the same pool into three separately scaled resources on a real disaggregated architecture. They were still one node’s decode memory, one node’s prefill compute and one link’s bandwidth. <a href="https://e-mindset.space/blog/asymptotically-ruined-part4-eviction-crossover/">Optimal Stopping at the Edge of a Limit Cycle</a> took one checkpointable task’s eviction decision and asked whether running that decision as a policy, across one pool, was safe.</p>
+<p>A real deployment doesn’t run one pool. It runs however many the traffic and the budget justify: tens on a modest service, hundreds on anything a hyperscaler operates. Nothing built so far answers what that changes, because every formal object in it (<script type="math/tex">H_{\min}</script>
+, <script type="math/tex">\rho_h</script>
+, <script type="math/tex">t^*</script>
+) was sized against exactly one pool’s risk.</p>
+<p>The question, stated precisely: does volume make the machinery built so far less necessary, because a big enough fleet smooths out any one pool’s worst day? Or does it move the same problem to a different scale? <a href="https://e-mindset.space/blog/no-safe-number-part3-bottleneck-moves/">Multi-Resource Capacity and the Price of Anarchy</a> found the multi-resource problem waiting one level below the single-resource redline in exactly that way. Neither extreme holds. Volume buys something real and computable, and this post derives exactly how much against this series’ numbers. It buys less than a naive reading of “economies of scale” suggests. The boundary of what it leaves unbought is as sharp, and as costly to miss, as every other boundary this series has drawn.</p>
+<p>A real capacity-planning conversation asks a smaller, more concrete version of the question. <a href="https://e-mindset.space/blog/no-safe-number-part3-bottleneck-moves/">Multi-Resource Capacity and the Price of Anarchy</a> found that a single decode node running this series’ specimen needs <script type="math/tex">9.7\%</script>
+ of its 31.80GB memory budget held in standing reserve. A team reading that number would reasonably ask the next question themselves. Does a fleet of these nodes need to reserve the same fraction on every single one? Or is there a cheaper way to buy the same protection once there is more than one node to spread it across? The <script type="math/tex">9.7\%</script>
+ figure raises that question the moment a reader generalizes past one node. It gets the same standard of proof as every other question in this series: computed, with the boundary of the answer drawn as carefully as the answer itself.</p>
+<h2 id="the-specimen-multiplied">The Specimen, Multiplied</h2>
+<p>The specimen is the disaggregated architecture of <a href="https://e-mindset.space/blog/no-safe-number-part3-bottleneck-moves/">Multi-Resource Capacity and the Price of Anarchy</a>, unchanged in every particular that made it real. It runs Llama-2-70B on 4<script type="math/tex">\times</script>
+A100 40GB per decode node, with a 31.80GB per-node KV-cache budget once weights are subtracted on a consistent decimal basis. Durations follow the same <script type="math/tex">\alpha=2.2</script>
+ Pareto this series has used since <a href="https://e-mindset.space/blog/no-safe-number-part1-blood-oath/">The Newsvendor Problem Under a Heavy Tail</a>. Only the node count is multiplied. The fleet has <script type="math/tex">N</script>
+ identical decode nodes, and each independently faces the heavy-task arrival process computed so far. That means <script type="math/tex">\lambda_h</script>
+ per pool, the same <script type="math/tex">E[S_h]=300</script>
+s and the same 1.824GB heavy-task footprint. <a href="https://e-mindset.space/blog/no-safe-number-part3-bottleneck-moves/">Multi-Resource Capacity and the Price of Anarchy</a> derived that footprint from this series’ duration distribution, and Splitwise’s ordinary-traffic median does not set it.</p>
+<p>These <script type="math/tex">N</script>
+ nodes need not be managed as <script type="math/tex">N</script>
+ independent islands, because a real disaggregated fleet sits behind a routing layer. <a href="https://e-mindset.space/blog/no-safe-number-part3-bottleneck-moves/#def-4">Multi-Resource Capacity and the Price of Anarchy</a> named two real ones, NVIDIA Dynamo and the vLLM Router <a href="#ref-1" class="cite-ref" data-def="NVIDIA (2025). Introducing NVIDIA Dynamo, technical blog" aria-label="NVIDIA (2025). Introducing NVIDIA Dynamo, technical blog">[1]</a>, and checked them against the single-node mechanism of its Definition 4. It found them doing a different, complementary job: an optimizing scheduler picking which worker serves a given request, separate from a safety backstop. This post needs that router for a second purpose. Here it decides which of <script type="math/tex">N</script>
+ decode nodes a heavy-flagged task goes to while the choice is still free. That is before the task runs anywhere at all, earlier than any point where its state is merely small. So routing has to run on <script type="math/tex">\pi_0</script>
+, the pre-classifier that Definition 1b of <a href="https://e-mindset.space/blog/no-safe-number-part1-blood-oath/#def-1b">The Newsvendor Problem Under a Heavy Tail</a> makes available at admission, for a reason the admission boundary below works through. The same citation serves a second use here. That post did the same with the Dominant Resource Fairness paper by Ghodsi and five coauthors, drawing a different property out of it than <a href="https://e-mindset.space/blog/no-safe-number-part2-provisioning-window/">The Phase MAPE-K Usually Skips</a> had.</p>
+<p>Thirty-two is this post’s primary worked fleet size, and the echo of the pool’s original 32 slots is deliberate, because it invites the direct comparison the rest of this post makes. The number that was once thirty-two <em>slots</em> inside one pool is now thirty-two <em>nodes</em> inside one fleet. Whether the same reserve fraction survives that change of unit is the question this post answers with a number.</p>
+<p>Pooling, in everything that follows, means routing <em>new</em> admissions to whichever node currently has headroom. Moving a task’s accumulated state between nodes after the fact is a different mechanism with a different cost, computed separately at the admission boundary below. Conflating the two is the easiest way to overclaim what this post shows.</p>
+<p><span id="def-6a"></span></p>
+<details>
+<summary>Definition 6a (Fleet Achievable Region): a standing reserve traded against usable aggregate capacity, the same frontier shape as every earlier achievable region in this series</summary>
+<p><strong>Definition 6a</strong> (Fleet Achievable Region). Given <script type="math/tex">N</script>
+ decode nodes, each with per-node capacity <script type="math/tex">C</script>
+, and a shared routing layer capable of directing new admissions to any node, a fleet-wide reserved margin <script type="math/tex">H_{\min}^{\text{fleet}}</script>
+ maps to a point <script type="math/tex">(R(H_{\min}^{\text{fleet}}),\ E[\text{failure} \mid H_{\min}^{\text{fleet}}, G_N])</script>
+. That point trades usable aggregate capacity, <script type="math/tex">R(H_{\min}^{\text{fleet}}) = NC - H_{\min}^{\text{fleet}}</script>
+, against the expected cost of that reserve proving insufficient during a bridging window, where <script type="math/tex">G_N</script>
+ is the distribution of additional slot-equivalents demanded, fleet-wide, during that window. This is the achievable region of Definition 2a in <a href="https://e-mindset.space/blog/no-safe-number-part2-provisioning-window/#def-2a">The Phase MAPE-K Usually Skips</a>, reconstructed for the fleet with nothing assumed to carry over by analogy. Raising <script type="math/tex">H_{\min}^{\text{fleet}}</script>
+ decreases failure cost and decreases usable aggregate capacity, and no choice improves one without worsening the other.</p>
+</details>
+<blockquote>
+<p>This is the same object Definition 2a computed for one node, at one remove. Definition 2a asked how much of one pool’s capacity to hold back. This one asks how much of the <em>fleet’s</em> aggregate capacity to hold back, given that the routing layer can move the reservation to wherever the risk actually lands, with no pre-committed share per node. Whether that flexibility is worth anything, whether <script type="math/tex">H_{\min}^{\text{fleet}}</script>
+ can be smaller than <script type="math/tex">N \cdot H_{\min}</script>
+ (the per-node number of <a href="https://e-mindset.space/blog/no-safe-number-part2-provisioning-window/">The Phase MAPE-K Usually Skips</a> multiplied out), is the claim of the pooling computation below, and this Definition stays silent on it. It only establishes that the tradeoff is real and has the same frontier shape as every earlier one in this series. It says nothing yet about where the frontier sits.</p>
+</blockquote>
+<p>The problem is old. <a href="https://e-mindset.space/blog/no-safe-number-part2-provisioning-window/">The Phase MAPE-K Usually Skips</a> met it the first time this series generalized the critical fractile past the original demand quantity of <a href="https://e-mindset.space/blog/no-safe-number-part1-blood-oath/">The Newsvendor Problem Under a Heavy Tail</a>. <script type="math/tex">H_{\min}^{\text{fleet}}</script>
+ carries exactly Proposition 0’s cost structure once more. An underage cost applies if the fleet’s shared reserve is exhausted before a bridging window closes, and an overage cost applies for capacity reserved and unusable for productive admission. The optimal margin is the same formula that opened this series, applied a third time to a third random variable:</p>
+<script type="math/tex;mode=display">H_{\min}^{\text{fleet}*} = G_N^{-1}\!\left(\frac{C_u}{C_u + C_o}\right)</script>
+<p>where:</p>
+<ul>
+<li><script type="math/tex">H_{\min}^{\text{fleet}*}</script>
+: the optimal fleet-wide reserved margin</li>
+<li><script type="math/tex">G_N</script>
+: the pooled bridging-window demand across all <script type="math/tex">N</script>
+ nodes</li>
+<li><script type="math/tex">C_u, C_o</script>
+: the same 32:1 underage-to-overage cost ratio Definition 2a derived</li>
+</ul>
+<p>This is the fractile of Definition 0 in <a href="https://e-mindset.space/blog/no-safe-number-part1-blood-oath/#def-0">The Newsvendor Problem Under a Heavy Tail</a>. The buffer fractile of <a href="https://e-mindset.space/blog/no-safe-number-part2-provisioning-window/#prop-3">The Phase MAPE-K Usually Skips</a> gave one instance of it, for one node’s bridging window. This instance is for the fleet’s pooled bridging-window demand <script type="math/tex">G_N</script>
+, at the same <script type="math/tex">32{:}1</script>
+ cost ratio Definition 2a derived from the pool’s structure and <a href="https://e-mindset.space/blog/no-safe-number-part3-bottleneck-moves/">Multi-Resource Capacity and the Price of Anarchy</a> carried forward unchanged. Only the distribution being inverted is new.</p>
+<p><strong>Check the ratio before carrying it forward.</strong> This fleet’s population may differ from the one it was computed for. Definition 2a’s <script type="math/tex">32{:}1</script>
+ came from a specific underage event, node failure meaning <em>“the node dies with every immortal task still on it,”</em> Blood Oath’s property 2, total and unrecoverable. The checkpointable population, whose footprint and eviction-cost numbers this post reuses, escapes exactly that property. A checkpointable task’s state can be relocated at a real, finite cost and survives. To the extent a real fleet’s population is checkpointable, the underage event is a forced eviction wave, short of total loss, computed by the emergency-batch machinery of the emergency eviction priority in <a href="https://e-mindset.space/blog/asymptotically-ruined-part4-eviction-crossover/#prop-5c">Optimal Stopping at the Edge of a Limit Cycle</a>. The node-death scenario of Definition 1 in <a href="https://e-mindset.space/blog/no-safe-number-part1-blood-oath/#def-1">The Newsvendor Problem Under a Heavy Tail</a> covers the immortal remainder. This post keeps <script type="math/tex">32{:}1</script>
+ as a deliberately conservative choice, without re-verifying it. A fleet running a genuine mix of Blood Oath and checkpointable tasks faces node failure as the worse of the two costs, and <script type="math/tex">32{:}1</script>
+ is that worse case, above the checkpointable population’s number. A fleet known to be entirely checkpointable should re-derive the ratio against the eviction-wave cost of the emergency eviction priority before trusting <script type="math/tex">H_{\min}^{\text{fleet}}</script>
+ as computed here. The ratio would very likely come out smaller, since a recoverable loss is by construction a cheaper underage event than an unrecoverable one.</p>
+<h2 id="why-the-poisson-buffer-is-exact">Why the Poisson Buffer Is Exact</h2>
+<p>Before computing the fleet reserve, one loose end from <a href="https://e-mindset.space/blog/no-safe-number-part2-provisioning-window/">The Phase MAPE-K Usually Skips</a> needs closing, because it is what makes the pooling math exact. Definition 2a modeled <script type="math/tex">G</script>
+, the count of additional heavy-task arrivals during a bridging window, as <script type="math/tex">\text{Poisson}(2.22)</script>
+. It called that “the standard baseline for a count of arrivals over a fixed window, and it’s a defensible starting model here.” The truth is stronger than defensible, and the gap matters for what this post can claim.</p>
+<blockquote>
+<p>The count of heavy tasks resident at any instant is exactly Poisson, for any duration distribution with a finite mean, heavy tail included.</p>
+</blockquote>
+<p>The proof:</p>
+<details class="proof">
+<summary>Mathematical proof: why Poisson thinning gives an exact result, not an approximation</summary>
+<p>Model the heavy-task arrival process as Poisson with rate <script type="math/tex">\lambda_h</script>
+, exactly as the Sedimentation Threshold of <a href="https://e-mindset.space/blog/no-safe-number-part2-provisioning-window/#prop-1">The Phase MAPE-K Usually Skips</a> treats it. A task that arrived at time <script type="math/tex">s</script>
+ is still resident at a later time <script type="math/tex">t</script>
+ with probability <script type="math/tex">P(S_h > t-s)</script>
+. That probability depends on how long the task has already run, whatever shape its duration distribution takes. This is the setup for a classical result about Poisson processes under independent thinning. Take a Poisson process and attach to each point an independent “still present” decision with probability determined by elapsed time. The set of still-present points is then <em>itself</em> Poisson-distributed, with mean obtained by integrating the survival probability against the arrival rate. Concretely:</p>
+<script type="math/tex;mode=display">E[\text{resident at } t] = \lambda_h \int_0^\infty P(S_h > u)\, du = \lambda_h \cdot E[S_h]</script>
+<p>This holds because the integral of a survival function over its full range is exactly the distribution’s mean.</p>
+<p><em>Why thinning preserves the Poisson property itself, beyond its mean.</em> A Poisson process has a defining property that makes this work. The counts of points falling in disjoint regions are independent of each other, and each is itself Poisson. Mark each arrival “resident” or “departed” at a fixed observation time <script type="math/tex">t</script>
+, independently across arrivals. That splits the original process into exactly two disjoint sub-processes: the still-resident points and the already-departed ones. Splitting a Poisson process into independent categories this way is itself a Poisson process on each category. That fact holds whether or not the split is uniform across time, and it needs only each point’s marking decision to be independent of every other point’s. “Did this particular task’s service time exceed this particular gap” plainly is. The heavy tail lives entirely inside each individual marking probability, <script type="math/tex">P(S_h > t-s)</script>
+. It has no channel to change whether the <em>marking decisions themselves</em> stay independent across arrivals. That independence is the only property the splitting theorem needs.</p>
+</details>
+<p>That is the Sedimentation Threshold’s <script type="math/tex">\rho_h</script>
+, recovered as more than an average: the <em>exact</em> distribution of the number of heavy tasks resident at any instant is Poisson with that mean. This is a classical M/G/<script type="math/tex">\infty</script>
+ result. Mirasol showed in 1963 that even the system’s output process is Poisson <a href="#ref-2" class="cite-ref" data-def="Mirasol, N.M. (1963). Letter to the Editor: The Output of an M/G/∞ Queuing System is Poisson" aria-label="Mirasol, N.M. (1963). Letter to the Editor: The Output of an M/G/∞ Queuing System is Poisson">[2]</a>, and Eick, Massey and Whitt later extended the occupancy analysis to time-varying arrival rates <a href="#ref-3" class="cite-ref" data-def="Eick, S.G., Massey, W.A. & Whitt, W. (1993). Mt/G/∞ Queues with Sinusoidal Arrival Rates" aria-label="Eick, S.G., Massey, W.A. & Whitt, W. (1993). Mt/G/∞ Queues with Sinusoidal Arrival Rates">[3]</a>. It holds for <em>any</em> duration distribution with finite mean: a decreasing hazard rate, a heavy Pareto tail, whatever shape Definition 1’s ingress blindness demands. The theorem ignores the shape and needs only Poisson arrivals and a finite mean holding time.</p>
+<p>For a short bridging window the result is simpler still. The count of <em>new</em> heavy arrivals in a window of length <script type="math/tex">T_{\text{scale}}</script>
+ is Poisson with mean <script type="math/tex">\lambda_h T_{\text{scale}}</script>
+ by the definition of a Poisson process, exactly the <script type="math/tex">2.22</script>
+ figure <a href="https://e-mindset.space/blog/no-safe-number-part2-provisioning-window/">The Phase MAPE-K Usually Skips</a> computed. It was always the exact answer for any heavy-task duration distribution this series could have chosen, a confirmation of a modeling choice that <a href="https://e-mindset.space/blog/no-safe-number-part2-provisioning-window/">The Phase MAPE-K Usually Skips</a> only called “defensible”.</p>
+<blockquote>
+<p>This matters for one reason this post needs. What is true of one bridging window’s arrival count is true of a sum of them, because a sum of independent Poisson random variables is itself exactly Poisson, with the means adding. That elementary, textbook fact is the entire mathematical engine behind pooling <script type="math/tex">N</script>
+ nodes’ worth of bridging-window risk into one shared number. It is exact at every fleet size: it needs no large-<script type="math/tex">N</script>
+ limit or diffusion approximation, and has no normal-approximation error term to worry about at small <script type="math/tex">N</script>
+.</p>
+</blockquote>
+<p>The claim that the theorem ignores the shape of the duration distribution is checkable directly, the way <a href="https://e-mindset.space/blog/no-safe-number-part2-provisioning-window/#prop-2b">The Phase MAPE-K Usually Skips</a> checked the piecewise mean-residual-life formula of its Proposition 1. Two M/G/<script type="math/tex">\infty</script>
+ queues, both at a test offered load <script type="math/tex">\rho_h = \lambda_h E[S_h] = 6</script>
+, were sampled at several thousand post-warmup instants:</p>
+<ul>
+<li>Exponential service: sampled mean occupancy <script type="math/tex">6.05</script>
+ (theory: <script type="math/tex">6.0</script>
+), variance-to-mean ratio <script type="math/tex">1.11</script>
+.</li>
+<li>Pareto<script type="math/tex">(163.6, 2.2)</script>
+ service, this series’ heavy tail: sampled mean <script type="math/tex">5.98</script>
+ (theory: <script type="math/tex">6.0</script>
+), variance-to-mean ratio <script type="math/tex">1.02</script>
+.</li>
+</ul>
+<p>Both variance-to-mean ratios sit within ordinary sampling noise of Poisson’s signature value of exactly <script type="math/tex">1.0</script>
+, whichever duration distribution generated the holding times. The duration distribution has a coefficient of variation of <script type="math/tex">1.51</script>
+ (see the eviction stability condition in <a href="https://e-mindset.space/blog/asymptotically-ruined-part4-eviction-crossover/#prop-5b">Optimal Stopping at the Edge of a Limit Cycle</a>), far from memoryless and far from light-tailed. It still produces an occupancy count indistinguishable from a system where every duration came from the same fixed exponential clock. The heaviness of the tail governs how long any one task takes to finish. It has no say over how many tasks are in the building at once, on average or in spread. The first is a fact about one task, the second a fact about a population of them.</p>
+<p><strong>The same thinning machinery closes a gap <a href="https://e-mindset.space/blog/asymptotically-ruined-part4-eviction-crossover/">Optimal Stopping at the Edge of a Limit Cycle</a> left open.</strong> The eviction stability condition states a limit, repeated wherever it is cited. It says “it has neither simulated nor analytically verified that this specimen’s arrival pattern, layered on top of that duration distribution, actually avoids the resonance” a cited paper proves possible for threshold-triggered eviction. That is a claim about <em>timing</em>: whether the moments at which tasks become individually eligible for Proposition 3’s voluntary crossover cluster together or spread apart. The thinning theorem above answers it for the voluntary channel without a new proof. A task crosses Proposition 3’s <script type="math/tex">t^*</script>
+ if and only if its duration exceeds <script type="math/tex">t^*</script>
+, and it does so exactly <script type="math/tex">t^*</script>
+ seconds after it arrived. That is a fixed-probability thinning of the Poisson arrival process, followed by a deterministic time shift. Each arrival is kept independently with probability <script type="math/tex">P(S_h > t^*)</script>
+, the simplest case of the splitting property the theorem above proves for a time-varying marking rule. Shifting every point of a Poisson process by the same fixed delay leaves it a Poisson process, on the same elementary grounds. The crossing times are therefore <em>exactly</em> Poisson, with rate <script type="math/tex">\lambda_h \cdot P(S_h > t^*) = \lambda_h \cdot (x_m/t^*)^\alpha</script>
+. A Poisson process has independent, exponentially distributed gaps by definition, so periodicity, clustering and resonance cannot arise in the timing of voluntary-channel eligibility. Checked against this series’ numbers, with <script type="math/tex">t^*\approx1{,}584</script>
+s from §4: <script type="math/tex">20{,}000{,}000</script>
+ simulated seconds of this specimen’s Poisson arrivals and Pareto durations give a crossing rate of <script type="math/tex">0.0001665</script>
+/s against a theoretical <script type="math/tex">0.0001670</script>
+/s. The <script type="math/tex">3{,}329</script>
+ inter-crossing gaps have a coefficient of variation of <script type="math/tex">1.016</script>
+ against the Poisson value of exactly <script type="math/tex">1.0</script>
+. They give a Kolmogorov-Smirnov statistic of <script type="math/tex">0.011</script>
+ against a <script type="math/tex">0.024</script>
+ critical value at the 5% significance level, comfortably failing to reject the Poisson hypothesis. That closes the named gap of the eviction stability condition for the voluntary channel, analytically as well as structurally. The gap stays open for the emergency channel. An emergency wave is a <em>designed</em> batch, several candidates selected together in response to one shared redline-breach signal, unlike independent tasks each crossing a fixed threshold on a private clock. The thinning argument needs each marked event to depend only on that arrival’s independent draw, and that precondition fails once a single shared trigger selects several tasks at once. The emergency channel’s resonance risk stays exactly as open as <a href="https://e-mindset.space/blog/asymptotically-ruined-part4-eviction-crossover/">Optimal Stopping at the Edge of a Limit Cycle</a> states and this post’s Model Scope repeats.</p>
+<p><strong>The proof above has a second precondition: <script type="math/tex">\lambda_h</script>
+ has to be constant as well as Poisson.</strong> It is the one most likely to fail in a real deployment. A Poisson process with a time-varying rate is still Poisson in the formal sense, because counts in any interval are Poisson-distributed. That is what the <script type="math/tex">G</script>
+ thinning result above needs, and it gets it from Eick, Massey and Whitt’s generalization. The <em>no-clustering</em> conclusion just derived needs more. It needs the gaps between crossing events to be independent and identically exponential, a property of a <em>constant</em>-rate Poisson process specifically. Heavy-task demand with a genuine weekly or monthly rhythm breaks that precondition directly: end-of-week reporting, end-of-month close, any recurring business cadence that shifts a real fraction of ordinary work into a narrow window. A simulation of this specimen’s numbers over 100 weeks, with a sixfold rate elevation during a four-hour weekly window, an ordinary end-of-week surge, reproduces the failure. The crossing-gap coefficient of variation moves to <script type="math/tex">1.086</script>
+, away from the constant-rate signature of <script type="math/tex">1.0</script>
+. The Kolmogorov-Smirnov statistic against the exponential hypothesis comes out to <script type="math/tex">0.047</script>
+, well past the <script type="math/tex">0.013</script>
+ critical value at this sample size, a clear rejection. Arrivals originating inside the four-hour surge window, only <script type="math/tex">2.4\%</script>
+ of the week, account for <script type="math/tex">12.6\%</script>
+ of all voluntary-channel crossings, over five times their share. The proof above is exact, and its scope is exactly this narrow. It rules out resonance arising from the duration distribution’s heavy tail while the arrival process holds a constant rate. It says nothing about resonance arising from the arrival process itself. This series has named that open risk since its first Model Scope: a correlated upstream trigger may be a different statistical object from independent arrivals at an elevated rate. This post raises it again below, for a surge-elevated <script type="math/tex">\lambda(t)</script>
+ in a different quantity. A team whose heavy-task demand has a predictable business rhythm should read this section’s analytic result as silent on that case.</p>
+<p><strong>What “exact” covers.</strong> Both the theorem and the simulation above are for the <em>unconstrained</em> system: M/G/<script type="math/tex">\infty</script>
+, admission always succeeds, no capacity ever blocks. Strictly, <a href="https://e-mindset.space/blog/no-safe-number-part2-provisioning-window/#prop-1">The Phase MAPE-K Usually Skips</a> built a different system. Its Sedimentation Threshold explicitly scoped the pool as one. In its words, <em>“a bounded pool with no queue is a loss system: once every slot is taken, the next arrival of either kind is rejected outright.”</em> It called the offered-load formula <script type="math/tex">\rho_h = \lambda_h E[S_h]</script>
+ an approximation that <em>“degrades exactly where the stakes are highest,”</em> near saturation. The exactness of the pooling result inherits that scope along with its convenience. It is exact for the unconstrained system, which this specimen’s finite capacity <script type="math/tex">C</script>
+ approximates well below saturation. <a href="https://e-mindset.space/blog/no-safe-number-part2-provisioning-window/">The Phase MAPE-K Usually Skips</a> already flagged saturation as the one place the approximation gets worse right as it matters most. Nothing downstream in this post claims otherwise. The scope is stated here, where “exact” is first earned, so a reader need not discover it later, when the comparison with an M/G/c fleet planner below raises it indirectly.</p>
+<p><strong>The direction of that degradation matters, and the loss-system caveat threatens a quantity other than <script type="math/tex">G</script>
+.</strong> <script type="math/tex">G</script>
+, the bridging-window arrival count <script type="math/tex">H_{\min}^{\text{fleet}}</script>
+ is sized against, counts arrivals in a fixed future window. That is a fact about when a Poisson process’s points land, true whatever the system downstream does with them, and the reserve exists so those arrivals are admitted. The caveat bites a related quantity: the steady-state resident-occupancy count the M/G/<script type="math/tex">\infty</script>
+ thinning proof establishes first, before this post reaches <script type="math/tex">G</script>
+. For that quantity the real, capacity-bounded system is an M/G/c/c loss process. A classical insensitivity result for that process says its equilibrium state probabilities are the Poisson(<script type="math/tex">\rho</script>
+) pmf truncated to {0,…,C} and renormalized, with no separately shaped distribution, for general service-time distributions beyond the exponential case. Renormalizing scales every probability up to <script type="math/tex">C</script>
+ by the same constant factor, which raises the cumulative distribution at every point below <script type="math/tex">C</script>
+. A higher cumulative distribution means a given fractile, the <script type="math/tex">97\%</script>
+ target this post uses, is reached at a smaller value. So where the approximation degrades, it degrades in the conservative direction: the untruncated Poisson tail this post leans on overstates how much margin the true, capacity-bounded system needs. That sharpens the “gets worse” stated above into a checkable claim. A deployment running closer to saturation than this specimen’s numbers do should still verify it against a real Erlang-B correction before trusting the direction asserted here.</p>
+<h2 id="what-pooling-actually-buys">What Pooling Actually Buys</h2>
+<p><span id="prop-6"></span></p>
+<details>
+<summary>Fleet pooling, computed for this specimen: a shared reserve, sized against the pooled bridging-window memory demand, needs a smaller fraction of aggregate capacity than N independent per-node reserves at every sampled fleet size</summary>
+<blockquote>
+<p>Pooling a fleet’s reserve needs a strictly smaller fraction of aggregate capacity than <script type="math/tex">N</script>
+ siloed per-node reserves, as computed below.</p>
+</blockquote>
+<p><strong>Fleet pooling.</strong> Take <script type="math/tex">N</script>
+ decode nodes sharing a routing layer that can direct new admissions to any node with headroom. The fleet-wide bridging-window <em>arrival count</em> is <script type="math/tex">G_N \sim \text{Poisson}(N\lambda_h T_{\text{scale}})</script>
+, exact by the sum-of-independent-Poissons identity applied to Definition 2a’s per-node result. The reserve that has to be sized, <script type="math/tex">H_{\min}^{\text{fleet}}(N)</script>
+, is a different quantity. It is the <script type="math/tex">32{:}1</script>
+ critical fractile of the <em>memory</em> those <script type="math/tex">G_N</script>
+ arrivals hold by the time the bridging window closes. That is the accumulating-occupancy correction of <a href="https://e-mindset.space/blog/no-safe-number-part3-bottleneck-moves/">Multi-Resource Capacity and the Price of Anarchy</a> applied at fleet scale, a compound Poisson sum of independent, age-weighted per-task footprints, unlike <script type="math/tex">G_N</script>
+ copies of a fixed number. Sized this way, <script type="math/tex">H_{\min}^{\text{fleet}}(N)</script>
+ is a strictly smaller <em>fraction</em> of aggregate fleet capacity <script type="math/tex">NC</script>
+ than <script type="math/tex">N</script>
+ independently sized per-node reserves at every sampled <script type="math/tex">N > 1</script>
+ (table below). That inequality is a computation at each sampled fleet size, with no general proof offered here. The saving appears whichever way <script type="math/tex">H_{\min}</script>
+ is computed, in task-equivalents or in bytes, and only its <em>size</em> depends on getting the byte-level accounting right.</p>
+</details>
+<p>Four inputs come from this series’ numbers. The first is decode’s age-weighted footprint: prompt tokens resident from handoff plus output tokens accumulating one at a time, the Proposition 2 correction of <a href="https://e-mindset.space/blog/no-safe-number-part3-bottleneck-moves/#prop-4">Multi-Resource Capacity and the Price of Anarchy</a>. The others are the 31.80GB per-node budget, <script type="math/tex">\lambda_h T_{\text{scale}} = 2.22</script>
+ per node, and the pool’s 32:1 cost ratio, which fixes the same <script type="math/tex">32/33 \approx 0.970</script>
+ target the buffer fractile used. With a fleet of <script type="math/tex">N=32</script>
+ nodes they give a checkable pair of numbers. Reserving independently, per node, takes <script type="math/tex">32 \times 3.08\text{GB} = 98.56</script>
+GB, <script type="math/tex">9.7\%</script>
+ of the fleet’s <script type="math/tex">1{,}017.6</script>
+GB aggregate capacity. That is the same <script type="math/tex">9.7\%</script>
+ <a href="https://e-mindset.space/blog/no-safe-number-part3-bottleneck-moves/">Multi-Resource Capacity and the Price of Anarchy</a> found for one node, unchanged by fleet size, because siloed reserves know nothing about each other. Reserving against the pooled distribution is different. <script type="math/tex">G_{32} \sim \text{Poisson}(71.04)</script>
+ newly arrived tasks, each holding <script type="math/tex">P + \sigma A</script>
+ for its age <script type="math/tex">A \sim \text{Uniform}(0, T_{\text{scale}})</script>
+ when the window closes, form a compound Poisson sum with mean <script type="math/tex">39.60</script>
+GB and variance <script type="math/tex">23.23</script>
+GB<script type="math/tex">^2</script>
+. The <script type="math/tex">32{:}1</script>
+ fractile of that sum, checked by simulation since it has no closed form, is <script type="math/tex">48.90</script>
+GB: <script type="math/tex">4.8\%</script>
+ of aggregate capacity.</p>
+<p><strong>Why this skips the buffer fractile’s neighbor check.</strong> The buffer fractile checked its <script type="math/tex">H_{\min}=5</script>
+ against both neighbors. The single-node margin was an integer count of task-equivalents, so clearing a continuous fractile target meant rounding up to the next whole arrival and checking that the two neighboring integers were no cheaper. The pooled fleet margin is a real-valued quantity (bytes, as opposed to a count), so the <script type="math/tex">32{:}1</script>
+ fractile equation is exact at the value it’s solved for. That’s the same reason Proposition 0’s continuous critical fractile never needed a neighbor check either. The discreteness that made the buffer fractile’s verification step necessary was a property of counting tasks, separate from the underlying economics. It disappears once the quantity being reserved is counted in the unit it’s actually consumed in.</p>
+<p>The gap between the two numbers is <script type="math/tex">49.66</script>
+GB, <script type="math/tex">4.88</script>
+ percentage points of the fleet’s entire aggregate decode capacity. Routing new admissions to wherever headroom currently sits, with no reserve pre-committed per node, frees all of it. At the ordinary-traffic footprint of <script type="math/tex">377</script>
+MB per conversation-profile sequence, that is room for roughly <script type="math/tex">132</script>
+ more ordinary requests. The fleet changed nothing about its hardware, its model or its traffic, only how its standing margin is accounted for.</p>
+<p><strong>The shape, beyond the one number.</strong> The gap is more than a quirk of <script type="math/tex">N=32</script>
+. The table below solves for <script type="math/tex">H_{\min}^{\text{fleet}}(N)</script>
+ across a range of fleet sizes and tracks the <em>excess</em> over the pooled mean, <script type="math/tex">H_{\min}^{\text{fleet}}(N) - N\lambda_h T_{\text{scale}} \cdot E[M(A)]</script>
+, which is the safety margin above what the fleet expects on average, in gigabytes. It compares that excess against the compound sum’s standard deviation, <script type="math/tex">\sqrt{N\lambda_h T_{\text{scale}} \cdot E[M(A)^2]}</script>
+:</p>
+<div class="illustrative">
+<table><thead><tr><th style="text-align: left">Fleet size <script type="math/tex">N</script>
+</th><th style="text-align: left"><script type="math/tex">\Lambda=N\lambda_h T_{\text{scale}}</script>
+</th><th style="text-align: left">Pooled <script type="math/tex">H_{\min}^{\text{fleet}}</script>
+ (GB)</th><th style="text-align: left">Excess <script type="math/tex">/</script>
+ SD (<script type="math/tex">\beta</script>
+)</th><th style="text-align: left">Pooled margin, % of fleet capacity</th></tr></thead><tbody>
+<tr><td style="text-align: left">1</td><td style="text-align: left">2.22</td><td style="text-align: left">3.08</td><td style="text-align: left">2.15</td><td style="text-align: left">9.69%</td></tr>
+<tr><td style="text-align: left">4</td><td style="text-align: left">8.88</td><td style="text-align: left">8.39</td><td style="text-align: left">2.02</td><td style="text-align: left">6.60%</td></tr>
+<tr><td style="text-align: left">8</td><td style="text-align: left">17.76</td><td style="text-align: left">14.67</td><td style="text-align: left">1.98</td><td style="text-align: left">5.77%</td></tr>
+<tr><td style="text-align: left">16</td><td style="text-align: left">35.52</td><td style="text-align: left">26.45</td><td style="text-align: left">1.95</td><td style="text-align: left">5.20%</td></tr>
+<tr><td style="text-align: left">32</td><td style="text-align: left">71.04</td><td style="text-align: left">48.90</td><td style="text-align: left">1.93</td><td style="text-align: left">4.81%</td></tr>
+<tr><td style="text-align: left">128</td><td style="text-align: left">284.16</td><td style="text-align: left">176.76</td><td style="text-align: left">1.91</td><td style="text-align: left">4.34%</td></tr>
+<tr><td style="text-align: left">200</td><td style="text-align: left">444.00</td><td style="text-align: left">270.35</td><td style="text-align: left">1.90</td><td style="text-align: left">4.25%</td></tr>
+</tbody></table>
+</div>
+<p><em>Pooled reserve as a percentage of aggregate fleet capacity across fleet sizes from 1 to 200 nodes, converging toward the asymptotic floor as <script type="math/tex">N</script>
+ grows.</em></p>
+<p>The ratio in the fourth column holds within a narrow band across two orders of magnitude of fleet size. The excess reserve above the pooled mean grows as <script type="math/tex">\beta\sqrt{\text{Var}}</script>
+ for a roughly constant <script type="math/tex">\beta</script>
+, far slower than linearly with <script type="math/tex">N</script>
+. This was <strong>checked at every sampled point in the table above, beyond the endpoints</strong>: <script type="math/tex">\beta</script>
+ runs from <script type="math/tex">2.15</script>
+ at <script type="math/tex">N=1</script>
+ down to <script type="math/tex">1.90</script>
+ at <script type="math/tex">N=200</script>
+, tightening as <script type="math/tex">N</script>
+ grows. The small-<script type="math/tex">N</script>
+ value is real and beyond sampling noise, because the compound Poisson sum is furthest from its normal approximation where the Poisson count is smallest. This post claims no credit for the form. It is the square-root staffing law <a href="#ref-4" class="cite-ref" data-def="Borst, S., Mandelbaum, A. & Reiman, M.I. (2004). Dimensioning Large Call Centers" aria-label="Borst, S., Mandelbaum, A. & Reiman, M.I. (2004). Dimensioning Large Call Centers">[4]</a>, the economically optimal dimensioning rule for large many-server systems, which falls out of the Halfin-Whitt heavy-traffic regime <a href="#ref-5" class="cite-ref" data-def="Halfin, S. & Whitt, W. (1981). Heavy-Traffic Limits for Queues with Many Exponential Servers" aria-label="Halfin, S. & Whitt, W. (1981). Heavy-Traffic Limits for Queues with Many Exponential Servers">[5]</a>. Here it is reached by a different, exact route. Halfin and Whitt’s result is an asymptotic diffusion limit for many-server queues, taken as server count and offered load grow together. This post’s architecture, following the Sedimentation Threshold’s setup since <a href="https://e-mindset.space/blog/no-safe-number-part2-provisioning-window/">The Phase MAPE-K Usually Skips</a>, is the unlimited-admission offered-load approximation, where the exact Poisson identity above applies directly and needs no large-<script type="math/tex">N</script>
+ limit. One route is an asymptotic optimality argument for a harder problem, the other an exact quantile computation for this series’ simpler one. Landing on the same functional form is a real, if modest, cross-check, and the two results remain different theorems.</p>
+<p><strong>What the byte-level correction costs the earlier version of this claim.</strong> The task-equivalent version of <script type="math/tex">H_{\min}^{\text{fleet}}(N)</script>
+ was an integer-valued Poisson quantile. An earlier pass through this post checked it at every integer <script type="math/tex">N</script>
+ from 1 to 300 and found a small non-monotonic sawtooth: individual steps where a ceiling-rounding jump briefly overshot the smooth downward trend. Corrected to count memory the way Proposition 2 requires, <script type="math/tex">H_{\min}^{\text{fleet}}(N)</script>
+ is a fractile of a compound Poisson sum, a real-valued gigabyte quantity where the old version was an integer count. Whether <em>that</em> function has non-monotonic steps as <script type="math/tex">N</script>
+ varies is a question the discrete sweep cannot answer, and this post never re-checked it at the same resolution. The two claims that matter hold at every sampled point in the table above: pooling beats siloed reserves, and the trend falls toward the <script type="math/tex">3.89\%</script>
+ floor. Whether the byte-valued curve is smooth between those points is left open.</p>
+<p>The margin’s percentage floor as <script type="math/tex">N \to \infty</script>
+ is <script type="math/tex">\lambda_h T_{\text{scale}} \cdot E[M(A)] / C = 2.22 \times 0.5574 / 31.80 \approx 3.89\%</script>
+: the mean bridging-window demand alone, with the shrinking safety term vanishing in relative terms. A large enough fleet eventually needs a reserve close to its mean bridging-window demand and very little more, in relative terms. These are real economies of scale, computed against this series’ numbers.</p>
+<p><strong>A smaller fleet, checked the same way.</strong> Thirty-two nodes is a large deployment, and plenty of real services run this specimen at a fraction of that scale. At <script type="math/tex">N=8</script>
+, a modest fleet far below hyperscaler size, the pooled math still holds: <script type="math/tex">G_8 \sim \text{Poisson}(17.76)</script>
+, and the pooled reserve is <script type="math/tex">14.67</script>
+GB against a siloed <script type="math/tex">24.64</script>
+GB. That is <script type="math/tex">5.77\%</script>
+ of aggregate capacity against <script type="math/tex">9.69\%</script>
+, a <script type="math/tex">9.97</script>
+GB saving. It is smaller than the <script type="math/tex">49.7</script>
+GB at <script type="math/tex">N=32</script>
+ in absolute terms, because there is less aggregate capacity to save against. The <em>fraction</em> saved is already most of the way to the asymptotic floor, well before hyperscaler volume. A team running eight nodes sees this saving without waiting for a thirty-two-node fleet. It needs a routing layer that can direct admissions to whichever of the eight currently has headroom, the same requirement at any <script type="math/tex">N > 1</script>
+.</p>
+<blockquote>
+<p><script type="math/tex">9.69\%</script>
+ was always right at <script type="math/tex">N=1</script>
+. <a href="https://e-mindset.space/blog/no-safe-number-part3-bottleneck-moves/">Multi-Resource Capacity and the Price of Anarchy</a> computed it correctly, for the problem it was solving, and the per-node arithmetic is unchanged at fleet scale. What changes is that a <em>shared</em> reserve, backed by routing flexibility a single node never had, has to cover the aggregate’s variability, while each siloed reserve covered its node’s worst case independently. Aggregate variability, as a fraction of aggregate demand, shrinks. That is a computable consequence of the Poisson identity above, more than folklore about scale being forgiving. The underlying risk stays. The <script type="math/tex">49.7</script>
+GB this post just freed is capacity that would otherwise sit idle, reserved against a bridging-window burst that, pooled or not, remains exactly as real as Definition 2a first found it.</p>
+</blockquote>
+<h2 id="pooling-stops-at-the-admission-boundary">Pooling Stops at the Admission Boundary</h2>
+<p>The pooling saving is real. Reading it as “volume solves the memory problem,” full stop, would be a mistake, because it solves a narrower problem than that phrasing suggests. The boundary needs measuring as precisely as the saving.</p>
+<p><strong>What was pooled, and which signal it has to run on.</strong> The pooling routing layer redirects a heavy task to whichever node currently has headroom. For that redirection to be free (no state to move, nothing to relocate), it has to fire at admission, <script type="math/tex">t \approx 0</script>
+, before the task is assigned to any decode node at all. That rules out one signal this series has spent five posts building: Definition 1b’s elapsed-time posterior, the “newly-detected” language this post has used loosely up to here. That signal needs real decode time to fire, <script type="math/tex">t^*\approx3.4</script>
+s at this specimen’s <script type="math/tex">\pi_0=0.3</script>
+, per <a href="https://e-mindset.space/blog/no-safe-number-part1-blood-oath/">The Newsvendor Problem Under a Heavy Tail</a>. A task that has decoded for 3.4 seconds is already assigned to, and running on, a specific decode node. Routing it anywhere else at that point is a relocation, the machinery of Proposition 3 in <a href="https://e-mindset.space/blog/asymptotically-ruined-part4-eviction-crossover/#prop-5">Optimal Stopping at the Edge of a Limit Cycle</a> applied to a task whose <script type="math/tex">S(t)</script>
+ happens to still be small. The only signal available at <script type="math/tex">t=0</script>
+ is Definition 1b’s <em>other</em> half, <script type="math/tex">\pi_0</script>
+, the pre-classifier. It is weaker than the elapsed-time posterior by exactly the amount the crossover analysis of <a href="https://e-mindset.space/blog/no-safe-number-part1-blood-oath/">The Newsvendor Problem Under a Heavy Tail</a> quantifies. It is also the only one that needs no decode time to exist. Free pooled routing runs on <script type="math/tex">\pi_0</script>
+, short of “detection” in the stronger sense this series has otherwise used.</p>
+<p>That has a consequence the <script type="math/tex">49.7</script>
+GB saving leaves out. <script type="math/tex">\pi_0</script>
+ is a weaker signal than the elapsed-time posterior <em>by construction</em>, and that gap is why Definition 1b combines the two and never uses <script type="math/tex">\pi_0</script>
+ alone. A deployment routing on <script type="math/tex">\pi_0</script>
+ at admission will misroute some fraction of tasks: tasks <script type="math/tex">\pi_0</script>
+ rated comfortably light that the elapsed-time posterior later reclassifies as heavy, sitting on a node chosen without that information. Correcting one of them once the stronger signal fires costs a relocation, set by Proposition 3 through the <script type="math/tex">C_{\text{evict}}(S)</script>
+ formula of <a href="https://e-mindset.space/blog/asymptotically-ruined-part4-eviction-crossover/">Optimal Stopping at the Edge of a Limit Cycle</a>. The task’s <script type="math/tex">S(t^*)</script>
+ is tiny (<script type="math/tex">\sigma \cdot t^* \approx 4.97\text{MB/s} \times 3.4\text{s} \approx 16.9</script>
+MB), but the cost is dominated by the <em>fixed</em> overhead <script type="math/tex">c_0</script>
+ regardless, the same <script type="math/tex">\approx\$0.50</script>
+ this series has used at every elapsed time from zero to ten thousand seconds. The per-task cost is small, and the rate it is paid at may be large. At this specimen’s baseline of roughly <script type="math/tex">89</script>
+ heavy-task detections per node per hour, <script type="math/tex">32</script>
+ nodes see on the order of <script type="math/tex">2{,}800</script>
+ detections an hour fleet-wide. If a meaningful fraction of those turn out to be corrections that overturn a <script type="math/tex">\pi_0</script>
+ placement, the aggregate relocation bill is far from a rounding error against a multi-gigabyte reserve saving. It is a recurring operating cost this post never measured, because “routed on <script type="math/tex">\pi_0</script>
+” and “routed on detection” were only separated here. What fraction of admissions <script type="math/tex">\pi_0</script>
+ misplaces, relative to what the elapsed-time posterior later confirms, is a measurable property of a deployment’s classifier, and this series has no data for it. The pooling saving should be read net of that correction cost until a real deployment has measured it.</p>
+<p>Once a task’s state has accumulated past the point where a mistaken placement is worth fixing, moving it to a <em>different</em> node is what it always was. It is a relocation, with a real, nonzero, size-dependent cost set by Proposition 3’s crossover rule and its <script type="math/tex">C_{\text{evict}}(S)</script>
+ formula. A fleet’s routing layer can move <em>risk</em> freely before it lands, and only while it is still small enough that “before it lands” is true. It cannot move <em>already-accumulated state</em> for free, however small the correction looks in isolation.</p>
+<p><span id="prop-6b"></span></p>
+<details>
+<summary>The admission boundary: fleet-wide pooling covers new admissions, and already-running tasks still cost a real relocation, computed by Proposition 3's machinery</summary>
+<p><strong>The admission boundary.</strong> The pooling saving applies exactly to the admission-time decision: which of <script type="math/tex">N</script>
+ nodes a heavy-flagged task (flagged by Definition 1b’s <script type="math/tex">\pi_0</script>
+ at admission) is routed to. It stops short of redistributing memory pressure from an already-running population of tasks across nodes after admission. Doing that requires Proposition 3’s eviction-crossover machinery, paid once per relocated task at the <script type="math/tex">C_{\text{evict}}(S)</script>
+ cost, which the routing layer cannot absorb for free. A fleet whose per-node populations have already diverged (one node holding an unlucky cluster of long-running heavy tasks, another comfortably idle) cannot rebalance that divergence through pooling at all. This follows from how pooling is defined in this post and is stated as a scope boundary, with no separate proof.</p>
+</details>
+<p><strong>Checked against fleet-planning research.</strong> A March 2026 paper by Chen and five coauthors builds exactly this kind of fleet capacity planner for LLM inference. It combines analytical queueing with discrete-event simulation, run against real Azure and LMSYS production traces. Its headline finding is precise about where naive analysis breaks. Fleet sizing depends on “queueing dynamics that turn ugly under heavy-tailed workloads.” In the paper’s account, existing tools that “optimize per-engine configuration for a fixed GPU count” miss “the upstream question of how many GPUs to buy and how to arrange them” <a href="#ref-6" class="cite-ref" data-def="Chen, H., Liu, X., Liu, Y., Jiang, J., He, B. & Liu, X. (2026). inference-fleet-sim: A Queueing-Theory-Grounded Fleet Capacity Planner for LLM Inference" aria-label="Chen, H., Liu, X., Liu, Y., Jiang, J., He, B. & Liu, X. (2026). inference-fleet-sim: A Queueing-Theory-Grounded Fleet Capacity Planner for LLM Inference">[6]</a>. They built a joint simulator on top of closed-form analysis for the reason the admission boundary exists here. Routing, topology and per-node state accumulation interact in ways a pure aggregate-arrival-rate argument, however exact, misses by itself. The pooling computation gets the admission-time saving right, and exactly. Read against this post, the paper’s motivation means that saving alone cannot be the whole fleet-sizing answer, because it says nothing about what already-running, already-diverged populations cost to rebalance.</p>
+<p>Their model differs from this post’s in one more way, and conflating the two would overstate how directly comparable the numbers are. It is the M/G/c-versus-M/G/<script type="math/tex">\infty</script>
+ distinction already flagged where the exactness of the pooling result was first claimed, now mattering from a different direction. Their queueing layer is M/G/c (finite server count, requests that wait in a queue once every server is busy), matched against P99 time-to-first-token SLOs. This post’s model, following the Sedimentation Threshold’s setup since <a href="https://e-mindset.space/blog/no-safe-number-part2-provisioning-window/">The Phase MAPE-K Usually Skips</a>, is the unlimited-admission offered-load approximation, M/G/<script type="math/tex">\infty</script>
+. The pool’s finite capacity <script type="math/tex">C</script>
+ enters separately as a threshold comparison, outside the arrival process, with no blocking or queueing constraint built in. The two frameworks answer related but distinct questions. Theirs models what happens once requests have to wait for a server, and this post’s computes how much standing reserve a fleet needs before that waiting would start. The difference is one of scope, with no contradiction between them. So this post treats their paper as independent confirmation of the <em>boundary</em> drawn above and borrows no specific numbers from it. That routing and topology matter is a finding that survives the difference in queueing model.</p>
+<p>One of their seven fleet-planning scenarios shows the admission boundary in someone else’s experiment: “whether an apparently idle fleet is actually broken.” A fleet can look comfortable on every aggregate metric a dashboard shows, with low average utilization and headroom to spare. Meanwhile one subset of nodes sits saturated and another sits idle, invisible to any metric that only reports the fleet-wide average. That is the gap between the pooled <em>aggregate</em> margin and the per-node <script type="math/tex">h_i(t)</script>
+ of Definition 6 below. The aggregate number can look healthy by exactly the amount one severely diverged node is unhealthy, and the two cancel in the average. The headroom-fraction comparison of <a href="https://e-mindset.space/blog/no-safe-number-part3-bottleneck-moves/">Multi-Resource Capacity and the Price of Anarchy</a> was built to avoid that cancellation for resources within one node. An operator trusting only the pooled <script type="math/tex">4.81\%</script>
+ aggregate figure, without also watching Definition 6’s per-node fractions, is exposed to exactly the failure the paper’s scenario names.</p>
+<p><strong>In numbers.</strong> Moving one already-running heavy task from an overloaded node to a comfortable one, mid-flight, costs <script type="math/tex">C_{\text{evict}}(S(t))</script>
+ from <a href="https://e-mindset.space/blog/asymptotically-ruined-part4-eviction-crossover/">Optimal Stopping at the Edge of a Limit Cycle</a>. The <script type="math/tex">\$0.50</script>
+ fixed overhead dominates that cost, and the transfer itself stays within a fraction of a percent of it at any elapsed time this series has computed. One relocation is cheap. A fleet trying to rebalance <em>many</em> diverged nodes at once pays the emergency channel’s batch cost, which is steeper than Proposition 3’s sparse, individually timed one. That machinery was built for a single node’s redline breach and never intended as a fleet-rebalancing tool, but its numbers are the ones to reuse. A whole-node relocation wave adds up to <script type="math/tex">1.27</script>
+ seconds of transfer delay before the slowest relocation in the batch lands, since a node can only ship the 31.80GB it holds. Surviving tasks also burn up to <script type="math/tex">\approx196</script>
+MB of projected consumption during that wait before the freed memory is usable, plus more for every second of fixed overhead. A fleet that lets per-node populations diverge badly enough to need many simultaneous relocations pays the emergency channel’s cost at the emergency channel’s pace, well above the clean per-task cost at the admission boundary. That is one more reason the routing-first posture of Definition 6 below, which keeps divergence from accumulating in the first place, is worth more than its admission-time savings alone suggest.</p>
+<p>This is the locality lock of <a href="https://e-mindset.space/blog/no-safe-number-part1-blood-oath/">The Newsvendor Problem Under a Heavy Tail</a>, reappearing at a different scale and unresolved by it. Definition 1’s property 3 ruled out moving a Blood Oath task’s state for free, because the memory bus that built it is categorically faster than any link a relocation could use. A checkpointable task, the population of <a href="https://e-mindset.space/blog/asymptotically-ruined-part4-eviction-crossover/">Optimal Stopping at the Edge of a Limit Cycle</a>, escapes that prohibition, but escaping it makes relocation finite and still well above zero. The pooling routing layer avoids the cost entirely for admissions that have not happened yet. It has no lever over tasks that have already landed.</p>
+<pre class="mermaid">
+    
+    flowchart TD
+    classDef free fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px;
+    classDef costly fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px;
+
+    T["Heavy-flagged task<br/>(Definition 1b pre-classifier, at admission)"]
+
+    T -->|"not yet admitted"| A["Route to whichever node<br/>currently has headroom"]:::free
+    A --> A1["Pooling:<br/>free, exact, pooled"]:::free
+
+    T -->|"already admitted, accumulating<br/>KV cache on node i"| B["Move to a different node?"]
+    B --> C["Proposition 3's eviction crossover:<br/>C_evict(S): a real, size-dependent cost"]:::costly
+    C --> C1["Admission boundary:<br/>finite cost, not free"]:::costly
+</pre>
+<blockquote>
+<p>What this post shows is narrower and more useful than “pooling helps”: pooling helps <em>before</em> a task accumulates state, exactly and computably, by the amount the pooling computation derives. After that point the fleet is back to the economics of <a href="https://e-mindset.space/blog/asymptotically-ruined-part4-eviction-crossover/">Optimal Stopping at the Edge of a Limit Cycle</a>, one task at a time, at that post’s cost. A team reading the <script type="math/tex">49.7</script>
+GB figure and concluding the fleet no longer needs the eviction machinery of <a href="https://e-mindset.space/blog/asymptotically-ruined-part4-eviction-crossover/">Optimal Stopping at the Edge of a Limit Cycle</a> has the dependency backwards. The smaller a fleet’s standing reserve gets from pooling, the less room it has to absorb an already-diverged node without reaching for exactly that machinery.</p>
+</blockquote>
+<h2 id="definition-6-the-fleet-redline">Definition 6: The Fleet Redline</h2>
+<p><span id="def-6"></span></p>
+<details>
+<summary>Definition 6 (The Fleet Redline): sample a small number of nodes at random and route to the better of the sample, the fleet-level generalization of Definition 4's per-resource rule</summary>
+<p><strong>Definition 6</strong> (Fleet Redline). Given per-node headroom <script type="math/tex">H_i(t)</script>
+ for node <script type="math/tex">i \in \{1, \ldots, N\}</script>
+, define the fleet’s headroom fraction <script type="math/tex">h_i(t) = H_i(t)/C</script>
+ exactly as Definition 4 defines <script type="math/tex">h_r(t)</script>
+ per resource.</p>
+<p>where:</p>
+<ul>
+<li><script type="math/tex">h_i(t) = H_i(t)/C</script>
+: node <script type="math/tex">i</script>
+’s headroom fraction</li>
+<li><script type="math/tex">d</script>
+: number of nodes sampled per routing decision (2 captures nearly all the benefit)</li>
+<li><script type="math/tex">\sum_i H_i(t) < H_{\min}^{\text{fleet}}</script>
+: the fleet-wide demotion trigger, a sum with no per-node condition</li>
+</ul>
+<p>Route each new admission by sampling <script type="math/tex">d</script>
+ nodes uniformly at random and routing to whichever has the higher <script type="math/tex">h_i(t)</script>
+. No global <script type="math/tex">\arg\max</script>
+ over all <script type="math/tex">N</script>
+ is ever computed. Separately, trigger fleet-wide demotion, refusing new admissions everywhere, once the fleet’s aggregate remaining headroom, <script type="math/tex">\sum_{i=1}^{N} H_i(t)</script>
+, drops below <script type="math/tex">H_{\min}^{\text{fleet}}</script>
+. That is the same pooled margin the pooling computation sizes, with no per-node condition. A single node crossing its per-node <script type="math/tex">H_{\min}</script>
+ is, by itself, a local event. It is exactly the condition the routing layer exists to route <em>around</em>.</p>
+</details>
+<p><strong>Why the fleet-wide trigger is a sum.</strong> The pooling computation sizes <script type="math/tex">H_{\min}^{\text{fleet}}</script>
+ against aggregate demand, <script type="math/tex">G_N</script>
+, a sum across all <script type="math/tex">N</script>
+ nodes’ bridging-window risk. The trigger that protects that reserve has to be stated in the terms it was sized in, <script type="math/tex">\sum_i H_i(t) < H_{\min}^{\text{fleet}}</script>
+, and a shared threshold on <script type="math/tex">\max_i h_i(t)</script>
+ is a different condition. Definition 6’s sampled routing makes the difference matter more. Randomized routing (below) produces <em>uneven</em> per-node occupancy by design, the same property that breaks herding. So the fleet can be aggregately exhausted, with most of its pooled reserve gone, while most individual nodes still look comfortable, because the depletion concentrated on a minority. A trigger requiring <em>every</em> node to cross its share before reacting would almost never fire in time under the routing this Definition specifies. The aggregate sum is the only condition that matches what the pooling computation sized.</p>
+<p><strong>Why sampling beats a global argmax.</strong> A pure <script type="math/tex">\arg\max_i h_i(t)</script>
+ rule has an obvious appeal and a checkable defect. Every admission decided against the same observation of fleet state computes the <em>same</em> argmax and routes to the <em>same</em> node. That is fine for one admission at a time. It becomes a herding failure the moment several admissions are decided concurrently against a snapshot that has not yet updated for the first one landing. That is the ordinary case for any real control plane. Simulated directly: <script type="math/tex">N=32</script>
+ nodes, headroom fractions clustered around a common operating point, <script type="math/tex">K=20</script>
+ admissions decided concurrently against one frozen snapshot.</p>
+<div class="illustrative">
+<table><thead><tr><th style="text-align: left">Routing rule</th><th style="text-align: left">Mean worst-case load on one node (out of 20)</th><th style="text-align: left">Trials sending all 20 to one node</th></tr></thead><tbody>
+<tr><td style="text-align: left">Pure <script type="math/tex">\arg\max</script>
+</td><td style="text-align: left">20</td><td style="text-align: left">100% of 5,000</td></tr>
+<tr><td style="text-align: left">Sample <script type="math/tex">d=2</script>
+, route to better</td><td style="text-align: left">3.11</td><td style="text-align: left">0%</td></tr>
+</tbody></table>
+</div>
+<p><em>Simulated herding under 20 concurrent admissions against one frozen snapshot: a pure global argmax sends every admission to the same node, and sampling <script type="math/tex">d=2</script>
+ nearly eliminates it.</em></p>
+<p>Sampling <script type="math/tex">d=2</script>
+ nodes per decision and routing to the better of the two drops the mean worst-case load on any single node to <script type="math/tex">3.11</script>
+ out of 20. No trial put even half the admissions on one node. This is the power-of-two-choices result <a href="#ref-7" class="cite-ref" data-def="Mitzenmacher, M. (2001). The Power of Two Choices in Randomized Load Balancing" aria-label="Mitzenmacher, M. (2001). The Power of Two Choices in Randomized Load Balancing">[7]</a>, well established for this shape of problem. Sampling a small constant number of options reduces the worst-case imbalance from a scale that grows with the system to one that barely grows at all. Almost all of the benefit is already captured at <script type="math/tex">d=2</script>
+. For Definition 6 that separates a routing rule that is safe under concurrent decisions from one that provably fails.</p>
+<p>This is Definition 4’s unit-normalized comparison, generalized once more. <a href="https://e-mindset.space/blog/no-safe-number-part3-bottleneck-moves/">Multi-Resource Capacity and the Price of Anarchy</a> moved from the single-resource redline of Definition 2 in <a href="https://e-mindset.space/blog/no-safe-number-part2-provisioning-window/#def-2">The Phase MAPE-K Usually Skips</a> to Definition 4’s per-resource one. The same move applies here across nodes, where that post applied it across resources. A fleet can stay safe with some nodes uncomfortable, provided the routing layer keeps steering new pressure toward whichever node can absorb it, exactly as the pooled reserve assumes. Definition 6 turns that assumption into an operating mechanism. The pooling math ignores which node absorbs which admission and needs only a pooled aggregate arrival process. Switching from a global argmax to sampled comparisons therefore changes nothing about the <script type="math/tex">49.7</script>
+GB figure already computed. It changes how safely that figure is realized under real, concurrent load.</p>
+<p><strong>Worked concretely, on an example small enough to check by hand.</strong> Take four of this specimen’s nodes at a single instant. Node A is at <script type="math/tex">h_A = 0.71</script>
+, node B at <script type="math/tex">h_B = 0.34</script>
+, node C at <script type="math/tex">h_C = 0.58</script>
+ and node D at <script type="math/tex">h_D = 0.12</script>
+. D is uncomfortably close to its redline and A comparatively relaxed. A heavy-flagged admission samples <script type="math/tex">d=2</script>
+ of the four, say {A, C}, and routes to A. A wins as the better of the two nodes this admission happened to sample, and whether A is “the best node” fleet-wide never enters the decision. A second, concurrent admission samples {B, D} and routes to B. The two decisions land on different nodes even though both were made against the identical frozen snapshot, the property pure argmax lacks. This rule alone never refuses D new work. D simply becomes less likely to win a comparison it is sampled into, until its <script type="math/tex">h_D(t)</script>
+ recovers. That recovery can come from tasks finishing naturally or, if it comes too late, from Definition 4’s local mechanism taking over on D. Nothing here requires knowing <em>why</em> D is low, whether a recent burst, an unlucky cluster of long-running tasks or simple bad timing. The rule needs no cause, only the two numbers each decision happens to sample.</p>
+<p>The warning from this post’s opening applies here too, because it is how this mechanism fails. Definition 6 only routes admissions. A node whose <script type="math/tex">h_i(t)</script>
+ is falling because of tasks already running on it, with new arrivals playing no part, gets no relief from this Definition at all. That node needs the relocation machinery past the admission boundary, or Definition 4 from <a href="https://e-mindset.space/blog/no-safe-number-part3-bottleneck-moves/">Multi-Resource Capacity and the Price of Anarchy</a> acting locally. A fleet-level routing rule only ever touches traffic that has not arrived yet.</p>
+<blockquote>
+<p>Definition 4 asked which <em>resource</em>, on one node, is closest to trouble. Definition 6 asks which <em>node</em>, in the fleet, is closest to trouble: the same normalized comparison, one level up. It does real work for exactly the reason DRF’s dominant-share idea was borrowed for Definition 4 in the first place. A GPU-slot count, a memory-byte count, and now a per-node headroom fraction all become comparable on one scale. “Which one needs attention right now” becomes a well-posed question, no longer a guess across incomparable units.</p>
+</blockquote>
+<h2 id="what-real-fleet-management-systems-actually-do">What Real Fleet-Management Systems Actually Do</h2>
+<p>Checked against current systems research, the way every mechanism in this series has been: two recent systems reason about fleet-level LLM-serving pressure, from different angles than Definition 6 takes. Chiron uses hierarchical backpressure (queue size, utilization and per-request SLOs combined) to decide when to scale serving instances and their batch sizes. It reports up to 90% higher SLO attainment and up to 70% better GPU efficiency against autoscalers that ignore request-level SLOs <a href="#ref-8" class="cite-ref" data-def="Patke, A., Reddy, D., Jha, S., Narayanaswami, C., Kalbarczyk, Z. & Iyer, R. (2025). Hierarchical Autoscaling for Large Language Model Serving with Chiron" aria-label="Patke, A., Reddy, D., Jha, S., Narayanaswami, C., Kalbarczyk, Z. & Iyer, R. (2025). Hierarchical Autoscaling for Large Language Model Serving with Chiron">[8]</a>. QLM takes a complementary angle. A request-waiting-time estimator drives a global scheduler across heterogeneous GPUs and models, orchestrating pulling, eviction, load balancing and model swapping jointly. It reports 40 to 90% better SLO attainment against systems that manage these decisions independently <a href="#ref-9" class="cite-ref" data-def="Patke, A., Reddy, D., Jha, S., Qiu, H., Pinto, C., Narayanaswami, C., Kalbarczyk, Z. & Iyer, R. (2024). Queue management for slo-oriented large language model serving" aria-label="Patke, A., Reddy, D., Jha, S., Qiu, H., Pinto, C., Narayanaswami, C., Kalbarczyk, Z. & Iyer, R. (2024). Queue management for slo-oriented large language model serving">[9]</a>.</p>
+<p>Both systems differ from Definition 6. Chiron and QLM optimize <em>scheduling</em>: which request goes where, right now, to meet a latency or throughput target. Definition 6, like Definition 4 before it, is a safety backstop underneath whatever scheduler a deployment runs. It leaves latency to the scheduler and decides when a node is close enough to its memory limit that new admissions need to be steered elsewhere, whatever the scheduler’s objective would otherwise prefer. A fleet running Chiron’s hierarchical autoscaling, or QLM’s queue management, still needs an answer to a question neither system is built to ask. What happens when the scheduler’s assumptions about available headroom turn out to be wrong? Definition 6 is that answer, and it complements both systems.</p>
+<p>The two systems gain in different places, because “hierarchical” and “SLO-aware” describe different improvements. Chiron’s backpressure signal is explicitly hierarchical, combining queue size, GPU utilization and per-request SLO slack into one scaling decision, which is a different axis from Definition 6’s. Chiron decides <em>how many</em> instances a service needs and <em>when</em> to add or remove them. That is a capacity-provisioning decision on the same timescale as the <script type="math/tex">T_{\text{scale}}</script>
+ of <a href="https://e-mindset.space/blog/no-safe-number-part2-provisioning-window/">The Phase MAPE-K Usually Skips</a>, unlike a per-admission routing decision made continuously. QLM’s request-waiting-time estimator operates at the granularity Definition 6 does, per request and continuously. It optimizes a different objective, though: minimizing SLO violations across a mix of interactive and batch requests, with no reserved line on any single node’s memory headroom. A fleet could run all three mechanisms at once without conflict, because each answers a question the other two never ask. Chiron answers how many nodes and QLM answers which request goes where to meet its deadline. Definition 6 answers which node a <em>heavy</em> admission should avoid because its memory margin is closest to gone. Layering a safety backstop underneath an existing optimizing scheduler, with the scheduler left in place, repeats one level up the relationship between Definition 4 and Dynamo’s router.</p>
+<h2 id="push-pull-or-neither">Push, Pull, or Neither</h2>
+<p>Definition 6 samples <script type="math/tex">d</script>
+ nodes and pushes the admission to the better of the sample. That is one point in a design space this post has not named, let alone argued for. The Model Scope gap below flags it: sustained herding under a correlated burst arriving faster than telemetry refreshes, per Mitzenmacher’s result on stale information. The gap exists <em>because</em> this is a push design, where the router commits on a remote sample that is already stale by the time the admission lands.</p>
+<p><strong>A decentralized alternative removes the staleness window.</strong> A scheduler can fan out the same <script type="math/tex">d</script>
+-node sample as a <em>reservation probe</em> that commits nothing yet. Each sampled node holds the reservation at the end of its local queue and, once the reservation reaches the front, asks the scheduler that sent it for a task. The scheduler assigns the task to whichever of the <script type="math/tex">d</script>
+ nodes asks first and cancels the rest. This is Sparrow’s batch sampling with late binding, built for this failure mode in a different domain <a href="#ref-10" class="cite-ref" data-def="Ousterhout, K., Wendell, P., Zaharia, M. & Stoica, I. (2013). Sparrow: Distributed, Low Latency Scheduling" aria-label="Ousterhout, K., Wendell, P., Zaharia, M. & Stoica, I. (2013). Sparrow: Distributed, Low Latency Scheduling">[10]</a>. Two roles are easy to conflate here. The signal that triggers a claim, a node’s report that it has real, current capacity, is made at the instant that matters, with no remote snapshot involved. The decision about which of the <script type="math/tex">d</script>
+ askers gets the task is made once, by the one scheduler that issued that task’s probes, from the order the asks arrive in. That leaves no staleness window for a burst to exploit and no race for a burst to win. Sparrow’s paper names a race condition as a real risk of naive sampling. Several schedulers concurrently place tasks on a worker that looked lightly loaded to all of them <a href="#ref-10" class="cite-ref" data-def="Ousterhout, K., Wendell, P., Zaharia, M. & Stoica, I. (2013). Sparrow: Distributed, Low Latency Scheduling" aria-label="Ousterhout, K., Wendell, P., Zaharia, M. & Stoica, I. (2013). Sparrow: Distributed, Low Latency Scheduling">[10]</a>. Late binding closes it, because each worker serves its reservation queue strictly in arrival order, never off a queue-length snapshot. Two jobs’ schedulers probing the same worker still get a well-defined, non-conflicting answer. What it costs beyond what Definition 6 pays is extra messages (probe, claim, cancel) and a round trip before a task starts. Sparrow’s paper reports a median queueing delay under 9ms on its TPC-H workload. Sparrow was built for sub-100ms analytics tasks, where 9ms is a meaningful fraction of the job. It is tolerated there because it is still smaller than the delay a centralized scheduler would add at that timescale. This series’ heavy tasks run 300 or more seconds, and the same 9ms is roughly 0.003% of that duration. That weakens the strongest objection to adopting the idea here, without making it a general improvement over push routing everywhere.</p>
+<p><strong>A third point sits between the two, closer to a bridge than to either extreme: a shared central backlog, pulled from lazily and never pushed to.</strong> Here the router decides nothing. Admitted tasks wait in one shared queue, and a node claims one only once its local state, checked against Definition 4’s multi-resource vector, says it is ready. That closes the gap the Model Scope section below names, because a node that pulls only when it is already clear of its redline never receives an admission it then has to reject. The retry-storm risk a stale push decision creates is absent by construction. It has a cost. A queue that matches multi-dimensional readiness against a multi-dimensional backlog is more than a plain FIFO, and keeping that match fast under concurrent writes is a real piece of unbuilt infrastructure. Unless it is sharded, the queue itself becomes the kind of shared, contended structure the Universal Scalability Law warns against. Sharding reopens a load-imbalance question shaped like Definition 6’s <script type="math/tex">d</script>
+-sampling, moved to the pull side. Queueing delay before a task is even claimed is also a direct, previously unmeasured draw against the <script type="math/tex">T_{\text{timeout}}</script>
+ budget of <a href="https://e-mindset.space/blog/asymptotically-ruined-part4-eviction-crossover/">Optimal Stopping at the Edge of a Limit Cycle</a>. It is worst exactly when the backlog is deepest. It is worked out in full below and left unresolved, like push and Sparrow.</p>
+<p><strong>A fully centralized alternative sits at the opposite end.</strong> It is a family of designs with genuinely different answers to one question. How does a single authority see fleet state without becoming a fan-in bottleneck of the kind the Universal Scalability Law describes, a cost the Model Scope below names for this post’s router? Google’s Borg gathers state at a single elected primary that polls every machine’s agent. The primary is replicated for availability, with one authoritative decision-maker at a time <a href="#ref-11" class="cite-ref" data-def="Verma, A., Pedrosa, L., Korupolu, M., Oppenheimer, D., Tune, E. & Wilkes, J. (2015). Large-Scale Cluster Management at Google with Borg" aria-label="Verma, A., Pedrosa, L., Korupolu, M., Oppenheimer, D., Tune, E. & Wilkes, J. (2015). Large-Scale Cluster Management at Google with Borg">[11]</a>. Omega inverts that. It has no single decision-maker at all. Every scheduler reads a shared cell state and commits via optimistic concurrency, retrying on conflict, with no single process to serialize through <a href="#ref-12" class="cite-ref" data-def="Schwarzkopf, M., Konwinski, A., Abd-El-Malek, M. & Wilkes, J. (2013). Omega: Flexible, Scalable Schedulers for Large Compute Clusters" aria-label="Schwarzkopf, M., Konwinski, A., Abd-El-Malek, M. & Wilkes, J. (2013). Omega: Flexible, Scalable Schedulers for Large Compute Clusters">[12]</a>. Mesos splits the difference again. A thin central layer offers resources to frameworks, and the frameworks decide what to run on them. The center never has to know enough to make the placement decision itself <a href="#ref-13" class="cite-ref" data-def="Hindman, B., Konwinski, A., Zaharia, M., Ghodsi, A., Joseph, A.D., Katz, R., Shenker, S. & Stoica, I. (2011). Mesos: A Platform for Fine-Grained Resource Sharing in the Data Center" aria-label="Hindman, B., Konwinski, A., Zaharia, M., Ghodsi, A., Joseph, A.D., Katz, R., Shenker, S. & Stoica, I. (2011). Mesos: A Platform for Fine-Grained Resource Sharing in the Data Center">[13]</a>. These are three deployed answers to “how centralized,” with three different architectures. Definition 6 as stated is a fourth point in that space, never argued for against the other three. This post built the one that generalized most directly from Definition 4’s per-resource comparison.</p>
+<p><strong>Why this post resolves none of it.</strong> Comparing these properly means measuring what each costs to run against what it buys. The costs are consensus latency, fan-in bandwidth, index contention on a shared queue and the failure behavior of a single point of decision under partition. What each buys is staleness immunity, of different strengths for different designs. That is a full architectural comparison, too large for a paragraph and outside this post’s scope. This section commits to something narrower and checkable: Definition 6 is a defensible point in this space for the workload this series defines (admission-time, latency-sensitive, locked once running). It is one point among several, with no claim here that it is the best.</p>
+<h2 id="model-scope-and-failure-envelope">Model Scope and Failure Envelope</h2>
+<p>Generalizing to a fleet multiplies the places an unstated assumption can hide. The table lists them.</p>
+<table><thead><tr><th style="text-align: left">Assumption</th><th style="text-align: left">What could break it</th><th style="text-align: left">Status</th></tr></thead><tbody>
+<tr><td style="text-align: left">Arrivals are independent across all <script type="math/tex">N</script>
+ nodes</td><td style="text-align: left">A single upstream trigger driving a correlated surge</td><td style="text-align: left">Computed: 4.81% moves to 5.20% at 2x variance</td></tr>
+<tr><td style="text-align: left">The fleet-wide trigger fires the same way regardless of how the pressure is distributed</td><td style="text-align: left">The cost model has no term for “how bad” versus “how likely”</td><td style="text-align: left">Named, unmeasured</td></tr>
+<tr><td style="text-align: left">Definition 6 (routing) and Definition 4 (local redline) compose safely</td><td style="text-align: left">A stale routing decision lands on a node whose redline already fired</td><td style="text-align: left">Named. A structural fix (lazy pull) exists, with its own new costs</td></tr>
+<tr><td style="text-align: left"><script type="math/tex">G_N</script>
+ stays exact once a bridging window opens</td><td style="text-align: left">A detected surge keeps arriving through the window at a rate above the stationary baseline</td><td style="text-align: left">Unfinished, named</td></tr>
+<tr><td style="text-align: left"><script type="math/tex">G_N</script>
+ sums <script type="math/tex">N</script>
+ nodes’ windows as though all <script type="math/tex">N</script>
+ are simultaneously open</td><td style="text-align: left">Real windows open asynchronously, one per node’s detection event</td><td style="text-align: left">Computed as the conservative case, never stated as one</td></tr>
+<tr><td style="text-align: left"><script type="math/tex">T_{\text{scale}}</script>
+ is still the right recovery clock at fleet scale</td><td style="text-align: left">Routing gives a second option (route around) a single node never had</td><td style="text-align: left">A real refinement this post hasn’t made</td></tr>
+<tr><td style="text-align: left">The fleet is homogeneous: identical nodes, <script type="math/tex">C</script>
+ and <script type="math/tex">\lambda_h</script>
+</td><td style="text-align: left">A real fleet serving more than one model, or unevenly sized nodes</td><td style="text-align: left">Named</td></tr>
+<tr><td style="text-align: left">Routing decisions are free and instantaneous</td><td style="text-align: left"><script type="math/tex">d</script>
+ probes per admission is a real message-rate cost, distinct from load-balance quality</td><td style="text-align: left">Named, unmeasured</td></tr>
+<tr><td style="text-align: left">The router is always reachable</td><td style="text-align: left">A partition forces a CAP-style choice this post never states as a design decision</td><td style="text-align: left">Named, PACELC’s non-partitioned version too</td></tr>
+<tr><td style="text-align: left">The <script type="math/tex">K=20</script>
+ herding simulation covers sustained staleness</td><td style="text-align: left">A burst arriving faster than telemetry refreshes, sustained across many <script type="math/tex">\Delta</script>
+ windows</td><td style="text-align: left">Distinguished, not yet checked</td></tr>
+<tr><td style="text-align: left">Pooling reduces individual-task tail risk</td><td style="text-align: left">Pooling reduces the <em>aggregate</em> reserve, and any one task’s risk is unchanged</td><td style="text-align: left">Named</td></tr>
+</tbody></table>
+<p><em>Eleven assumption boundaries this post depends on, each discussed below.</em></p>
+<p><strong>Pooling assumes independent arrivals across nodes.</strong> Definition 2a carried the same assumption for one node, and it does more work here because it has to hold across all <script type="math/tex">N</script>
+ nodes at once. The exact Poisson-sum result depends on each node’s bridging-window arrival process being independent of every other node’s. A single upstream event can drive correlated heavy-task surges across many nodes <em>at once</em> and break the sum-of-independent-Poissons identity at its foundation. The case study of <a href="https://e-mindset.space/blog/no-safe-number-part1-blood-oath/">The Newsvendor Problem Under a Heavy Tail</a> named that event, a “new agentic workflow rollout”, as the realistic way traffic shifts. The risk is computable, the way <a href="https://e-mindset.space/blog/no-safe-number-part2-provisioning-window/">The Phase MAPE-K Usually Skips</a> computed it for one node. The sensitivity test of <a href="https://e-mindset.space/blog/no-safe-number-part2-provisioning-window/">The Phase MAPE-K Usually Skips</a> carries over. Hold the fleet-wide arrival count’s mean at <script type="math/tex">71.04</script>
+, this post’s <script type="math/tex">N=32</script>
+ figure, and double <em>its</em> variance, using a Negative Binomial with the same mean and twice the spread. That feeds through to the byte-valued margin two ways at once. More variance in how many tasks arrive adds to the variance already present in how much memory each one holds when the window closes. Checked directly, with no approximation in between, the pooled reserve moves from <script type="math/tex">48.90</script>
+GB to <script type="math/tex">52.90</script>
+GB, <script type="math/tex">5.20\%</script>
+ of aggregate capacity, up from <script type="math/tex">4.81\%</script>
+. Four gigabytes is a real, bounded cost of correlation, too small to justify distrusting pooling altogether. Even with the variance doubled, the correlated reserve stays far below the <script type="math/tex">9.69\%</script>
+ siloed baseline. <a href="https://e-mindset.space/blog/no-safe-number-part2-provisioning-window/">The Phase MAPE-K Usually Skips</a> reached the same shape of finding for one node: correlation costs something specific and computable. A deployment that expects tighter cross-node correlation than a 2x variance increase should rerun this computation against its measured dispersion. <a href="https://e-mindset.space/blog/no-safe-number-part2-provisioning-window/">The Phase MAPE-K Usually Skips</a> gave the same instruction for a single node’s arrival process.</p>
+<p><strong>Pooling also changes what failing <em>looks like</em>.</strong> That is apart from how <em>likely</em> the reserve is to fail, and Definition 6a’s cost model is silent on the difference. Even with fully independent per-node demand, Definition 6’s trigger is a sum, <script type="math/tex">\sum_i H_i(t) < H_{\min}^{\text{fleet}}</script>
+, and it fires one fleet-wide response (refuse admissions everywhere) where siloed nodes would fire <script type="math/tex">N</script>
+ independent ones.</p>
+<table><thead><tr><th style="text-align: left"></th><th style="text-align: left">Siloed</th><th style="text-align: left">Pooled</th></tr></thead><tbody>
+<tr><td style="text-align: left">Failure unit</td><td style="text-align: left">one node’s <script type="math/tex">H_{\min}</script>
+ breach</td><td style="text-align: left">fleet-wide sum breach</td></tr>
+<tr><td style="text-align: left">Blast radius</td><td style="text-align: left">local: other 31 nodes unaffected</td><td style="text-align: left">every tenant, simultaneously</td></tr>
+<tr><td style="text-align: left">Frequency</td><td style="text-align: left">many small, staggered incidents</td><td style="text-align: left">fewer, larger, simultaneous ones</td></tr>
+</tbody></table>
+<p><em>How a reserve breach differs in shape between siloed and pooled architectures, even holding the expected GB-equivalent shortfall constant.</em></p>
+<p><strong>The cost model has no term for this difference.</strong> Definition 6a’s expected-cost accounting, <script type="math/tex">E[\text{failure} \mid H_{\min}^{\text{fleet}}, G_N]</script>
+, computes the <em>aggregate</em> GB-equivalent shortfall against the same <script type="math/tex">32{:}1</script>
+ ratio Definition 2a computed for one node. The cost is linear in shortfall, with no term for whether the shortfall landed on one node or spread thin across all <script type="math/tex">N</script>
+ at once. A real operational incident may scale differently. A fleet-wide admission freeze is a correlated outage visible to every tenant, since every team served by this fleet degrades at the same moment. Incident response has one large event to triage, where siloed nodes would produce <script type="math/tex">N</script>
+ smaller ones spread over time. Any downstream system that assumed at least part of the fleet stays reachable loses that assumption exactly when it can least afford to.</p>
+<p>Whether that correlated shape actually costs more per GB of shortfall than <script type="math/tex">N</script>
+ independent equivalents, and how much more, is a real question this post’s cost model has no term to answer. The <script type="math/tex">32{:}1</script>
+ ratio was derived once, for a single node’s failure, and reused here by analogy, never re-derived against what a simultaneous, fleet-wide version of that failure actually costs a real organization. A team pooling reserve this aggressively should compute that difference explicitly before assuming the aggregate GB-equivalent number already captures it.</p>
+<p><strong>The bridging window carries three simplifications.</strong> The <script type="math/tex">97\%</script>
+ target is inherited from one node’s occasional windows. The arrival rate inside a window is the ordinary <script type="math/tex">\lambda_h</script>
+, even though a surge opened it. The sum treats every node’s window as open at once. The second can undersize the reserve. The third oversizes it, as does using the 90-second <script type="math/tex">T_{\text{scale}}</script>
+ where a router could relieve the pressure in <script type="math/tex">\Delta</script>
+.</p>
+<details>
+<summary>Deeper: the coverage target, the surge-time rate, staggered windows, and which recovery clock applies</summary>
+<p><strong>The <script type="math/tex">97\%</script>
+ coverage target per bridging window may not be the right target for a fleet.</strong> This post carries the single-node figure over and leaves the choice open. <a href="https://e-mindset.space/blog/no-safe-number-part2-provisioning-window/">The Phase MAPE-K Usually Skips</a> fixed <script type="math/tex">32/33</script>
+ against a single node’s occasional bridging window. A fleet of <script type="math/tex">N</script>
+ nodes generates bridging windows on <script type="math/tex">N</script>
+ schedules as heavy tasks are detected. Over any stretch of calendar time it faces something closer to <script type="math/tex">N</script>
+ times as many <em>opportunities</em> for a bad one. Even so, the pooled-snapshot framing (what the fleet needs reserved at any given instant) is the right question for sizing a <em>shared</em> reserve, and by itself requires no change to the per-snapshot target. An operator may still want a tighter target than <script type="math/tex">97\%</script>
+, to hold the <em>fleet’s</em> long-run reliability across many bridging windows to the standard a single node held across its rarer ones. This snapshot-based derivation leaves that question unsettled. It is a structural question about long-run coverage under repeated exposure, distinct from the pooling result itself, named here and left open.</p>
+<p><strong>The exactness of <script type="math/tex">G_N</script>
+ holds for a constant rate <script type="math/tex">\lambda_h</script>
+.</strong> The bridging window opens only after a detected surge. By Proposition 1’s definition, the window this post sizes against is the interval <em>after</em> a heavy-task surge has already been detected, far from an arbitrary stretch of ordinary time. That matters, so the exactness result covers no more ground than it does. The M/G/<script type="math/tex">\infty</script>
+ thinning identity already has the tool for a time-varying rate, the Eick, Massey and Whitt result cited earlier for this generalization <a href="#ref-3" class="cite-ref" data-def="Eick, S.G., Massey, W.A. & Whitt, W. (1993). Mt/G/∞ Queues with Sinusoidal Arrival Rates" aria-label="Eick, S.G., Massey, W.A. & Whitt, W. (1993). Mt/G/∞ Queues with Sinusoidal Arrival Rates">[3]</a>, but this post never uses it. <script type="math/tex">G_N</script>
+ is computed throughout against the <em>baseline</em> <script type="math/tex">\lambda_h</script>
+, the constant rate the Sedimentation Threshold established for ordinary conditions, never against a surge-elevated <script type="math/tex">\lambda(t)</script>
+ specific to the window a detection event opens. Suppose the upstream trigger that made Definition 1b’s crossover fire keeps producing heavy-task arrivals at an elevated rate for the length of the window. That is the realistic case, since whatever caused the surge rarely resolves within milliseconds of being detected. Then <script type="math/tex">H_{\min}^{\text{fleet}}</script>
+ is sized against the wrong mean, in the wrong direction, at the moment the reserve exists to protect against. This gap differs from the correlated-arrivals check above. That check asks whether <script type="math/tex">N</script>
+ nodes’ windows are independent of <em>each other</em>, and this one asks whether a single window’s rate is still <script type="math/tex">\lambda_h</script>
+ once the reason for opening it is in progress. Sizing <script type="math/tex">H_{\min}^{\text{fleet}}</script>
+ against a measured surge-conditional rate, with Eick, Massey and Whitt’s machinery applied to this specimen’s detected-surge profile, is unfinished work this post names and leaves open.</p>
+<p><strong>What “the fleet-wide bridging window” means physically is never stated, and the two readings protect different things.</strong> <script type="math/tex">G_N \sim \text{Poisson}(N\lambda_h T_{\text{scale}})</script>
+ sums each node’s <script type="math/tex">\lambda_h T_{\text{scale}}</script>
+ arrivals <script type="math/tex">N</script>
+ times over. A real node’s bridging window only opens after <em>that node’s</em> detection event (Proposition 1), with no shared clock. At any given instant most of the fleet is very likely outside any open window, and only the nodes with a heavy-task detection currently in flight have one open. Read it as a snapshot: one 90-second interval, sampled once, with the sum taken over the nodes that happen to have a window open. Then the right <script type="math/tex">G_N</script>
+ depends on the fleet-wide detection rate, which can be far below <script type="math/tex">N</script>
+ times one node’s figure. Read the way this post computes it, <script type="math/tex">N</script>
+ independent windows summed as though all were open simultaneously, it is the conservative limit of that snapshot. The reserve it produces protects against the worst case where detections cluster across the fleet, above the typical case where they spread out. That is a defensible choice for a <em>safety</em> margin, which should cover the worse case, and it mirrors the worst-case framing the <script type="math/tex">T_{\text{scale}}</script>
+-versus-<script type="math/tex">\Delta</script>
+ discussion below makes explicit for a different pair of clocks. It has never been stated as a choice here, though. A team implementing <script type="math/tex">H_{\min}^{\text{fleet}}</script>
+ by simulating real, staggered per-node detection times would find it consistently over-provisions relative to the <em>typical</em> instant, because the typical instant has far fewer than <script type="math/tex">N</script>
+ windows open at once. This post leaves the size of that margin uncomputed.</p>
+<p><strong><script type="math/tex">T_{\text{scale}}</script>
+ is reused for the fleet’s bridging window without asking whether cold-boot latency is still the right clock once a router can move admissions across <script type="math/tex">N</script>
+ already-warm nodes. The answer depends on which failure the reserve is covering.</strong> A siloed node has exactly one way to survive a surge past its capacity: outlast it until new capacity finishes booting. That is what makes <script type="math/tex">T_{\text{scale}}</script>
+ the right window for Definition 2a’s single-node margin. A pooled fleet has a second option a single node never had, which is to route the pressure to a node that is free of it. That option resolves on the router’s reaction latency <script type="math/tex">\Delta</script>
+, a few hundred milliseconds per the figure this post gives below, against the 90 seconds of <script type="math/tex">T_{\text{scale}}</script>
+.</p>
+<table><thead><tr><th style="text-align: left">Pressure shape</th><th style="text-align: left">Right clock</th><th style="text-align: left">Why</th></tr></thead><tbody>
+<tr><td style="text-align: left">Uneven: some nodes hot, others comfortable (the ordinary case)</td><td style="text-align: left"><script type="math/tex">\Delta</script>
+</td><td style="text-align: left">routing relieves it on <script type="math/tex">\Delta</script>
+’s timescale. A 90s reserve is oversized here</td></tr>
+<tr><td style="text-align: left">Correlated: every node hot at once</td><td style="text-align: left"><script type="math/tex">T_{\text{scale}}</script>
+</td><td style="text-align: left">routing has nowhere better to send anything, so genuinely new capacity is needed</td></tr>
+</tbody></table>
+<p><em>Which recovery clock actually applies depends on whether pressure is uneven across the fleet (router-speed <script type="math/tex">\Delta</script>
+) or fleet-wide (autoscaler-speed <script type="math/tex">T_{\text{scale}}</script>
+). The pooling computation covers only the slower, worse case.</em></p>
+<p><strong>The pooled <script type="math/tex">48.90</script>
+GB figure assumes the second, worse case as though it were the only one.</strong> It is conservative in the correlated scenario. It likely over-provisions in the uncorrelated one, which this post treats elsewhere as the more common case. <script type="math/tex">H_{\min}^{\text{fleet}}</script>
+ could be split into two components, one sized against the short window of <script type="math/tex">\Delta</script>
+ for the routable case and one against <script type="math/tex">T_{\text{scale}}</script>
+ for the correlated one. That would replace one number that silently assumes the worse case throughout. It is a refinement this post leaves undone. It differs from the correlated-arrivals question above. That question asks how likely the correlated case is, and this one asks whether the reserve is sized correctly for the far more common case where the correlated case is absent.</p>
+</details>
+<p><strong>Definition 6’s sampled routing needs only the <script type="math/tex">d</script>
+ nodes it draws per decision to be fresh.</strong> That is a real reduction from the argmax version, short of a full fix, and the reduction has a checkable limit. A router acting on stale state can still route toward a sampled node whose headroom looked comfortable at the last observation and has shrunk by the time the admission lands. Headroom readings a few hundred milliseconds old are the ordinary latency of a real control plane. That is the failure Definition 2’s EWMA smoothing exists to dampen at the single-node level. Sampling shrinks the blast radius of any one stale reading, because a bad observation can mislead only the small comparison it is part of, far less than a fleet’s worth of concurrent decisions. The underlying staleness problem stays, and sampling only limits how far one bad reading’s damage spreads. How far that goes under sustained staleness is already characterized in the load-balancing literature. Definition 6 relies on Mitzenmacher’s analysis of the power of two choices. Mitzenmacher separately showed that routing on stale load information degrades performance, and can itself produce herding, when the information is old relative to how fast the queues change <a href="#ref-14" class="cite-ref" data-def="Mitzenmacher, M. (2000). How Useful Is Old Information?" aria-label="Mitzenmacher, M. (2000). How Useful Is Old Information?">[14]</a>. A correlated heavy-task surge arriving faster than the router’s telemetry refreshes is that regime: many admissions decided in quick succession against a snapshot old enough that none of them sees the others’ effect. Sampling <script type="math/tex">d=2</script>
+ nodes per decision leaves that result standing and only starts from a better baseline than a global argmax.</p>
+<p><strong>Definition 6 and Definition 4 are never composed explicitly.</strong> The seam between them is where a stale routing decision lands. A sampled routing decision made against headroom stale by up to <script type="math/tex">\Delta</script>
+ can route an admission to a node whose <script type="math/tex">H_r(t)</script>
+ has crossed <script type="math/tex">H_{\min}^r</script>
+ since that reading was taken. Definition 4 never silently accepts a task under those conditions. It refuses it, the same hard rejection it was built to issue at admission generally. Nothing in this post, or in Definition 6’s statement, says what happens next. Does the router treat the rejection as a signal to resample against fresher state, retry against the same node, or fail the request outright? A resample-and-retry policy with no backoff is the standard shape of a retry storm. The correlated surge this mechanism exists to survive is also the moment the most nodes sit near their redlines simultaneously. A naive retry-on-reject policy amplifies admission traffic precisely when the fleet can least absorb it, a self-inflicted version of the herding risk sampling was built to avoid. This is an unresolved composition gap between two mechanisms this series built and checked separately, a category of gap distinct from either mechanism’s individual argument, left open here.</p>
+<p><strong>One structural fix exists for this gap, at a cost.</strong> Replace push with a shared central backlog that nodes pull from lazily, each claiming a task only once its local, multi-resource state clears Definition 4’s redline. That removes the composition gap above by construction. A node that never pulls until it is ready never receives an admission it has to reject, so no rejection is left for a retry policy to mishandle. That property is real, and neither push nor Sparrow’s probe-based pull has it. The trade has a cost. Matching a multi-dimensional task against a multi-dimensional worker state is harder than a plain FIFO pop. The match needs an indexing structure that stays fast under concurrent writes, such as resource-typed sub-queues or a sparse index keyed on the dominant constraint to avoid a full scan. That structure is itself an unbuilt piece of infrastructure. The shared backlog a lazy-pull design centralizes around is exactly the contended structure the Universal Scalability Law describes for a fleet-wide router, moved from a decision to a queue. Sharding it to survive that contention reopens a load-imbalance question shaped like Definition 6’s <script type="math/tex">d</script>
+-sampling, on the pull side. A task waiting in a shared backlog before it is claimed also burns time against the <script type="math/tex">T_{\text{timeout}}</script>
+ budget. Push never makes that draw, since admission and placement are the same event there. That draw is worst when the backlog is deepest: the same correlated-surge regime where push’s staleness problem bites hardest, through a different mechanism. Lazy pull leaves this post’s push-versus-staleness tradeoff standing. It trades a staleness cost and a retry-storm risk for an indexing cost, a contention cost and a timeout cost, on a schedule this post leaves as unmeasured as the gap it closes.</p>
+<p><strong>Sampling <script type="math/tex">d</script>
+ nodes per decision costs more than the extra round trips counted above.</strong> The comparison of push against Sparrow’s late binding weighs round-trip latency against a 300-second task and finds it negligible. It leaves out the other dimension: <script type="math/tex">d</script>
+ probes per admission is <script type="math/tex">d</script>
+ times the message volume at the router and at every sampled node’s intake path, a throughput cost on top of any latency. It lands hardest during the correlated, fast-arriving bursts named above, where message rate, more than round-trip time, is the resource under pressure. Definition 6’s <script type="math/tex">d=2</script>
+, chosen because it captures nearly all of the power-of-two-choices benefit, was never checked against what doubled probe volume costs a control plane’s event loop under sustained load. That is a distinct question from whether <script type="math/tex">d=2</script>
+ balances load well once a probe is processed.</p>
+<p><pre class="mermaid">
+    
+    sequenceDiagram
+    participant Burst as Correlated surge
+    participant Router as Router's telemetry snapshot
+    participant NodeA as Node A
+
+    Router->>Router: take snapshot: A looks comfortable
+    Note over NodeA: A's real headroom drops the instant<br/>it accepts a task, before the next snapshot
+
+    alt One frozen snapshot, K=20 concurrent admissions (simulated, already checked)
+        Burst->>Router: each admission samples two nodes, e.g. {A, B}
+        Note over Router,NodeA: bounded damage, mean worst-node load 3.11 of 20:<br/>this is the case already validated
+    else Burst sustained faster than telemetry refreshes (not checked anywhere in this series)
+        loop admissions keep arriving across many Delta windows
+            Burst->>Router: next admission arrives before the snapshot refreshes
+            Router->>NodeA: reads a snapshot always one refresh behind, A still looks comfortable
+        end
+        Note over Router,NodeA: none of these decisions saw each other's effect:<br/>sustained herding on A, a different failure<br/>than the single-snapshot case
+    end
+</pre>
+<em>The diagram has two branches. The first is the frozen-snapshot case the K=20 simulation already validated. The second is a burst sustained faster than telemetry refreshes, the regime the stale-information result warns about, and this series has never checked it.</em></p>
+<p>This post’s herding simulation, above, checked staleness within a single frozen snapshot. It leaves unchecked the regime the cited result warns about: sustained staleness across a fast-arriving correlated burst. That gap stays open, and the <script type="math/tex">K=20</script>
+-admission check leaves it untouched.</p>
+<p><strong>That gap has a downstream consequence one level past routing.</strong> Sustained herding is the mechanism that could turn the single-node limit-cycle protection of <a href="https://e-mindset.space/blog/asymptotically-ruined-part4-eviction-crossover/">Optimal Stopping at the Edge of a Limit Cycle</a> into a fleet-wide problem. The eviction stability condition’s structural argument that the emergency channel avoids the mass-simultaneous-eviction resonance of Ao and three coauthors rests on desynchronization. Within one node, the tasks a redline breach evicts are spread out in elapsed time because the heavy tail is heavy. That argument was made only for evictions on one node in isolation. Sustained herding under a fast-arriving correlated burst routes disproportionately toward whichever nodes the router’s stale sample keeps favoring and concentrates fresh admissions on a few of them. If that concentration pushes several nodes toward <script type="math/tex">H_{\min}</script>
+ at close to the same moment, each node fires its emergency channel independently, on a separate clock, with no knowledge of the others. The result would be several nodes’ worth of synchronized emergency waves landing together, far worse than one node’s worth of desynchronized evictions. The eviction stability condition’s desynchronization argument never covered <em>this</em> axis. It shows only that tasks within one already-triggered node avoid resonating with each other, and says nothing about whether the <em>triggering event</em> itself can synchronize across nodes. Suppose herding-driven concentration reliably pushes several nodes into their emergency channels at once. The fleet would then recreate, one level up, the recurring resonance Ao and coauthors prove possible and the eviction stability condition argues against at the single-node level. It would do so through a channel the eviction stability condition never considered, because staleness was being checked against a different mechanism at the time. Real herding under sustained staleness may be severe enough to produce that cross-node synchronization, or mild enough that node-level breach timing stays effectively independent. That is an empirical question, and neither this post’s <script type="math/tex">K=20</script>
+ check nor the eviction stability condition was built to address it.</p>
+<blockquote>
+<p>The gap belongs to the aggregate trigger as well as to Definition 6, and the wrong-direction correlation makes it worse than a fixed number suggests.</p>
+</blockquote>
+<p><strong>Why exact agreement is out of reach.</strong> Computing <script type="math/tex">\sum_i H_i(t)</script>
+ correctly means holding a consistent view of <script type="math/tex">N</script>
+ independently, asynchronously reporting nodes at a single logical instant. The classical result on this question rules out <em>exact</em> answers. In an asynchronous system where even one participant may crash or fall silent, no deterministic algorithm can guarantee that agreement is ever reached <a href="#ref-15" class="cite-ref" data-def="Fischer, M.J., Lynch, N.A. & Paterson, M.S. (1985). Impossibility of Distributed Consensus with One Faulty Process" aria-label="Fischer, M.J., Lynch, N.A. & Paterson, M.S. (1985). Impossibility of Distributed Consensus with One Faulty Process">[15]</a>. The achievable target is <em>bounded</em> staleness under partial synchrony. Message delay is bounded by some <script type="math/tex">\Delta</script>
+ that exists but need not be known in advance, or that holds only after some unknown point <a href="#ref-16" class="cite-ref" data-def="Dwork, C., Lynch, N. & Stockmeyer, L. (1988). Consensus in the Presence of Partial Synchrony" aria-label="Dwork, C., Lynch, N. & Stockmeyer, L. (1988). Consensus in the Presence of Partial Synchrony">[16]</a>. Definition 6’s aggregate condition should be read the same way. <script type="math/tex">\sum_i H_i(t)</script>
+, as the router computes it, is stale by at most <script type="math/tex">\Delta</script>
+, a real network property this post leaves unmeasured. The target coverage of <script type="math/tex">H_{\min}^{\text{fleet}}</script>
+ should be sized to absorb <script type="math/tex">\Delta</script>
+’s worth of additional worst-case demand, the same way <a href="https://e-mindset.space/blog/no-safe-number-part2-provisioning-window/">The Phase MAPE-K Usually Skips</a> computed the detection lag of <script type="math/tex">\dot{H}(t)</script>
+ explicitly.</p>
+<p><strong>The correlation that makes this worse than a fixed number.</strong> Treating <script type="math/tex">\Delta</script>
+ as one fixed number to size against, when it is really a distribution, understates the risk in a specific direction. Partial synchrony’s bound is a worst case that has to hold, a stronger demand than a typical case that usually holds. A control-plane telemetry channel sharing infrastructure with the traffic it measures has every reason to see its <script type="math/tex">\Delta</script>
+ grow exactly when demand does. Monitoring packets get queued or dropped under the same congestion that stresses <script type="math/tex">H_i(t)</script>
+. That is the control-plane analogue of the RoCEv2 incast risk named for the emergency channel’s data-plane transfers. That correlation runs in the wrong direction: the moments <script type="math/tex">\Delta</script>
+ is most likely to widen are the moments an accurate aggregate reading matters most, so the two never average out. Sizing <script type="math/tex">H_{\min}^{\text{fleet}}</script>
+ against a single worst-case <script type="math/tex">\Delta</script>
+ measured under ordinary load, calmer than the congestion a real breach would create, risks understating the reserve exactly when the reserve is load-bearing. A team with a shared control and data plane should measure <script type="math/tex">\Delta</script>
+ under synthetic load, never idle conditions, before trusting a single figure to hold through a real surge.</p>
+<p><strong>The fleet is assumed homogeneous: <script type="math/tex">N</script>
+ identical nodes, identical <script type="math/tex">C</script>
+, identical <script type="math/tex">\lambda_h</script>
+.</strong> A real fleet mixes hardware generations, GPU types and regional deployments with different capacities and different local traffic mixes. The Poisson-sum identity survives heterogeneous rates cleanly, since a sum of independent Poissons with different means is still Poisson, with the means adding. The <em>fractional</em> margin result, and the square-root-staffing form it reduces to, was computed against identical per-node capacity. A fleet where <script type="math/tex">C</script>
+ varies node to node needs the pooling arithmetic re-derived against its real capacity distribution.</p>
+<p><strong>A fleet serving more than one model sharpens the same homogeneity gap.</strong> It is separate from the capacity caveat above. Everything in this post reuses Llama-2-70B’s 1.824GB heavy-task footprint, the number <a href="https://e-mindset.space/blog/no-safe-number-part3-bottleneck-moves/">Multi-Resource Capacity and the Price of Anarchy</a> derived and <a href="https://e-mindset.space/blog/asymptotically-ruined-part4-eviction-crossover/">Optimal Stopping at the Edge of a Limit Cycle</a> reused. A fleet that serves several models at once, a smaller model on some nodes and a larger one on others, has a heterogeneous <em>footprint per heavy task</em> on top of heterogeneous <script type="math/tex">C</script>
+. That changes what “headroom” means when comparing two nodes running different models. Definition 6’s <script type="math/tex">h_i(t) = H_i(t)/C</script>
+, a fraction of raw capacity, is silent on this by construction. It compares how full two nodes are and ignores how much marginal risk either carries per admitted task. This post’s <script type="math/tex">N=32</script>
+ worked example sidesteps the question by assuming one model fleet-wide, and a multi-model deployment needs Definition 6 re-derived with a per-model footprint term before it can be reused.</p>
+<p><strong>Why memory-only projection falls short.</strong> The correction keeps Definition 6’s convention of routing toward higher headroom. It also has to stay consistent with the reason Definition 4 compares resources by their <em>dominant</em> one in the first place: no single resource can be reasoned about alone. A node can clear a projected memory check comfortably and still be the wrong choice. The model it serves may have a heavy prefill ratio that would push its GPU-compute headroom past its line. Projecting only the memory dimension, <script type="math/tex">h_i(t) - m_i/C_i</script>
+, reintroduces the single-resource blindness Definition 4 was built to close, one level up, at the routing layer.</p>
+<p><strong>The corrected formula.</strong> The formula needs the same per-resource vector Definition 4 already tracks, projected forward by one admission and reduced by the same dominant-share logic:</p>
+<script type="math/tex;mode=display">\arg\max_{i \in d} \left( \min_r \left( h_{r,i}(t) - m_{r,i}/C_{r,i} \right) \right)</script>
+<p><strong>Pinning down <script type="math/tex">m_{r,i}</script>
+.</strong> This post’s specimen has already shown “the footprint a task costs” is ambiguous between two real numbers that differ by about <script type="math/tex">1.5\times</script>
+:</p>
+<div class="illustrative">
+<table><thead><tr><th style="text-align: left">Candidate for <script type="math/tex">m_{r,i}</script>
+</th><th style="text-align: left">Value</th><th style="text-align: left">Correct?</th></tr></thead><tbody>
+<tr><td style="text-align: left">1.824GB: footprint of a task that runs exactly its mean duration, at the moment it finishes</td><td style="text-align: left">reused throughout this post</td><td style="text-align: left">No, Proposition 2 of <a href="https://e-mindset.space/blog/no-safe-number-part3-bottleneck-moves/#prop-4">Multi-Resource Capacity and the Price of Anarchy</a> already corrected this exact mistake for aggregate accounting</td></tr>
+<tr><td style="text-align: left">Proposition 2’s <script type="math/tex">E[M_r]</script>
+: expected draw at a random point in residency</td><td style="text-align: left">2.77GB, the time-averaged figure of <a href="https://e-mindset.space/blog/no-safe-number-part3-bottleneck-moves/">Multi-Resource Capacity and the Price of Anarchy</a>: its 20.55GB baseline occupancy over the 7.4 resident heavy tasks</td><td style="text-align: left">Yes</td></tr>
+</tbody></table>
+</div>
+<p><em>Two candidate values for a task’s memory footprint, differing by about 1.5x: only the time-averaged expected draw is correct for the routing formula above.</em></p>
+<p><script type="math/tex">m_{r,i}</script>
+ is <script type="math/tex">E\left[\int_0^{S_r} m(a)\,da\right]/E[S_r]</script>
+: the same per-task average <script type="math/tex">\rho_r = \lambda_r \cdot E[M_r] \cdot E[S_r]</script>
+ already uses to say what one more admitted task contributes to a node’s long-run occupancy, reused here for a single hypothetical admission’s marginal contribution. Using the mean-duration figure would understate a single admission’s true marginal cost by about <script type="math/tex">1.5\times</script>
+, letting the routing rule accept nodes a correct projection would refuse. The gap runs in that direction because the longest tasks both outgrow the 1.824GB figure and hold memory for the longest time, so the average over residency, <script type="math/tex">P + \sigma E[S_h^2]/(2E[S_h]) \approx 2.77</script>
+GB, sits above it. The pooling computation’s 0.5574GB is a different quantity: a task’s mean draw during its first <script type="math/tex">T_{\text{scale}}</script>
+ seconds, the right figure for sizing the bridging-window reserve and too small for one admission’s long-run contribution. A heterogeneous fleet compounds this. <script type="math/tex">E[M_r]</script>
+ is computed from the duration distribution of node <script type="math/tex">i</script>
+’s model, and this specimen’s <script type="math/tex">E[S_h]=300</script>
+s cannot be reused blind. A node serving a model with a longer mean output length has a larger <script type="math/tex">m_{r,i}</script>
+ for the identical resource, even before its <script type="math/tex">C_{r,i}</script>
+ is accounted for.</p>
+<p><strong>How the formula works.</strong> The inner <script type="math/tex">\min_r</script>
+ is Definition 4’s dominant-resource selection, evaluated <em>after</em> the hypothetical admission. The outer <script type="math/tex">\arg\max</script>
+ then picks whichever sampled node’s worst projected resource is least bad, even if another node’s memory alone looks better. A node comfortable on memory but tight on GPU compute for the model it serves now loses on the dimension that actually threatens it, which a memory-only projection has no way to see.</p>
+<p><strong>Headroom says nothing about who occupies it.</strong> Two nodes can report the same <script type="math/tex">h_i(t)</script>
+ while one holds checkpointable tasks that the emergency eviction channel can move and the other holds Blood Oath tasks that nothing can. Routing only ever adds to a node’s Blood Oath share, so that share ratchets up by chance and falls only as tasks finish. A repair would penalize Blood Oath admissions to such a node and welcome checkpointable ones, with a hysteresis band wider than the 13.5 percentage points one task moves the share. None of this is built or recommended here, and how often a real fleet would need it is unmeasured.</p>
+<details>
+<summary>Deeper: the composition gap, an asymmetric penalty, its hysteresis band, and what pull would change</summary>
+<p><strong>Every correction above still leaves <script type="math/tex">h_i(t)</script>
+ blind to one thing.</strong> Neither Definition 4’s per-resource vector nor the multi-model correction asks what kind of population occupies that headroom, only how much of it. A fleet mixing Blood Oath’s immortal population with the checkpointable one is the realistic shape this series has named repeatedly without routing around it. Such a fleet can have two nodes at the identical <script type="math/tex">h_i(t)</script>
+ carrying different risk. A node whose occupied memory is mostly checkpointable has a lever if pressure rises, because the emergency eviction channel can evict, relocate and free real headroom on demand. A node whose occupied memory is mostly Blood Oath has none. Definition 1’s property 2 rules eviction out for that population entirely. What is left once eviction is unavailable is Definition 4’s admission refusal alone, which does little once the pressure comes from work already in flight. Two nodes reporting the same number to the router carry structurally different amounts of that lever, and the router cannot see the difference, because <script type="math/tex">h_i(t)</script>
+ never asked.</p>
+<p><strong>The drift this creates is asymmetric, and the asymmetry is the mechanism.</strong> A checkpointable task can leave a node two ways: completing normally, or being relocated by the emergency eviction channel. A Blood Oath task can leave only by completing. Nothing in this series’ machinery can evict, relocate or otherwise move a Blood Oath task off the node it landed on. A node’s Blood Oath fraction is therefore sticky in one direction. Routing can only add to it, by landing a new Blood Oath admission there, and only the passage of time, specifically that task’s remaining duration, ever removes from it. A routing rule that never distinguishes task type will, through ordinary variance, hand some node an unlucky run of Blood Oath admissions. That node has no way to bring the fraction back down except waiting. Its <script type="math/tex">h_i(t)</script>
+ can look identical to a comfortably mixed node’s the whole time its real resilience is draining away underneath that number.</p>
+<p><strong>What a fix would need to do.</strong> Closing this gap means Definition 6’s comparison has to read composition as well as headroom. Something closer to <script type="math/tex">h_i(t)</script>
+ penalized by node <script type="math/tex">i</script>
+’s current Blood-Oath-occupied fraction would do it. A routing decision between two nodes at equal raw headroom would then prefer the one with more real eviction slack behind it. That is the instinct behind the multi-model correction above, applied to population type where that one applied to resource type. Checkable questions remain unrun. Is the correction worth its added routing complexity? Is the drift severe enough in real traffic to matter? How fast can a node’s Blood-Oath fraction ratchet up under this specimen’s arrival numbers? Naming the mechanism precisely still leaves it unmeasured.</p>
+<p><strong>A symmetric penalty on <script type="math/tex">h_i(t)</script>
+ has a failure mode too.</strong> Discouraging <em>all</em> new admissions from a Blood-Oath-heavy node, of either type equally, only slows new traffic. The ratchet keeps turning. Checkpointable tasks already resident on that node still leave faster than Blood Oath ones do, two exit paths against one, whatever is arriving. A node starved of new traffic across the board drains its checkpointable population toward zero at the same underlying rate, with less new checkpointable traffic arriving to replace what leaves. The fix has to be asymmetric by admission type. A Blood Oath admission is an irreversible placement: once it lands, nothing in this series’ machinery can move it again, which is why routing it away from an already Blood-Oath-heavy node needs care. A checkpointable admission is a reversible one, because the emergency eviction channel can always correct a bad initial placement later. That makes it safe to route <em>toward</em> a Blood-Oath-heavy node on purpose, to rebuild the eviction liquidity that node’s composition has been draining. Penalize the irreversible decision, and use the reversible one as the fleet’s repair mechanism for the node the irreversible decisions already hurt. That inversion closes the starvation risk a naive, type-blind penalty would otherwise create.</p>
+<p><strong>What the asymmetric version leaves open.</strong> It reduces the odds of a Blood-Oath-heavy node facing a correlated surge with no eviction liquidity left, without eliminating them. A surge can still land before replenishment routing has rebuilt what drained away, the same timing-dependent risk this series has described, never solved, everywhere else it appears. A routing rule that biases in opposite directions for two task types is also a new source of flapping. The same risk was already named for <script type="math/tex">\eta</script>
+, for the Hill estimator, and for the mixture-hazard control loop of <a href="https://e-mindset.space/blog/asymptotically-ruined-part4-eviction-crossover/">Optimal Stopping at the Edge of a Limit Cycle</a>. Picture a node whose Blood Oath fraction sits near the threshold that flips the routing bias. Admissions of both types would oscillate in and out of favor on noise around that threshold alone, with no real change in the node’s state. Naming the correct shape of the fix still leaves it untuned.</p>
+<p><strong>A single threshold has a standard remedy for this shape of flapping.</strong> It leaves part of the problem open. Replace the single crossing point with two: a repair threshold <script type="math/tex">\gamma_{\text{high}}</script>
+ that engages the checkpointable-preferring bias, and a strictly lower release threshold <script type="math/tex">\gamma_{\text{low}}</script>
+ the fraction has to fall back beneath before that bias disengages. This is a Schmitt trigger, the classical fix a physical relay or a thermostat uses to stop chattering at a single setpoint. It is a different mechanism from <script type="math/tex">\eta</script>
+’s smoothing. <script type="math/tex">\eta</script>
+ reduces flapping by making the <em>signal</em> less noisy before anything reads it. A Schmitt trigger leaves the signal untouched and widens the <em>decision boundary</em>, so ordinary noise around one point stops mattering while the signal stays exactly as noisy as before. Both reduce flapping by acting on different objects, and knowing which is which matters for sizing either correctly.</p>
+<p><strong>The gap between the two thresholds has to be sized.</strong> A gap that is too narrow makes the fix decorative. Composition jumps once per task arrival or departure, by roughly <script type="math/tex">1/n</script>
+, where <script type="math/tex">n</script>
+ is how many tasks the node currently holds. This specimen’s baseline occupancy is about <script type="math/tex">\rho_h = \lambda_h E[S_h] \approx 7.4</script>
+ resident heavy tasks. At that occupancy a single task landing or leaving moves the fraction by about <script type="math/tex">13.5</script>
+ percentage points in one step, far from a smooth wobble. A hysteresis band narrower than a few multiples of that figure fails to damp noise. A single task event vaults across the whole gap in one move and triggers the flip anyway, the failure a Schmitt trigger exists to prevent. Sized correctly, with <script type="math/tex">\gamma_{\text{high}} - \gamma_{\text{low}}</script>
+ comfortably wider than this specimen’s per-task jump, ordinary single-task noise stops crossing both boundaries in one step. That bounds switching frequency only against noise of that size, never unconditionally. A correlated surge can still walk the state across both thresholds and back, if it moves the fraction across the whole band in one burst. Several tasks landing together is the regime already named above as a cross-node synchronization risk. Hysteresis fixes the noise this section worried about, and it was never a fix for a surge large enough to jump its width in a single move.</p>
+<p><strong>Pull might change some of this, since a shared backlog nodes claim from lazily already sits in this post as a structural fix for a different gap.</strong> It helps for a specific reason. The asymmetric fix above needs a router that knows each sampled node’s current Blood Oath fraction, which means broadcasting composition fleet-wide as a second telemetry channel alongside headroom, with a separate staleness window. A node deciding for itself which task to claim next needs no such broadcast. Its composition is local state, known with zero staleness, the same advantage pull already has for headroom. A Blood-Oath-heavy node can prefer the next checkpointable task in the backlog over the next Blood Oath one. That achieves the asymmetric effect the push-side fix needs, against fresher information and without a new channel to keep consistent. That is only part of the answer. A claiming rule that never distinguishes task type is exactly as blind under pull as a routing rule that never does under push. Pull relocates where the fix has to live and leaves the fix itself to be written. Pull also adds a failure mode that push lacks in this shape. Suppose several nodes are Blood-Oath-heavy at once, the correlated-surge regime named above, and each declines Blood Oath tasks to protect its liquidity. A Blood Oath admission can then end up with no node willing to claim it. Push never has that failure mode, because push assigns without waiting for a volunteer. The cost shows up as admission latency, never as a memory-safety breach. It lands on the same <script type="math/tex">T_{\text{timeout}}</script>
+ budget already flagged as pull’s worst-case draw, worst when the backlog is deepest. Composition-aware claiming adds a third dimension to an indexing cost this post has already named as unbuilt infrastructure, and choosing pull over push does not supply it for free.</p>
+</details>
+<p><strong>Definition 6’s routing rule is stated as though the fleet has one coordinated decision-maker.</strong> The Price of Anarchy analysis is a direct reason to doubt that a real deployment does. Georgiou’s 2026 analysis of NVIDIA Dynamo’s prefill/decode split found the efficiency gap between a selfish, uncoordinated equilibrium and a centrally coordinated optimum flat below saturation: about 7.47 on the 1P/2D topology and 14.93 on 1P/5D. At saturation, on 1P/5D, that gap jumps to 66.4, about 4.4 times its plateau, with the same hardware and model and no change except how close to the edge the system runs. Definition 6 implicitly assumes routing decisions are made by one coordinating layer acting in the fleet’s collective interest, the centrally coordinated side of that comparison. A real fleet where different services, teams or tenants each run separate routing logic against a shared pool of decode nodes is closer to the selfish-equilibrium side. The finding of <a href="https://e-mindset.space/blog/no-safe-number-part3-bottleneck-moves/">Multi-Resource Capacity and the Price of Anarchy</a> says what to expect there: fine margins below saturation, and a specifically nonlinear penalty once utilization climbs toward it. This post’s <script type="math/tex">49.7</script>
+GB saving at <script type="math/tex">N=32</script>
+, and the pooled curve’s whole shape, assume coordination that Definition 6 states as a design requirement without showing a real deployment will have it. That is the caveat <a href="https://e-mindset.space/blog/no-safe-number-part3-bottleneck-moves/">Multi-Resource Capacity and the Price of Anarchy</a> attached to Definition 4, inherited at fleet scale and still unresolved.</p>
+<p><strong>The router is treated as free at every fleet size.</strong> Each routed admission costs a network hop and a scheduling decision. Keeping a consistent view of <script type="math/tex">N</script>
+ nodes costs coordination that the Universal Scalability Law says grows quadratically. The pooling table counts the memory saved and leaves that cost out. How often a fleet must relocate tasks, beyond routing around them, is also unsized.</p>
+<details>
+<summary>Deeper: relocation frequency, the cost of one routing decision, and coordination cost as N grows</summary>
+<p><strong>How often a real fleet crosses the admission boundary remains unsized.</strong> How often does a real deployment’s per-node population diverge enough to need Proposition 3’s relocation machinery beyond Definition 6’s routing alone? That is an empirical question about how correlated per-node divergence is in practice, beyond what this post’s closed-form math can answer alone. It is the same category of gap <a href="https://e-mindset.space/blog/asymptotically-ruined-part4-eviction-crossover/">Optimal Stopping at the Edge of a Limit Cycle</a> left standing for its emergency-channel batching risk, inherited one level up.</p>
+<p><strong>The routing decision itself is treated as instantaneous and free.</strong> Strictly it is neither. Directing a heavy-flagged admission to a specific node is a real network hop and a real scheduling decision, more than a zero-cost pointer update. It is small against the multi-hundred-second scale of a heavy task’s duration and almost certainly negligible. <a href="https://e-mindset.space/blog/no-safe-number-part3-bottleneck-moves/">Multi-Resource Capacity and the Price of Anarchy</a> found the prefill-node KV-cache handoff negligible against its duty cycle in the same way. It is unverified here, though, while <a href="https://e-mindset.space/blog/no-safe-number-part3-bottleneck-moves/">Multi-Resource Capacity and the Price of Anarchy</a> verified its case with a computed 700<script type="math/tex">\times</script>
+ bandwidth margin. Some infrastructure makes routing decisions slow or contended: a control plane under heavy load, or a routing layer several hops from the nodes it directs. A team running this mechanism there should check this margin explicitly before assuming the comfortable 700<script type="math/tex">\times</script>
+ carries over to a physically different operation.</p>
+<p><strong>One decision’s cost is the smaller question. Whether that cost stays flat as <script type="math/tex">N</script>
+ grows is the one this post’s scaling table never asks.</strong> The pooling table shows the memory-margin benefit holding, even improving, out to <script type="math/tex">N=200</script>
+. It covers only one side of the ledger. The router itself is a shared resource that every one of <script type="math/tex">N</script>
+ nodes reports to and every admission decision queries. Coordinating a consistent-enough view across a growing <script type="math/tex">N</script>
+ is what the Universal Scalability Law formalizes: relative capacity <script type="math/tex">C(N) = N / (1 + \alpha(N-1) + \beta N(N-1))</script>
+. In this formula alone, <script type="math/tex">\alpha</script>
+ and <script type="math/tex">\beta</script>
+ are USL’s contention and coherency coefficients, unrelated to the Pareto tail index and the pooling table’s <script type="math/tex">\beta</script>
+. Here <script type="math/tex">\beta</script>
+ is the coherency cost of keeping distributed state consistent, growing quadratically in <script type="math/tex">N</script>
+ where contention alone only grows linearly <a href="#ref-17" class="cite-ref" data-def="Gunther, N.J. (2007). Guerrilla Capacity Planning: A Tactical Approach to Planning for Highly Scalable Applications and Services" aria-label="Gunther, N.J. (2007). Guerrilla Capacity Planning: A Tactical Approach to Planning for Highly Scalable Applications and Services">[17]</a>. For a system where <script type="math/tex">\beta</script>
+ matters, USL predicts more than a plateau: an eventual <em>decrease</em> in effective capacity as coordination overhead outgrows the benefit coordination was bought for. This post’s <script type="math/tex">N=128</script>
+-to-<script type="math/tex">200</script>
+ table entries treat the router as costless at every scale checked. Nothing in this post estimates the router’s <script type="math/tex">\beta</script>
+, or checks whether the fleet sizes the table extends to are still on the rising side of USL’s curve.</p>
+<p><strong>At large <script type="math/tex">N</script>
+ this is more than a throughput question. It is a second, previously unnamed channel for the staleness risk computed above.</strong> <script type="math/tex">\beta</script>
+’s coherency cost does more than cap how many admissions the router can process a second. It is also coordination latency: the time a consistent-enough view takes to assemble across a growing <script type="math/tex">N</script>
+, which is the same <script type="math/tex">\Delta</script>
+ the correlation above flagged as prone to widening under congestion. USL gives that widening a second driver, scale itself, independent of demand. A fleet large enough to sit past USL’s knee would see <script type="math/tex">\Delta</script>
+ grow from node count alone, compounding whatever congestion-driven widening occurs during a real surge. That happens at the moment the composition gap named above turns a stale reading into a rejection. It is also when the correlated-arrivals sensitivity already computed, 4.81% to 5.20% at 2x variance, is least forgiving of extra correlated admission pressure. None of this changes what any single mechanism above shows in isolation. It is an unmeasured interaction between three separately named gaps, and it adds no fourth gap.</p>
+</details>
+<p><strong>When the router itself is unreachable, this mechanism has an implicit answer that is never stated as a design choice.</strong> A partitioned or failed router leaves each node with only its local view. Definition 4’s per-node redline keeps running and stays correct within its scope, but it can no longer pool risk across the fleet. The options are the two the CAP theorem frames for any system holding replicated or coordinated state across an unreliable network <a href="#ref-18" class="cite-ref" data-def="Gilbert, S. & Lynch, N. (2002). Brewer's Conjecture and the Feasibility of Consistent, Available, Partition-Tolerant Web Services" aria-label="Gilbert, S. & Lynch, N. (2002). Brewer's Conjecture and the Feasibility of Consistent, Available, Partition-Tolerant Web Services">[18]</a>. One is to block new admissions until the router is reachable again, preserving consistency and sacrificing availability. The other is to let each node keep admitting against its local, possibly stale view, preserving availability and giving up, for the duration, the fleet-wide consistency the pooling computation assumes. This post has never named which side Definition 6 takes, and the two sides fail very differently. Blocking during a partition means a fleet-wide outage triggered by the coordinator, with memory pressure playing no part. Admitting locally means silently falling back toward the siloed <script type="math/tex">9.69\%</script>
+ regime, with the <script type="math/tex">49.7</script>
+GB saving temporarily gone and no signal saying so unless one is built. The finer version of the same tradeoff, with no partition at all, weighs how much latency a fresh read costs against how stale a cached one may be. That is PACELC’s extension of CAP to the ordinary, non-partitioned case <a href="#ref-19" class="cite-ref" data-def="Abadi, D.J. (2012). Consistency Tradeoffs in Modern Distributed Database System Design: CAP is Only Part of the Story" aria-label="Abadi, D.J. (2012). Consistency Tradeoffs in Modern Distributed Database System Design: CAP is Only Part of the Story">[19]</a>. Definition 6’s sampled routing already makes an implicit choice there too, favoring latency (route on whatever is cached) over consistency (block for a fresh read), without stating it.</p>
+<p><strong>Individual-task tail risk has not gone anywhere.</strong> Every Blood Oath task still needs its single-node treatment, on whatever node it lands on. Every checkpointable task still faces Proposition 3’s crossover rule, exactly as <a href="https://e-mindset.space/blog/asymptotically-ruined-part4-eviction-crossover/">Optimal Stopping at the Edge of a Limit Cycle</a> derived it, whichever node the fleet routes it to. Pooling changes how much <em>standing reserve</em> the fleet needs to hold against aggregate bridging-window risk. It changes nothing about whether any single task, once admitted, is worth continuing to run or evicting. That calculation belongs to <a href="https://e-mindset.space/blog/asymptotically-ruined-part4-eviction-crossover/">Optimal Stopping at the Edge of a Limit Cycle</a>, untouched. This post’s <script type="math/tex">49.7</script>
+GB saving is real precisely because it comes from a different place than anything <a href="https://e-mindset.space/blog/asymptotically-ruined-part4-eviction-crossover/">Optimal Stopping at the Edge of a Limit Cycle</a> computed.</p>
+<p>Before trusting the pooling saving on a real fleet, check whether the mechanism its arithmetic assumes is the one your deployment has.</p>
+<ul>
+<li><strong>Does a real routing layer sit in front of your nodes?</strong> Can it direct a heavy-flagged admission to whichever one currently has headroom? Or is admission pinned to whichever node a request happens to land on first, with no rebalancing lever at all? If the latter, the pooling saving falls away. The number to plan against is then the siloed <script type="math/tex">9.69\%</script>
+, well above this post’s pooled <script type="math/tex">4.81\%</script>
+.</li>
+<li><strong>If a router does exist, does it sample a few nodes per decision or compute one fleet-wide argmax?</strong> One is safe under concurrent admissions, and the other reliably herds them onto the same node. Is its view of the sampled nodes’ headroom fresh enough to route on, or is it working from state that is stale by the time a decision lands?</li>
+<li><strong>What does your router do when a routed admission hits a node whose local redline has already fired?</strong> It can resample and retry, or fail the request. Have you checked what a resample-and-retry policy with no backoff does to admission traffic during a correlated surge, when it is most likely to fire?</li>
+<li><strong>Has anyone computed what <script type="math/tex">d</script>
+ probes per admission costs your own control plane’s message rate under sustained load</strong>, separately from whether <script type="math/tex">d=2</script>
+ balances the load those probes describe?</li>
+<li><strong>Is that routing layer one coordinating decision-maker?</strong> Or is it several independent ones, each acting on its slice of the fleet? The Price of Anarchy finding says the gap between those two is small below saturation and turns into nonlinear trouble above it.</li>
+<li><strong>Is your fleet’s heavy-task arrival process independent across nodes?</strong> Or does a single upstream trigger drive correlated surges across many nodes simultaneously? A workflow rollout, a scheduled batch job or a client-side retry storm can each do it. That is the fleet-scale version of the correlation <a href="https://e-mindset.space/blog/no-safe-number-part2-provisioning-window/">The Phase MAPE-K Usually Skips</a> computed for one node.</li>
+<li><strong>Does your fleet serve one model or several?</strong> If several, a heavy task costs a different number of gigabytes depending on which node’s model it lands on. Has Definition 6’s raw headroom-fraction comparison been corrected for that?</li>
+<li><strong>Past the admission boundary, does your fleet have Proposition 3’s relocation machinery?</strong> That is what the population that has already landed unevenly needs. Or is an already-diverged node stuck with whatever it holds, the same as Blood Oath always was?</li>
+</ul>
+<div class="cognitive-map-widget" data-root="The Square Root That Doesn't Cover Routing">
+  <script type="application/json" class="cm-data">{
+  "groups": [
+    {
+      "theme": "Pooling: The Exact Saving Behind One Number",
+      "c": "mint",
+      "points": [
+        "Every mechanism through the earlier posts handled one pool, one resource, one task's decision. This post asks whether volume changes what those mechanisms need, and answers with an exact classical queueing result where an intuition about scale used to sit.",
+        "The bridging-window arrival count was always more than a convenient approximation. A classical thinning identity makes it the exact distribution for any heavy-task duration shape with a finite mean, confirmed here several posts after the number was first used.",
+        "Pooling a fleet's bridging-window risk behind a shared routing layer needs a smaller fraction of aggregate capacity than the same number of independent per-node reserves, at every fleet size computed. At a specimen fleet of 32 nodes it is roughly half the relative margin one node alone would need.",
+        "The excess reserve above the pooled mean grows as a constant multiple of the square root of offered load. That matches the functional form of the classical square-root staffing law, reached here by an exact route where the law itself came from an asymptotic one."
+      ]
+    },
+    {
+      "theme": "Where Pooling Stops",
+      "c": "sky",
+      "points": [
+        "Pooling only covers admissions that have not landed yet. Redistributing pressure from an already-running, already-diverged population requires the earlier eviction machinery, at its real cost. An independent fleet-planning study on real traces confirms that naive aggregate analysis misses this boundary.",
+        "A fleet redline generalizes the earlier per-resource headroom comparison to a per-node one, routing new admissions toward whatever headroom currently exists and treating any single node's breach as a local event.",
+        "Sampling a small number of nodes per routing decision, in place of one fleet-wide best choice, keeps concurrent admissions against one snapshot from herding. A single fleet-wide best choice sends every one of them to the same node.",
+        "None of this changes what a single task, once admitted, is worth continuing to run. All the single-node machinery built so far is exactly as necessary as it always was, on whichever node the fleet routes a task to."
+      ]
+    },
+    {
+      "theme": "A Design Question Left Open",
+      "c": "peach",
+      "points": [
+        "The routing rule as built pushes an admission to a committed node based on a remote sample. That sample can already be stale by the time the admission lands, the gap a correlated, fast-arriving burst could exploit.",
+        "A pull-based alternative, where nodes claim work only once they are genuinely ready, closes that composition gap by construction. It trades the gap for a real indexing cost and a new, direct draw against a client's patience for waiting.",
+        "A fully centralized alternative is a family of designs that answer differently how a single authority sees fleet state without becoming a bottleneck. This post resolves none of that comparison and names its choice as one defensible point among several.",
+        "Whether the routing layer is one coordinating decision-maker or several independent ones matters more than this post's numbers assume. A separately measured equilibrium-inefficiency result found that gap small below saturation and sharply nonlinear above it."
+      ]
+    },
+    {
+      "theme": "What This Post Has Not Verified",
+      "c": "rose",
+      "points": [
+        "The herding simulation checked staleness within one frozen snapshot. It has not checked a burst sustained faster than telemetry refreshes, the regime a separately established result on stale-information load balancing says degrades differently.",
+        "A stale routing decision can land an admission on a node whose redline has already fired, and this post never states what happens next. A naive retry policy on that rejection is a standard retry-storm shape, firing hardest during the surge the mechanism exists to survive.",
+        "In a fleet mixing an immortal population with a checkpointable one, two nodes can report identical headroom while carrying different resilience. Only the checkpointable population can ever be relocated to relieve pressure, and the routing rule as stated cannot see the difference.",
+        "Whether the router itself stays reachable is a partition choice this post never states as one. Either block new admissions until it recovers, or let every node fall back to its local, possibly stale view and lose the pooled saving with no signal announcing it."
+      ]
+    }
+  ]
+}</script>
+  <p class="cm-lede">Click a theme to branch it out and read its points. Each point shows the full path back to the root.</p>
+  <div class="cm-canvas-holder">
+    <svg class="cm-svg" viewBox="0 0 900 760" preserveAspectRatio="xMidYMid meet"></svg>
+  </div>
+  <div class="cm-deck">
+    <div class="crumb"><span class="seg current">The Square Root That Doesn't Cover Routing</span></div>
+  </div>
+</div>
+<details>
+<summary>Read the Cognitive Map as plain text</summary>
+<p><strong>Pooling: The Exact Saving Behind One Number</strong></p>
+<ol>
+<li>Every mechanism through the earlier posts handled one pool, one resource, one task’s decision. This post asks whether volume changes what those mechanisms need, and answers with an exact classical queueing result where an intuition about scale used to sit.</li>
+<li>The bridging-window arrival count was always more than a convenient approximation. A classical thinning identity makes it the exact distribution for any heavy-task duration shape with a finite mean, confirmed here several posts after the number was first used.</li>
+<li>Pooling a fleet’s bridging-window risk behind a shared routing layer needs a smaller fraction of aggregate capacity than the same number of independent per-node reserves, at every fleet size computed. At a specimen fleet of 32 nodes it is roughly half the relative margin one node alone would need.</li>
+<li>The excess reserve above the pooled mean grows as a constant multiple of the square root of offered load. That matches the functional form of the classical square-root staffing law, reached here by an exact route where the law itself came from an asymptotic one.</li>
+</ol>
+<p><strong>Where Pooling Stops</strong></p>
+<ol start="5">
+<li>Pooling only covers admissions that have not landed yet. Redistributing pressure from an already-running, already-diverged population requires the earlier eviction machinery, at its real cost. An independent fleet-planning study on real traces confirms that naive aggregate analysis misses this boundary.</li>
+<li>A fleet redline generalizes the earlier per-resource headroom comparison to a per-node one, routing new admissions toward whatever headroom currently exists and treating any single node’s breach as a local event.</li>
+<li>Sampling a small number of nodes per routing decision, in place of one fleet-wide best choice, keeps concurrent admissions against one snapshot from herding. A single fleet-wide best choice sends every one of them to the same node.</li>
+<li>None of this changes what a single task, once admitted, is worth continuing to run. All the single-node machinery built so far is exactly as necessary as it always was, on whichever node the fleet routes a task to.</li>
+</ol>
+<p><strong>A Design Question Left Open</strong></p>
+<ol start="9">
+<li>The routing rule as built pushes an admission to a committed node based on a remote sample. That sample can already be stale by the time the admission lands, the gap a correlated, fast-arriving burst could exploit.</li>
+<li>A pull-based alternative, where nodes claim work only once they are genuinely ready, closes that composition gap by construction. It trades the gap for a real indexing cost and a new, direct draw against a client’s patience for waiting.</li>
+<li>A fully centralized alternative is a family of designs that answer differently how a single authority sees fleet state without becoming a bottleneck. This post resolves none of that comparison and names its choice as one defensible point among several.</li>
+<li>Whether the routing layer is one coordinating decision-maker or several independent ones matters more than this post’s numbers assume. A separately measured equilibrium-inefficiency result found that gap small below saturation and sharply nonlinear above it.</li>
+</ol>
+<p><strong>What This Post Has Not Verified</strong></p>
+<ol start="13">
+<li>The herding simulation checked staleness within one frozen snapshot. It has not checked a burst sustained faster than telemetry refreshes, the regime a separately established result on stale-information load balancing says degrades differently.</li>
+<li>A stale routing decision can land an admission on a node whose redline has already fired, and this post never states what happens next. A naive retry policy on that rejection is a standard retry-storm shape, firing hardest during the surge the mechanism exists to survive.</li>
+<li>In a fleet mixing an immortal population with a checkpointable one, two nodes can report identical headroom while carrying different resilience. Only the checkpointable population can ever be relocated to relieve pressure, and the routing rule as stated cannot see the difference.</li>
+<li>Whether the router itself stays reachable is a partition choice this post never states as one. Either block new admissions until it recovers, or let every node fall back to its local, possibly stale view and lose the pooled saving with no signal announcing it.</li>
+</ol>
+</details>
+<hr />
+<p><sup>[1]</sup> NVIDIA (2025). <em>Introducing NVIDIA Dynamo, technical blog.</em></p>
+<p><sup>[2]</sup> Mirasol, N.M. (1963). <em>Letter to the Editor: The Output of an M/G/∞ Queuing System is Poisson.</em> Operations Research, 11(2), 282–284.</p>
+<p><sup>[3]</sup> Eick, S.G., Massey, W.A. &amp; Whitt, W. (1993). <em>Mt/G/∞ Queues with Sinusoidal Arrival Rates.</em> Management Science, 39(2), 241–252.</p>
+<p><sup>[4]</sup> Borst, S., Mandelbaum, A. &amp; Reiman, M.I. (2004). <em>Dimensioning Large Call Centers.</em> Operations Research, 52(1), 17–34.</p>
+<p><sup>[5]</sup> Halfin, S. &amp; Whitt, W. (1981). <em>Heavy-Traffic Limits for Queues with Many Exponential Servers.</em> Operations Research, 29(3), 567–588.</p>
+<p><sup>[6]</sup> Chen, H., Liu, X., Liu, Y., Jiang, J., He, B. &amp; Liu, X. (2026). <em>inference-fleet-sim: A Queueing-Theory-Grounded Fleet Capacity Planner for LLM Inference.</em> arXiv:2603.16054.</p>
+<p><sup>[7]</sup> Mitzenmacher, M. (2001). <em>The Power of Two Choices in Randomized Load Balancing.</em> IEEE Transactions on Parallel and Distributed Systems, 12(10), 1094–1104.</p>
+<p><sup>[8]</sup> Patke, A., Reddy, D., Jha, S., Narayanaswami, C., Kalbarczyk, Z. &amp; Iyer, R. (2025). <em>Hierarchical Autoscaling for Large Language Model Serving with Chiron.</em> arXiv:2501.08090.</p>
+<p><sup>[9]</sup> Patke, A., Reddy, D., Jha, S., Qiu, H., Pinto, C., Narayanaswami, C., Kalbarczyk, Z. &amp; Iyer, R. (2024). <em>Queue management for slo-oriented large language model serving.</em> arXiv:2407.00047.</p>
+<p><sup>[10]</sup> Ousterhout, K., Wendell, P., Zaharia, M. &amp; Stoica, I. (2013). <em>Sparrow: Distributed, Low Latency Scheduling.</em> Proceedings of the 24th ACM Symposium on Operating Systems Principles (SOSP ’13).</p>
+<p><sup>[11]</sup> Verma, A., Pedrosa, L., Korupolu, M., Oppenheimer, D., Tune, E. &amp; Wilkes, J. (2015). <em>Large-Scale Cluster Management at Google with Borg.</em> Proceedings of the European Conference on Computer Systems (EuroSys).</p>
+<p><sup>[12]</sup> Schwarzkopf, M., Konwinski, A., Abd-El-Malek, M. &amp; Wilkes, J. (2013). <em>Omega: Flexible, Scalable Schedulers for Large Compute Clusters.</em> Proceedings of the 8th ACM European Conference on Computer Systems (EuroSys ’13).</p>
+<p><sup>[13]</sup> Hindman, B., Konwinski, A., Zaharia, M., Ghodsi, A., Joseph, A.D., Katz, R., Shenker, S. &amp; Stoica, I. (2011). <em>Mesos: A Platform for Fine-Grained Resource Sharing in the Data Center.</em> Proceedings of the 8th USENIX Symposium on Networked Systems Design and Implementation (NSDI ’11).</p>
+<p><sup>[14]</sup> Mitzenmacher, M. (2000). <em>How Useful Is Old Information?</em> IEEE Transactions on Parallel and Distributed Systems, 11(1), 6–20.</p>
+<p><sup>[15]</sup> Fischer, M.J., Lynch, N.A. &amp; Paterson, M.S. (1985). <em>Impossibility of Distributed Consensus with One Faulty Process.</em> Journal of the ACM, 32(2), 374–382.</p>
+<p><sup>[16]</sup> Dwork, C., Lynch, N. &amp; Stockmeyer, L. (1988). <em>Consensus in the Presence of Partial Synchrony.</em> Journal of the ACM, 35(2), 288–323.</p>
+<p><sup>[17]</sup> Gunther, N.J. (2007). <em>Guerrilla Capacity Planning: A Tactical Approach to Planning for Highly Scalable Applications and Services.</em> Springer.</p>
+<p><sup>[18]</sup> Gilbert, S. &amp; Lynch, N. (2002). <em>Brewer’s Conjecture and the Feasibility of Consistent, Available, Partition-Tolerant Web Services.</em> ACM SIGACT News, 33, 51–59.</p>
+<p><sup>[19]</sup> Abadi, D.J. (2012). <em>Consistency Tradeoffs in Modern Distributed Database System Design: CAP is Only Part of the Story.</em> IEEE Computer, 45(2), 37–42.</p>
+
+
+
+<p class="claim-note">This post predates the claim tiers used here since <a href="https:&#x2F;&#x2F;e-mindset.space&#x2F;blog&#x2F;portable-mind-part1-requisite-variety&#x2F;">Noticing and the Cost of Not Knowing Enough</a> (Aug 2026), which mark each formal claim as a bound, a fit, an estimate or a measurement.</p>
+
+<nav class="post-chrome" aria-label="Post navigation" data-part="5" data-parts="7" data-prev="https://e-mindset.space/blog/asymptotically-ruined-part4-eviction-crossover/" data-next="https://e-mindset.space/blog/asymptotically-ruined-part6-meta-constraint/">
+  <div class="dim-head">
+    <span class="pc-lbl">Series</span>
+    <a class="dim-series" href="https://e-mindset.space/series/no-safe-number/">Asymptotically Ruined</a>
+    <span class="pc-lbl">Part 5 / 7</span>
+  </div>
+  <div class="dim">
+    <div class="dim-track">
+      <i class="dim-arrow dim-arrow-l" aria-hidden="true"></i><i class="dim-arrow dim-arrow-r" aria-hidden="true"></i>
+      <a class="dim-seg" href="https://e-mindset.space/blog/no-safe-number-part1-blood-oath/" title="Part 1 · The Newsvendor Problem Under a Heavy Tail" aria-label="Part 1: The Newsvendor Problem Under a Heavy Tail"><span class="dim-num">1</span><span class="dim-bar"></span></a>
+      <a class="dim-seg" href="https://e-mindset.space/blog/no-safe-number-part2-provisioning-window/" title="Part 2 · The Phase MAPE-K Usually Skips" aria-label="Part 2: The Phase MAPE-K Usually Skips"><span class="dim-num">2</span><span class="dim-bar"></span></a>
+      <a class="dim-seg" href="https://e-mindset.space/blog/no-safe-number-part3-bottleneck-moves/" title="Part 3 · Multi-Resource Capacity and the Price of Anarchy" aria-label="Part 3: Multi-Resource Capacity and the Price of Anarchy"><span class="dim-num">3</span><span class="dim-bar"></span></a>
+      <a class="dim-seg" href="https://e-mindset.space/blog/asymptotically-ruined-part4-eviction-crossover/" title="Part 4 · Optimal Stopping at the Edge of a Limit Cycle" aria-label="Part 4: Optimal Stopping at the Edge of a Limit Cycle"><span class="dim-num">4</span><span class="dim-bar"></span></a>
+      <span class="dim-seg is-here" title="Part 5 · The Square Root That Doesn&#x27;t Cover Routing" aria-current="page"><span class="dim-num">5</span><span class="dim-bar"></span></span>
+      <a class="dim-seg" href="https://e-mindset.space/blog/asymptotically-ruined-part6-meta-constraint/" title="Part 6 · The Meta-Constraint This Series Never Priced" aria-label="Part 6: The Meta-Constraint This Series Never Priced"><span class="dim-num">6</span><span class="dim-bar"></span></a>
+      <a class="dim-seg" href="https://e-mindset.space/blog/asymptotically-ruined-part7-building-the-proof/" title="Part 7 · Building What Six Posts Only Proved" aria-label="Part 7: Building What Six Posts Only Proved"><span class="dim-num">7</span><span class="dim-bar"></span></a>
+    </div>
+  </div>
+  <div class="nb">
+    <a class="nb-prev" href="https://e-mindset.space/blog/asymptotically-ruined-part4-eviction-crossover/"><span class="pc-lbl">← Part 4</span><span class="nb-title">Optimal Stopping at the Edge of a Limit Cycle</span></a>
+    <a class="nb-next" href="https://e-mindset.space/blog/asymptotically-ruined-part6-meta-constraint/"><span class="pc-lbl">Part 6 →</span><span class="nb-title">The Meta-Constraint This Series Never Priced</span></a>
+  </div>
+</nav>
+<!--/post-chrome-->
+
+</div>
+  <footer id="site-footer">
+  <p><small>Powered by <a href="https://www.getzola.org">Zola</a></small></p>
+</footer>
+
+<script src="https://e-mindset.space/js/site.js?h=7af0d773f264"></script>
+<script defer src="https://e-mindset.space/js/cognitive-map.js?h=80b36d6ff51b"></script>
+</body>
+</html>

@@ -1,0 +1,1198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <!-- Generic Description Meta Tag -->
+  <meta name="description" content="Evicting a long-running task to free memory sounds like housekeeping. Recent research shows that under a simple threshold it can trap a busy system in a loop of evicting and readmitting that wastes much of its throughput. One eviction pays for itself only under conditions that can be written down, and a heavy tail may keep the loop from forming, which is argued here and not proved. A fleet-wide coordinator would not pick better victims than each node does alone." />
+
+  <!-- Open Graph -->
+  <meta property="og:site_name" content="Mindset Footprint" />
+  <meta property="og:title" content="Optimal Stopping at the Edge of a Limit Cycle - Mindset Footprint" />
+  <meta property="og:url" content="https:&#x2F;&#x2F;e-mindset.space&#x2F;blog&#x2F;asymptotically-ruined-part4-eviction-crossover&#x2F;" />
+  <meta property="og:description" content="Evicting a long-running task to free memory sounds like housekeeping. Recent research shows that under a simple threshold it can trap a busy system in a loop of evicting and readmitting that wastes much of its throughput. One eviction pays for itself only under conditions that can be written down, and a heavy tail may keep the loop from forming, which is argued here and not proved. A fleet-wide coordinator would not pick better victims than each node does alone." />
+  <meta name="author" content="Yuriy Polyulya" />
+  <meta property="og:type" content="article" />
+
+  <title>Optimal Stopping at the Edge of a Limit Cycle - Mindset Footprint</title>
+
+  <link rel="canonical" href="https:&#x2F;&#x2F;e-mindset.space&#x2F;blog&#x2F;asymptotically-ruined-part4-eviction-crossover&#x2F;" />
+  <link rel="stylesheet" type="text/css" href="https://e-mindset.space/css/main.css?h=57562f106257" />
+  <link rel="apple-touch-icon" sizes="180x180" href="https://e-mindset.space/icon/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="32x32" href="https://e-mindset.space/icon/favicon-32x32.png" />
+  <link rel="icon" type="image/png" sizes="16x16" href="https://e-mindset.space/icon/favicon-16x16.png" />
+  <link rel="manifest" href="https://e-mindset.space/icon/site.webmanifest" />
+
+  
+
+    <!-- Cookie Consent by TermsFeed https://www.TermsFeed.com -->
+    <script type="text/javascript" src="https://e-mindset.space/js/cookie-consent-code.js" charset="UTF-8"></script>
+    <script type="text/javascript" charset="UTF-8">
+      document.addEventListener('DOMContentLoaded', function () {
+        cookieconsent.run({
+          "notice_banner_type":"simple",
+          "consent_type":"express",
+          "palette":"light",
+          "language":"en",
+          "page_load_consent_levels":["strictly-necessary"],
+          "notice_banner_reject_button_hide":false,
+          "preferences_center_close_button_hide":false,
+          "page_refresh_confirmation_buttons":false,
+          "website_name":"https://e-mindset.space/"
+        });
+      });
+    </script>
+
+    <!-- Google Analytics -->
+        <script type="text/plain" data-cookie-consent="tracking" async src="https://www.googletagmanager.com/gtag/js?id=G-X0M5X84BLR"></script>
+        <script type="text/plain" data-cookie-consent="tracking">
+            window.dataLayer = window.dataLayer || [];
+            function gtag(){dataLayer.push(arguments);}
+            gtag('js', new Date());
+
+            gtag('config', 'G-X0M5X84BLR');
+        </script>
+    <!-- end of Google Analytics-->
+
+    <noscript>Free cookie consent management tool by <a href="https://www.termsfeed.com/">TermsFeed Generator</a></noscript>
+  
+
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.3.0/css/all.min.css" />
+
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.27/dist/katex.min.css" integrity="sha384-Pu5+C18nP5dwykLJOhd2U4Xen7rjScHN/qusop27hdd2drI+lL5KvX7YntvT8yew" crossorigin="anonymous">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.27/dist/katex.min.js" integrity="sha384-2B8pfmZZ6JlVoScJm/5hQfNS2TI/6hPqDZInzzPc8oHpN5SgeNOf4LzREO6p5YtZ" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.27/dist/contrib/auto-render.min.js" integrity="sha384-hCXGrW6PitJEwbkoStFjeJxv+fSOOQKOPbJxSfM6G5sWZjAyWhXiTIIAmQqnlLlh" crossorigin="anonymous" onload="renderMathInElement(document.body, { strict: true });"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.27/dist/contrib/mathtex-script-type.min.js" integrity="sha384-sg4gBRJTqTCyzYbB7e72xGs3dA2LK994XRZS6urZW6Uh6Mu3j2JJ3YG2s9HALO8U" crossorigin="anonymous"></script>
+
+
+  <script src="https://cdn.jsdelivr.net/npm/feather-icons/dist/feather.min.js"></script>
+
+  <script type="module">
+    import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11.9.0/dist/mermaid.esm.min.mjs";
+
+    function getCSSVariable(variable, fallback) {
+      if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+        return getComputedStyle(document.documentElement).getPropertyValue(variable).trim() || fallback;
+      }
+      return fallback;
+    };
+
+    mermaid.initialize({
+      startOnLoad: false,
+      theme: 'base',
+      themeVariables: {
+        primaryColor: getCSSVariable('--mermaid-primary-color', '#ffffff'),
+        primaryTextColor: getCSSVariable('--mermaid-primary-text-color', '#1f2937'),
+        primaryBorderColor: getCSSVariable('--mermaid-primary-border-color', '#374151'),
+        lineColor: getCSSVariable('--mermaid-line-color', '#4b5563'),
+        secondaryColor: getCSSVariable('--mermaid-secondary-color', '#f8f6f4'),
+        secondaryTextColor: getCSSVariable('--mermaid-secondary-text-color', '#1f2937'),
+        secondaryBorderColor: getCSSVariable('--mermaid-secondary-border-color', '#6b7280'),
+        tertiaryColor: getCSSVariable('--mermaid-tertiary-color', '#fdfcfb'),
+        tertiaryTextColor: getCSSVariable('--mermaid-tertiary-text-color', '#374151'),
+        tertiaryBorderColor: getCSSVariable('--mermaid-tertiary-border-color', '#9ca3af'),
+        edgeLabelBackground: getCSSVariable('--mermaid-edge-label-background', '#ffffff'),
+        edgeLabelColor: getCSSVariable('--mermaid-edge-label-color', '#374151'),
+        clusterBkg: 'transparent',
+        clusterBorder: '#6b7280',
+        titleColor: '#1f2937',
+        nodeTextColor: '#1f2937',
+        actorBkg: '#ffffff',
+        actorBorder: '#1f2937',
+        actorTextColor: '#1f2937',
+        actorLineColor: '#9ca3af',
+        signalColor: '#374151',
+        signalTextColor: '#1f2937',
+        labelBoxBkgColor: '#ffffff',
+        labelBoxBorderColor: '#374151',
+        noteBkgColor: '#fdfcfb',
+        noteBorderColor: '#6b7280',
+        noteTextColor: '#374151',
+        activationBkgColor: '#f8f6f4',
+        activationBorderColor: '#374151',
+        sectionBkgColor: '#f8f6f4',
+        altSectionBkgColor: '#ffffff',
+        taskBkgColor: '#f8f6f4',
+        taskBorderColor: '#6b7280',
+        taskTextColor: '#1f2937',
+        doneTaskBkgColor: '#ffffff',
+        doneTaskBorderColor: '#6b7280',
+        activeTaskBkgColor: '#f3f0ff',
+        activeTaskBorderColor: '#7c3aed',
+        critBkgColor: '#ddd6fe',
+        critBorderColor: '#7c3aed',
+        todayLineColor: '#7c3aed',
+        gridColor: '#e8e5e1',
+        fontSize: '13px',
+        fontFamily: '"IBM Plex Mono", "Hack", ui-monospace, Menlo, monospace'
+      },
+      flowchart: {
+        padding: 8,
+        nodeSpacing: 40,
+        rankSpacing: 40,
+        curve: 'basis',
+        wrappingWidth: 280
+      },
+      sequence: {
+        actorFontFamily: '"IBM Plex Mono", "Hack", ui-monospace, Menlo, monospace',
+        noteFontFamily: '"IBM Plex Mono", "Hack", ui-monospace, Menlo, monospace',
+        messageFontFamily: '"IBM Plex Mono", "Hack", ui-monospace, Menlo, monospace',
+        diagramMarginX: 8,
+        diagramMarginY: 8,
+        actorMargin: 40,
+        boxMargin: 8,
+        boxTextMargin: 4,
+        noteMargin: 8,
+        messageMargin: 30
+      },
+      gantt: {
+        titleTopMargin: 15,
+        barHeight: 18,
+        barGap: 3,
+        topPadding: 40,
+        leftPadding: 60,
+        gridLineStartPadding: 30,
+        fontSize: 12
+      }
+    });
+    // Render after the site fonts load, so Mermaid sizes every box with the font it draws in.
+    // Diagrams fit the column; a click opens the drawing at full size in a scrollable viewer.
+    (document.fonts ? Promise.all(['400 13px "IBM Plex Mono"', '600 13px "IBM Plex Mono"'].map((f) => document.fonts.load(f))).then(() => document.fonts.ready) : Promise.resolve()).then(() => mermaid.run()).then(() => {
+      const viewer = document.createElement('dialog');
+      viewer.className = 'diagram-viewer';
+      viewer.innerHTML = '<button type="button" class="diagram-viewer-close" aria-label="Close diagram">Close</button><div class="diagram-viewer-sheet mermaid"></div>';
+      document.body.appendChild(viewer);
+      const sheet = viewer.querySelector('.diagram-viewer-sheet');
+      viewer.querySelector('.diagram-viewer-close').addEventListener('click', () => viewer.close());
+      viewer.addEventListener('click', (e) => { if (e.target === viewer) viewer.close(); });
+      viewer.addEventListener('close', () => { sheet.replaceChildren(); });
+      document.querySelectorAll('.mermaid').forEach((box) => {
+        const svg = box.querySelector('svg');
+        if (!svg) return;
+        box.classList.add('is-zoomable');
+        box.setAttribute('tabindex', '0');
+        box.setAttribute('role', 'button');
+        box.setAttribute('aria-label', 'Open diagram full size');
+        const open = () => {
+          const copy = svg.cloneNode(true);
+          const w = svg.viewBox && svg.viewBox.baseVal ? svg.viewBox.baseVal.width : 0;
+          copy.style.maxWidth = 'none';
+          if (w) copy.style.width = Math.round(w) + 'px';
+          sheet.replaceChildren(copy);
+          viewer.showModal();
+        };
+        box.addEventListener('click', open);
+        box.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
+      });
+    });
+  </script>
+
+</head>
+<body>
+  <header id="site-nav">
+    <nav aria-label="Main navigation">
+        <ul>
+            <li>
+                <a href="https://e-mindset.space/" aria-current="page">
+                    <span class="nav-text">Blog</span>
+                </a>
+            </li>
+            <li>
+                <a href="https://github.com/immediatus/immediatus.github.io/discussions" target="_blank" rel="noopener">
+                    <span class="nav-text">Discussions</span><span class="nav-ext" aria-label="(opens on GitHub)">↗</span>
+                </a>
+            </li>
+            <li>
+                <a href="https://e-mindset.space/about">
+                    <span class="nav-text">About</span>
+                </a>
+            </li>
+        </ul>
+        <div id="cookies-preferences">
+            <a href="#" id="open_preferences_center" aria-label="Cookie preferences">
+                <i data-feather="settings" class="ico"></i>
+            </a>
+        </div>
+    </nav>
+</header>
+<div id="main" class="container">
+    
+<header class="post-header">
+  <h1>Optimal Stopping at the Edge of a Limit Cycle</h1>
+
+  <div class="post-meta"><time class="post-issued" datetime="2026-08-12" pubdate>12 Aug 2026</time><span class="post-revised" title="Revised 22 Dec 2026"><svg class="rev-mark" viewBox="0 0 20 18" width="13" height="12" aria-hidden="true" focusable="false"><path d="M10 1.5 18.5 16.5 1.5 16.5Z"/></svg><span class="visually-hidden">Revised </span><time datetime="2026-12-22">22 Dec 2026</time></span><span class="meta-separator" aria-hidden="true">•</span><span class="post-author">Yuriy Polyulya</span>
+  </div>
+
+  <div class="post-links">
+    
+    
+        
+        
+          <div class="post-tags">
+              <a class="tag" href="https://e-mindset.space/tags/distributed-systems/">#distributed-systems</a>
+              <a class="tag" href="https://e-mindset.space/tags/capacity-planning/">#capacity-planning</a>
+              <a class="tag" href="https://e-mindset.space/tags/queueing-theory/">#queueing-theory</a>
+              <a class="tag" href="https://e-mindset.space/tags/control-theory/">#control-theory</a>
+          </div>
+        
+
+  </div>
+</header>
+
+
+
+
+
+
+
+
+
+
+<h2 id="the-failure-mode-this-series-has-avoided-by-construction">The Failure Mode This Series Has Avoided by Construction</h2>
+<p><a href="https://e-mindset.space/blog/no-safe-number-part3-bottleneck-moves/">Multi-Resource Capacity and the Price of Anarchy</a> cited a result and then mostly set it aside. A June 2026 paper models memory-constrained LLM serving under threshold-based admission and eviction as a discrete-time dynamical system. It proves something specific about the eviction case <a href="#ref-1" class="cite-ref" data-def="Ao, R., Dong, J., Luo, G. & Simchi-Levi, D. (2026). Service-Induced Congestion in Memory-Constrained LLM Serving" aria-label="Ao, R., Dong, J., Luo, G. & Simchi-Levi, D. (2026). Service-Induced Congestion in Memory-Constrained LLM Serving">[1]</a>. In the saturated-input regime, where waiting work is always available, and for homogeneous workloads, the eviction-free equilibrium is unstable. The system does not degrade gracefully as pressure rises. Outside a measure-zero set of exact-capture initial conditions, which the paper itself carves out and nobody should lean on for safety, it converges to a limit cycle: a self-sustaining oscillation. The server evicts a batch of in-flight tasks to free memory, and the freed memory admits a new batch. That batch grows toward the same threshold and gets evicted in turn, and the cycle repeats without settling. The paper names the mechanism service-induced congestion. The service process manufactures its own future capacity crisis, because KV caches keep growing as generation proceeds, so admitting freely today is exactly what forces the eviction tomorrow. In the worst case, the paper’s bound puts the throughput loss as high as 50%. Up to half the fleet’s useful work goes to an oscillation nobody chose and the threshold rule itself creates.</p>
+<p>Why would any operator reintroduce eviction, when the non-preemptive answer of <a href="https://e-mindset.space/blog/no-safe-number-part1-blood-oath/">The Newsvendor Problem Under a Heavy Tail</a> and <a href="https://e-mindset.space/blog/no-safe-number-part2-provisioning-window/">The Phase MAPE-K Usually Skips</a> already works? Blood Oath’s machinery buys safety by refusing to touch anything already admitted, and that refusal is what makes it both safe and expensive. Every reserved-margin slot that Definition 2a of <a href="https://e-mindset.space/blog/no-safe-number-part2-provisioning-window/#def-2a">The Phase MAPE-K Usually Skips</a> computes, and every task that Definition 4 of <a href="https://e-mindset.space/blog/no-safe-number-part3-bottleneck-moves/#def-4">Multi-Resource Capacity and the Price of Anarchy</a> refuses to admit, is capacity held back because nothing, once running, can be taken back. A pool that could evict cheaply would need far less of that margin, because a bad admission would be a recoverable mistake. That is the economic case for bringing eviction back for whatever part of the population can support it, and it is a real one. It is also the case Ao et al.’s result should make an operator pause over. The mechanism that promises to recover margin can, under the wrong conditions, cost half the fleet’s throughput, a worse outcome than the conservative posture it was meant to improve on.</p>
+<p><a href="https://e-mindset.space/blog/no-safe-number-part3-bottleneck-moves/">Multi-Resource Capacity and the Price of Anarchy</a> had a clean way out of engaging with this directly, and used it. Blood Oath’s second property, no preemption, under which a task runs to completion or the node dies with it, rules the whole mechanism out by construction. There is no evict step in Definition 4’s world, so the paper’s instability has no channel to operate through. Definition 4 refuses new admissions under pressure and never touches anything already running. That post drew the distinction carefully, with a diagram showing the two paths side by side, and closed with a hedge: even the admission-refusal loop that remains has a control-theoretic delay in it. Blood Oath’s heavy-tailed duration distribution gives a structural reason to expect better behavior than a fixed-duration system would show, but the argument is from analogy and proves nothing. Whether Definition 4’s loop is provably stable was left as unfinished work.</p>
+<p>In this post that avoidance stops being available, though Definition 4 and Blood Oath stay exactly as they were. The closing checklist of <a href="https://e-mindset.space/blog/no-safe-number-part1-blood-oath/">The Newsvendor Problem Under a Heavy Tail</a> already named the case this post has to answer. A workload with ingress blindness, where preemption is available <em>and</em> the task’s accumulated state can be relocated in place of being discarded, needs none of the response that Proposition A of <a href="https://e-mindset.space/blog/no-safe-number-part1-blood-oath/#prop-a">The Newsvendor Problem Under a Heavy Tail</a> gives. It needs the eviction-crossover treatment, a strictly easier problem than the non-preemptive one. Easier still leaves the exact hazard <a href="https://e-mindset.space/blog/no-safe-number-part3-bottleneck-moves/">Multi-Resource Capacity and the Price of Anarchy</a> spent a whole section showing Blood Oath avoids. Once this series relaxes non-preemptibility for any part of its population, even a narrower and more cooperative part than Blood Oath, the door the cited paper walked through is open again. This time it is open on purpose. This post has to check what lies on the other side before recommending that anyone walk through it.</p>
+<h2 id="the-population-this-post-actually-studies">The Population This Post Actually Studies</h2>
+<p>Definition 1 of <a href="https://e-mindset.space/blog/no-safe-number-part1-blood-oath/#def-1">The Newsvendor Problem Under a Heavy Tail</a> built three properties into a single workload by design: ingress blindness, execution immortality and locality lock. This post studies a task that keeps the first and drops the other two. The difference between “drops” and “never had” matters. A Blood Oath task’s KV cache is architecturally locked to the accelerator that built it. Property 3 is a physical fact about where the memory lives and how fast it can be reached from anywhere else, and no policy in this post can override it. A <strong>checkpointable</strong> task is a different physical object. Its accumulated state, the KV cache, can be serialized and moved off the accelerator holding it, to another accelerator, to host memory, or across a network link. The move has a real, finite, computable cost, far below an architecturally prohibitive one. Property 1 stays untouched either way. Being checkpointable tells a scheduler nothing about how long a task will run: duration is still unknown at admission and stays unknown until completion, the ingress blindness Definition 1’s first clause names.</p>
+<p>The DRF correction in <a href="https://e-mindset.space/blog/no-safe-number-part3-bottleneck-moves/">Multi-Resource Capacity and the Price of Anarchy</a> already showed what happens when a scope boundary goes unstated for too long. <strong>Blood Oath itself lies outside this post’s population.</strong> A reasoning-trace generation with a locked-in cache is exactly the workload <a href="https://e-mindset.space/blog/no-safe-number-part1-blood-oath/">The Newsvendor Problem Under a Heavy Tail</a> and <a href="https://e-mindset.space/blog/no-safe-number-part2-provisioning-window/">The Phase MAPE-K Usually Skips</a> exist to protect. Nothing here changes that protection or claims to improve on it. This post studies whatever fraction of a production pool is checkpointable in the first place, an ordinary and common case. vLLM’s PagedAttention and comparable mechanisms in other serving stacks already swap a sequence’s paged KV cache out to host memory and back. They exist to make eviction survivable. A task built on that kind of infrastructure pays a real relocation cost when evicted. It avoids Blood Oath’s cost of restarting from zero and discarding everything computed so far, because it resumes.</p>
+<p>What falls into this population in a real deployment can be listed. Batch and offline inference jobs, where nothing downstream waits on a specific token’s latency, are checkpointable almost by default. Nobody notices a few seconds of relocation overhead on a job that was never real-time. Long-running agentic sessions built around explicit tool-call boundaries are checkpointable at those boundaries, even when mid-generation checkpoints are impossible, because a tool call is already a natural pause point where state can be serialized cheaply. Deliberately outside this population is anything built the way Blood Oath was built. That means a single, continuous, latency-sensitive generation with no natural pause point, whose KV cache the accelerator’s memory bus assembled incrementally, the exact case Definition 1’s property 3 describes. A pool’s mix between these categories is deployment-specific, and this post claims nothing about what fraction of any given fleet falls on which side. What it claims is narrower and checkable. Whatever fraction <em>is</em> checkpointable can be reasoned about with Proposition 3’s machinery. The rest belongs to Blood Oath’s non-preemptive treatment, out of reach of this post’s more permissive one.</p>
+<p>The specimen, then, is the multi-resource pool of <a href="https://e-mindset.space/blog/no-safe-number-part3-bottleneck-moves/">Multi-Resource Capacity and the Price of Anarchy</a>, narrowed to its checkpointable sub-population. These tasks run under real disaggregated-serving memory pressure and hold KV cache that grows the way that post computed it. The specimen reuses this series’ Pareto<script type="math/tex">(x_m, \alpha=2.2)</script>
+ duration distribution, since being checkpointable changes whether a task can be interrupted and leaves its duration alone. Everything built there for measuring the resource carries over here. What is new is the decision this population can make and Blood Oath’s never could: evict at a cost, or keep running.</p>
+<h2 id="definition-5a-what-trading-continuation-against-eviction-actually-costs">Definition 5a: What Trading Continuation Against Eviction Actually Costs</h2>
+<p><span id="def-5a"></span></p>
+<details>
+<summary>Definition 5a (Eviction Achievable Region): continuation cost traded against eviction cost, for a single, isolated eviction decision</summary>
+<p><strong>Definition 5a</strong> (Eviction Achievable Region). For a checkpointable task that has run for elapsed time <script type="math/tex">t</script>
+ and holds accumulated state <script type="math/tex">S(t)</script>
+, continuing to run carries an expected opportunity cost, <script type="math/tex">E[R \mid T > t] \cdot c_{\text{opp}}</script>
+. That is the expected remaining holding time times the cost of holding the resource per unit time. A decision to evict carries a real relocation cost, <script type="math/tex">C_{\text{evict}}(S)</script>
+, a function of how much accumulated state has to move. Every choice of when to evict maps to a point on the same two-cost frontier shape as Definition 0 of <a href="https://e-mindset.space/blog/no-safe-number-part1-blood-oath/#def-0">The Newsvendor Problem Under a Heavy Tail</a> and Definition 2a. Waiting longer before evicting raises the opportunity cost paid if eviction turns out to be the right call. Evicting sooner raises the chance of paying a relocation cost for a task that was about to finish on its own. No policy improves one side of that tradeoff without worsening the other, which is what makes this an achievable-region object and more than a threshold to guess at.</p>
+<p><strong>This Definition describes a single, isolated eviction decision, and no more.</strong> It says nothing yet about what happens when the same rule fires repeatedly, across a whole population, under sustained pressure. The instability result cited in <a href="https://e-mindset.space/blog/no-safe-number-part3-bottleneck-moves/">Multi-Resource Capacity and the Price of Anarchy</a> concerns a <em>policy</em> applied at scale, far beyond a single well-chosen case. Keeping the scope narrow here lets the stability condition, further down, ask the population-scale question without assuming the isolated-decision answer already covers it.</p>
+</details>
+<blockquote>
+<p>This is the shape of question Definition 2a asked about reserved margin and Definition 4a of <a href="https://e-mindset.space/blog/no-safe-number-part3-bottleneck-moves/#def-4a">Multi-Resource Capacity and the Price of Anarchy</a> asked about per-resource frontiers, now asked about a different kind of decision. The earlier objects asked how much capacity to hold back. This one asks how long to keep running a task that is already admitted before cutting losses on it. The frontier exists because both extremes are bad in an obvious, checkable way. Never evict, and a pool of checkpointable tasks behaves exactly like Blood Oath, paying every heavy task’s full opportunity cost with no escape hatch, despite having one. Evict immediately, on the first sign a task might be heavy, and the pool pays relocation costs constantly for tasks that would have finished cheaply on their own. Proposition 3, next, is the rule that sits on this frontier.</p>
+</blockquote>
+<h2 id="pricing-both-sides-of-the-decision">Pricing Both Sides of the Decision</h2>
+<p>Two quantities need real numbers before Proposition 3 can say anything more precise than “somewhere in between.” Neither has to be invented, since both extend numbers this series has already established.</p>
+<p>Why dollars? Slot-equivalents were the unit that Definition 2a and the buffer fractile of <a href="https://e-mindset.space/blog/no-safe-number-part2-provisioning-window/#prop-3">The Phase MAPE-K Usually Skips</a> used for their cost accounting. Those objects covered a binary reservation decision, how many of thirty-two fungible slots to hold back, where every slot was interchangeable and the slot itself was the natural unit of account. Proposition 3’s decision is more than binary, and its two sides come in different physical units. One side is a duration, expected remaining seconds of occupancy, and the other is a data transfer, bytes of accumulated state over a link speed. A slot-equivalent has no natural way to compare “seconds not yet spent” against “bytes not yet moved,” and forcing both into that unit would hide the comparison Proposition 3 needs. Dollars are the one unit both sides convert into without a category error. Definition 4 in <a href="https://e-mindset.space/blog/no-safe-number-part3-bottleneck-moves/">Multi-Resource Capacity and the Price of Anarchy</a> leaned on the same justification when it borrowed DRF’s normalization idea to compare a GPU-slot count against a memory-byte count against a network-Mbps figure. This post makes that move once more, on a decision Definition 4 never had to make: whether to spend money moving something now, against the money at stake in letting it keep running.</p>
+<p><strong>The opportunity cost of continuing to run, <script type="math/tex">c_{\text{opp}}</script>
+.</strong> Holding a checkpointable task’s accelerator, when it could be freed for other work, has a real per-second cost. An illustrative way to put a number on it is the on-demand cloud GPU rate for the class of accelerator this series has used throughout, roughly $2.50/hour. The figure is flagged as a representative order of magnitude, tied to no specific vendor quote, like the per-token streaming overhead in <a href="https://e-mindset.space/blog/no-safe-number-part3-bottleneck-moves/">Multi-Resource Capacity and the Price of Anarchy</a>. It works out to <script type="math/tex">c_{\text{opp}} \approx \$0.000694</script>
+ per second.</p>
+<p><strong>The cost of evicting, <script type="math/tex">C_{\text{evict}}(S)</script>
+.</strong> The discussion of Definition 1’s property 3 already named what a relocation costs physically. Accumulated KV cache has to cross a link slower than the memory bus that built it, at a cost that grows with however much state has accumulated by the time of the move. Kept symbolic, that cost is a fixed overhead plus a transfer term limited by link bandwidth:</p>
+<script type="math/tex;mode=display">C_{\text{evict}}(S(t)) = c_0 + c_{\text{opp}} \cdot \frac{S(t)}{B}</script>
+<p>where:</p>
+<ul>
+<li><script type="math/tex">S(t)</script>
+: the accumulated state a task holds at elapsed time <script type="math/tex">t</script>
+</li>
+<li><script type="math/tex">c_0</script>
+: the fixed, size-independent overhead of any eviction</li>
+<li><script type="math/tex">B</script>
+: the relocation link’s bandwidth</li>
+</ul>
+<p><script type="math/tex">c_0</script>
+ covers control-plane bookkeeping, rescheduling, re-attaching the relocated state on its new host, and a modest allowance for the destination accelerator warming back up to full speed. Neither <script type="math/tex">c_0</script>
+ nor <script type="math/tex">B</script>
+ is a mathematical constant the way <script type="math/tex">\alpha</script>
+ or <script type="math/tex">\pi</script>
+ would be. Both are specimen-specific parameters, set separately, as <script type="math/tex">c_{\text{opp}}</script>
+ is and as <script type="math/tex">C_u</script>
+ and <script type="math/tex">C_o</script>
+ have been since <a href="https://e-mindset.space/blog/no-safe-number-part1-blood-oath/">The Newsvendor Problem Under a Heavy Tail</a>.</p>
+<p><strong>Instantiating <script type="math/tex">B</script>
+ and <script type="math/tex">S(t)</script>
+.</strong> The relocation link comes from a number this series already has. <a href="https://e-mindset.space/blog/no-safe-number-part3-bottleneck-moves/">Multi-Resource Capacity and the Price of Anarchy</a> used a 200 Gb/s ConnectX-7 InfiniBand port to time the prefill-to-decode KV-cache handoff, giving <script type="math/tex">B \approx 25</script>
+ GB/s of effective transfer bandwidth <a href="#ref-2" class="cite-ref" data-def="NVIDIA (2021). ConnectX-7 InfiniBand Adapter Card Datasheet" aria-label="NVIDIA (2021). ConnectX-7 InfiniBand Adapter Card Datasheet">[2]</a>. <script type="math/tex">S(t)</script>
+ reuses the established accounting exactly. The decode rate is <script type="math/tex">500/33 \approx 15.15</script>
+ tokens per second <a href="#ref-3" class="cite-ref" data-def="TrueFoundry (2024). Benchmarking Llama-2-70B" aria-label="TrueFoundry (2024). Benchmarking Llama-2-70B">[3]</a>, and the KV cache costs 320KiB per token, derived from Llama-2-70B’s published configuration <a href="#ref-4" class="cite-ref" data-def="Touvron, H. et al. (2023). Llama 2: Open Foundation and Fine-Tuned Chat Models" aria-label="Touvron, H. et al. (2023). Llama 2: Open Foundation and Fine-Tuned Chat Models">[4]</a>. Together they give a task accumulating cache at <script type="math/tex">\sigma \approx 4.97</script>
+ MB per second of elapsed decode, so <script type="math/tex">S(t) = \sigma t</script>
+. <script type="math/tex">c_0</script>
+ is set the same illustrative way, at <script type="math/tex">\$0.50</script>
+. Plugging <script type="math/tex">\sigma</script>
+ and <script type="math/tex">B</script>
+ into the transfer term shows something the next section’s arithmetic could bury. Even accumulated over the crossover time derived below, the transfer cost stays a tiny fraction of <script type="math/tex">c_0</script>
+, roughly two thousand times smaller, the same order of magnitude the later per-second comparison finds. A modern interconnect moves KV cache fast enough that, for any task in the range this post cares about, the size of the relocated cache barely changes what eviction costs. What matters is the fixed cost of deciding to relocate at all. As the next section shows, the size of that fixed cost relative to the opportunity-cost rate decides whether a single, well-behaved crossover exists.</p>
+<h2 id="proposition-3-the-eviction-crossover">Proposition 3: The Eviction Crossover</h2>
+<p><span id="prop-5"></span></p>
+<details>
+<summary>Proposition 3 (Eviction Crossover): preempt exactly when one more second of running costs more than the chance that the task finishes within it would save</summary>
+<p><strong>Proposition 3</strong> (Eviction Crossover). For a checkpointable task with elapsed running time <script type="math/tex">t</script>
+, costed by Definition 5a’s ledger, let <script type="math/tex">h(t)</script>
+ be the hazard rate of its duration. The rule</p>
+<p><script type="math/tex;mode=display">\text{Preempt when } c_{\text{opp}} + \frac{d}{dt}C_{\text{evict}}(S(t)) > h(t) \cdot C_{\text{evict}}(S(t))</script>
+
+<script type="math/tex;mode=display">\text{Continue when } c_{\text{opp}} + \frac{d}{dt}C_{\text{evict}}(S(t)) \leq h(t) \cdot C_{\text{evict}}(S(t))</script>
+</p>
+<p>is optimal among all eviction policies for <script type="math/tex">t \geq x_m</script>
+, provided the preempt region, once entered, is never left (the monotone case). Before <script type="math/tex">x_m</script>
+ the optimal choice is to continue whenever <script type="math/tex">c_0 > E[S_h] \cdot c_{\text{opp}}</script>
+, because no eviction there beats waiting.</p>
+<p>where:</p>
+<ul>
+<li><script type="math/tex">h(t)</script>
+: the hazard rate, the rate per second at which a task still running at <script type="math/tex">t</script>
+ finishes</li>
+<li><script type="math/tex">c_{\text{opp}}</script>
+: the opportunity cost of continuing, per unit time</li>
+<li><script type="math/tex">C_{\text{evict}}(S(t))</script>
+: the relocation cost, a function of accumulated state</li>
+</ul>
+<p>The hazard rate is the partner of an old quantity, the mean residual life <script type="math/tex">m(t) = E[R \mid T > t]</script>
+ of Proposition 1 in <a href="https://e-mindset.space/blog/no-safe-number-part2-provisioning-window/#prop-2b">The Phase MAPE-K Usually Skips</a>, corrected there to be piecewise. It is <script type="math/tex">m(t) = E[S_h] - t</script>
+ for <script type="math/tex">t < x_m</script>
+, where survival is certain, and <script type="math/tex">m(t) = t/(\alpha-1)</script>
+ for <script type="math/tex">t \geq x_m</script>
+, once elapsed time becomes evidence about how much longer a task will run. On the same two branches the hazard is zero before <script type="math/tex">x_m</script>
+ and <script type="math/tex">\alpha/t</script>
+ after it, so past <script type="math/tex">x_m</script>
+ the two are tied by <script type="math/tex">h(t) \cdot m(t) = \alpha/(\alpha-1)</script>
+. The derived object <a href="https://e-mindset.space/blog/no-safe-number-part2-provisioning-window/">The Phase MAPE-K Usually Skips</a> built to decide when autoscaling arrives in time now decides, through its partner, when eviction is worth its cost. The domain the formula requires there applies here too, without exception.</p>
+<p>The two inequalities state the rule as a decision. The same comparison has a value form, named here because later sections reuse it:</p>
+<script type="math/tex;mode=display">V(t) = c_{\text{opp}} + \frac{d}{dt}C_{\text{evict}}(S(t)) - h(t) \cdot C_{\text{evict}}(S(t))</script>
+<p><script type="math/tex">V(t) > 0</script>
+ is exactly the preempt case above, and <script type="math/tex">V(t) \leq 0</script>
+ is exactly the continue case. Written as a single signed quantity, the rule lets later sections ask how <script type="math/tex">V(t)</script>
+ moves and what it correlates with, beyond which side of zero it falls on.</p>
+<details class="proof">
+<summary>Mathematical proof: why the one-step comparison is optimal here</summary>
+<p>A node knows only that a running task has not finished yet, so every eviction policy amounts to choosing a time <script type="math/tex">\tau \geq t</script>
+ at which to evict the task if it is still running. With survival function <script type="math/tex">\bar{F}</script>
+, Definition 5a’s ledger gives the expected cost from <script type="math/tex">t</script>
+ of evicting at <script type="math/tex">\tau</script>
+ as</p>
+<script type="math/tex;mode=display">J(\tau) = c_{\text{opp}} \int_t^{\tau} \frac{\bar{F}(u)}{\bar{F}(t)}\,du + \frac{\bar{F}(\tau)}{\bar{F}(t)}\, C_{\text{evict}}(S(\tau))</script>
+<p>and never evicting costs <script type="math/tex">J(\infty) = c_{\text{opp}} \, m(t)</script>
+. Since <script type="math/tex">\bar{F}'(\tau) = -h(\tau)\bar{F}(\tau)</script>
+, differentiating gives</p>
+<script type="math/tex;mode=display">\frac{dJ}{d\tau} = \frac{\bar{F}(\tau)}{\bar{F}(t)} \, V(\tau)</script>
+<p>Waiting one more instant costs <script type="math/tex">c_{\text{opp}}</script>
+ plus the growth of the fee for certain, and saves the whole fee with probability <script type="math/tex">h(\tau)\,d\tau</script>
+. If <script type="math/tex">V</script>
+, once positive, stays positive, then <script type="math/tex">J</script>
+ falls while <script type="math/tex">V \leq 0</script>
+ and rises once <script type="math/tex">V > 0</script>
+, so the cheapest eviction time is the first time <script type="math/tex">V</script>
+ turns positive, which is the rule. On <script type="math/tex">t \geq x_m</script>
+ the Pareto hazard <script type="math/tex">\alpha/t</script>
+ falls and <script type="math/tex">V(t) = c_{\text{opp}}\left(1 - (\alpha-1)\sigma/B\right) - \alpha c_0/t</script>
+ rises, which is the monotone case. On <script type="math/tex">t < x_m</script>
+ the hazard is zero, so the one-step comparison alone would evict at once. There, evicting costs at least <script type="math/tex">c_0</script>
+ while never evicting costs <script type="math/tex">m(t)\,c_{\text{opp}} \leq E[S_h]\,c_{\text{opp}}</script>
+, so <script type="math/tex">c_0 > E[S_h]\,c_{\text{opp}}</script>
+ makes every eviction time before <script type="math/tex">x_m</script>
+ worse than never evicting. The same integral also gives <script type="math/tex">J(\tau) - J(\infty) = \frac{\bar{F}(\tau)}{\bar{F}(t)}\left(C_{\text{evict}}(S(\tau)) - c_{\text{opp}}\,m(\tau)\right)</script>
+: evicting at the point where the fee equals the expected remaining opportunity cost costs exactly as much as never evicting.</p>
+</details>
+</details>
+<blockquote>
+<p>The rule weighs one more second of running against what that second might save. Running costs <script type="math/tex">c_{\text{opp}}</script>
+ per second, plus the slow growth of the transfer term. Waiting also buys a chance, <script type="math/tex">h(t)</script>
+ per second, that the task finishes on its own and the relocation fee is never paid. Below <script type="math/tex">x_m</script>
+ that chance is zero, because no heavy task finishes before the Pareto minimum, so a purely per-second view would evict at once. Evicting there still loses to waiting, because <script type="math/tex">c_0</script>
+ exceeds the most that never evicting can cost from any point before <script type="math/tex">x_m</script>
+, a condition on the costs checked below. Past <script type="math/tex">x_m</script>
+ the hazard <script type="math/tex">\alpha/t</script>
+ falls steadily. The expected saving per second, <script type="math/tex">h(t) \cdot C_{\text{evict}}</script>
+, falls with it, crosses the cost of running once, and never crosses back. That single crossing makes the problem <em>monotone</em>: once stopping is favorable, it stays favorable. In a monotone stopping problem the one-step look-ahead rule, stop the moment one more step stops paying, beats every other stopping strategy, the classical result of optimal-stopping theory. That makes this an <strong>optimal-stopping rule</strong> in the decision-theory sense. Without monotonicity a myopic rule can be beaten by a policy willing to look further ahead, which is what a non-monotone hazard produces. That is the mixture risk the Model Scope of <a href="https://e-mindset.space/blog/no-safe-number-part1-blood-oath/">The Newsvendor Problem Under a Heavy Tail</a> names for a population blending sub-populations with different characteristic durations. There, a mixture produces four reversals in mean residual life where a single population gives one smooth fall and rise. It was named there for a different mechanism, whether elapsed time reliably predicts remaining time at all, and it bears just as directly here. A duration mixture can break the single-crossing property the optimality claim requires, reopening the crossing more than once and making the myopic rule provably suboptimal.</p>
+</blockquote>
+<p><strong>Solved symbolically first, then instantiated.</strong> <script type="math/tex">t^*</script>
+ here is a new crossover, distinct from the Definition 1b crossover time of the same name in <a href="https://e-mindset.space/blog/no-safe-number-part1-blood-oath/#def-1b">The Newsvendor Problem Under a Heavy Tail</a>. That one marks when an elapsed-time posterior overtakes a fixed classification confidence, a probabilistic quantity measured in single-digit seconds for this series’ specimen. This one marks an economic optimal-stopping point, measured in the thousands of seconds. The two share a symbol because both are the point where one curve overtakes another, and the objects differ. Context tells them apart everywhere this series uses <script type="math/tex">t^*</script>
+, but it needs saying once. For <script type="math/tex">t \geq x_m</script>
+, the hazard is <script type="math/tex">\alpha/t</script>
+ and <script type="math/tex">C_{\text{evict}}(S(t)) = c_0 + c_{\text{opp}}\sigma t/B</script>
+, which grows at <script type="math/tex">c_{\text{opp}}\sigma/B</script>
+ per second. Setting the two sides of the rule equal and solving for <script type="math/tex">t</script>
+:</p>
+<script type="math/tex;mode=display">t^* = \frac{\alpha \, c_0}{c_{\text{opp}} \left(1 - (\alpha-1)\dfrac{\sigma}{B}\right)}</script>
+<p>where:</p>
+<ul>
+<li><script type="math/tex">t^*</script>
+: the economic optimal-stopping crossover in seconds, distinct from Definition 1b’s <script type="math/tex">t^*</script>
+ (see note above)</li>
+<li><script type="math/tex">\alpha, c_0, c_{\text{opp}}, \sigma, B</script>
+: this specimen’s parameters, instantiated above</li>
+</ul>
+<blockquote>
+<p><strong>Trace example, continued.</strong> Plugging this series’ numbers straight through: <script type="math/tex">\alpha=2.2</script>
+, <script type="math/tex">c_{\text{opp}}\approx\$0.000694</script>
+/s, <script type="math/tex">c_0=\$0.50</script>
+, <script type="math/tex">\sigma\approx4.97</script>
+MB/s, <script type="math/tex">B\approx25</script>
+GB/s.</p>
+</blockquote>
+<p>Every quantity in that expression is a parameter of the specimen: <script type="math/tex">\alpha</script>
+ from this series’ tail, <script type="math/tex">c_{\text{opp}}</script>
+ and <script type="math/tex">c_0</script>
+ set above, <script type="math/tex">\sigma</script>
+ and <script type="math/tex">B</script>
+ instantiated above. The formula is agnostic to their values. Before plugging numbers in, check the stretch before <script type="math/tex">x_m</script>
+. Evicting there costs at least <script type="math/tex">c_0</script>
+. Never evicting costs <script type="math/tex">m(t) \cdot c_{\text{opp}}</script>
+, which falls on <script type="math/tex">[0,x_m)</script>
+ and so is at most its value at <script type="math/tex">t=0</script>
+, <script type="math/tex">E[S_h] \cdot c_{\text{opp}}</script>
+. With <script type="math/tex">\alpha = 2.2</script>
+, <script type="math/tex">c_{\text{opp}} \approx \$0.000694</script>
+/s, and <script type="math/tex">c_0 = \$0.50</script>
+ from above: <script type="math/tex">E[S_h]\cdot c_{\text{opp}} \approx \$0.2083</script>
+, and <script type="math/tex">\$0.50 > \$0.2083</script>
+, with room to spare. (This is a modeling choice. A fixed overhead priced much below roughly <script type="math/tex">\$0.21</script>
+ would reopen an early-eviction zone before <script type="math/tex">x_m</script>
+, an artifact this post deliberately works around, as Model Scope explains.) With that checked, the crossover sits on the <script type="math/tex">t \geq x_m</script>
+ branch. There a second of running costs <script type="math/tex">c_{\text{opp}} \approx \$0.000694</script>
+, plus the transfer term’s growth of roughly <script type="math/tex">\$0.00000014</script>
+ per second, some five thousand times smaller. The expected saving per second, <script type="math/tex">h(t) \cdot C_{\text{evict}} \approx 2.2 \times \$0.50/t</script>
+, starts near $0.0067 at <script type="math/tex">x_m</script>
+ and falls as <script type="math/tex">1/t</script>
+. Instantiating the symbolic solution with this specimen’s numbers:</p>
+<script type="math/tex;mode=display">t^* \approx 1584.4\text{ seconds}</script>
+<p>The tempting comparison, evicting now against never evicting, <script type="math/tex">m(t) \cdot c_{\text{opp}} > C_{\text{evict}}(S(t))</script>
+, crosses much earlier, at about 864 seconds. Evicting there costs, in expectation, exactly what never evicting costs, because the two options are tied at that instant for every task that reaches it. A survivor of 864 seconds still finishes at a hazard of about 0.25% per second, so waiting lets many such tasks finish before any fee is paid. The optimal rule waits until that expected saving falls to the cost of running.</p>
+<p>The surprise in 1,584 seconds is “surprisingly rare” where a first guess might expect “surprisingly soon.” The figure is roughly 5.3<script type="math/tex">\times</script>
+ <script type="math/tex">E[S_h] = 300</script>
+s, the mean heavy-task duration this series has treated as its unit of “long” since <a href="https://e-mindset.space/blog/no-safe-number-part1-blood-oath/">The Newsvendor Problem Under a Heavy Tail</a>. It is also roughly 9.7<script type="math/tex">\times</script>
+ <script type="math/tex">x_m \approx 163.6</script>
+s. The fraction of the heavy population that runs long enough to reach <script type="math/tex">t^*</script>
+ at all is <script type="math/tex">(x_m/t^*)^\alpha \approx 0.68</script>
+%, about one heavy task in 148. At <script type="math/tex">t=300</script>
+s, exactly the mean, continuing is far cheaper: the expected saving from waiting, <script type="math/tex">h(300) \cdot C_{\text{evict}} \approx \$0.0037</script>
+ per second, is more than five times the cost of a second of running. At 864 seconds it is still about 1.8 times that cost. Only past <script type="math/tex">t^*\approx1{,}584</script>
+s does eviction win. For a checkpointable task at these grounded rates, eviction is a remedy reserved for the rare long-tail outlier, with no role against ordinary heavy-task duration. A heavy tail makes that population the hardest to predict in advance, and the stability condition below argues it is also the least likely to arrive in lockstep with anything else.</p>
+<p><strong>How much does the crossover move if the illustrative prices are wrong?</strong> <script type="math/tex">t^*</script>
+ scales exactly linearly in the ratio <script type="math/tex">c_0 / c_{\text{opp}}</script>
+, because the transfer term is itself proportional to <script type="math/tex">c_{\text{opp}}</script>
+. That holds provided the check before <script type="math/tex">x_m</script>
+ still passes at the adjusted prices. Doubling the GPU-hour price to $5.00/hour halves the crossover to roughly 792.2 seconds, and halving it to $1.25/hour doubles the crossover to roughly 3,168.8 seconds. Both stay inside the checked regime (at $5.00/hour, <script type="math/tex">E[S_h]\cdot c_{\text{opp}} \approx \$0.417</script>
+, still under <script type="math/tex">c_0=\$0.50</script>
+). The shape of the finding holds under the price assumptions. Across this $1.25-to-$5.00 spread the crossover stays at multiples of <script type="math/tex">E[S_h]</script>
+, and eviction remains a rare-outlier remedy at every price in the range. The exact second and the exact rarity move, and this post’s later sections lean on the shape more than on the specific 1,584.</p>
+<p><strong><script type="math/tex">t^*</script>
+ moves with <script type="math/tex">\alpha</script>
+ too.</strong> Check the shape of that dependence before assuming it is fragile, because <script type="math/tex">\alpha</script>
+ governs a different, less forgiving threshold elsewhere in this series. On the <script type="math/tex">t\geq x_m</script>
+ branch where this crossover lives, the hazard takes the closed form <script type="math/tex">h(t) = \alpha/t</script>
+, so <script type="math/tex">t^* \approx \alpha c_0/c_{\text{opp}}</script>
+, nearly proportional to <script type="math/tex">\alpha</script>
+, since the <script type="math/tex">(\alpha-1)\sigma/B</script>
+ correction stays below 0.0003 across this range. It stays well behaved down to <script type="math/tex">\alpha \to 1</script>
+, where the mean itself stops existing and the specimen’s fixed <script type="math/tex">E[S_h]</script>
+ can no longer be held, a boundary this specimen’s <script type="math/tex">\alpha=2.2</script>
+ sits nowhere near.</p>
+<div class="illustrative">
+<table><thead><tr><th style="text-align: left"><script type="math/tex">\alpha</script>
+</th><th style="text-align: left"><script type="math/tex">t^*</script>
+</th></tr></thead><tbody>
+<tr><td style="text-align: left">2.2 (this specimen)</td><td style="text-align: left">1584.4s</td></tr>
+<tr><td style="text-align: left">2.0</td><td style="text-align: left">1440.3s</td></tr>
+<tr><td style="text-align: left">1.9</td><td style="text-align: left">1368.2s</td></tr>
+</tbody></table>
+</div>
+<p><em>The eviction crossover moves lower as the tail gets heavier (lower <script type="math/tex">\alpha</script>
+), nearly in proportion to <script type="math/tex">\alpha</script>
+.</em></p>
+<p><strong>Lower</strong>, and by much less than an order of magnitude. With <script type="math/tex">E[S_h]</script>
+ held fixed, a heavier tail means a lower hazard <script type="math/tex">\alpha/t</script>
+ at every elapsed time past <script type="math/tex">x_m</script>
+, so the expected saving from waiting falls to the cost of running <em>sooner</em>. There is a separate reason <script type="math/tex">\alpha \leq 2</script>
+ matters to this series. The second moment in Proposition 2 of <a href="https://e-mindset.space/blog/no-safe-number-part3-bottleneck-moves/#prop-4">Multi-Resource Capacity and the Price of Anarchy</a> stops existing at that exact boundary. That is a different quantity from <script type="math/tex">t^*</script>
+, which needs only the hazard rate and a finite mean. Conflating the two thresholds overstates what an <script type="math/tex">\alpha</script>
+ drift into the 1.9–2.2 range does to this number.</p>
+<p><strong>The real gap this exposes.</strong> <script type="math/tex">t^*</script>
+ was computed once, from a single measured <script type="math/tex">\alpha</script>
+. Nothing in Proposition 3 re-derives it the way the Knowledge phase of <a href="https://e-mindset.space/blog/no-safe-number-part2-provisioning-window/">The Phase MAPE-K Usually Skips</a> re-derives <script type="math/tex">G</script>
+ from a continuously updated <script type="math/tex">\hat{\lambda}</script>
+. A 0.3 shift in <script type="math/tex">\alpha</script>
+ moves <script type="math/tex">t^*</script>
+ by roughly 14% here, a real, boundable change that the formula above can check. Suppose a deployment bakes Proposition 3’s crossover in at design time and never recomputes it against a periodically re-measured <script type="math/tex">\alpha</script>
+, as the Hill-estimator discipline of <a href="https://e-mindset.space/blog/no-safe-number-part2-provisioning-window/">The Phase MAPE-K Usually Skips</a> prescribes. It then drifts away from its true optimum. The drift is continuous as the duration distribution moves, a slow, compounding inefficiency, unlike the sudden breakdown a naive reading of “the tail got heavier” might suggest.</p>
+<p><strong>What this rule buys back, measured against the bound Proposition A took away.</strong> Proposition A in <a href="https://e-mindset.space/blog/no-safe-number-part1-blood-oath/">The Newsvendor Problem Under a Heavy Tail</a> proved that under Definition 1’s three properties together, no algorithm achieves any non-trivial competitive-ratio guarantee. It named the mechanism: an adversary keeps extending whatever job the algorithm is running, and the algorithm cannot abandon it <a href="#ref-5" class="cite-ref" data-def="Motwani, R., Phillips, S. & Torng, E. (1994). Nonclairvoyant scheduling" aria-label="Motwani, R., Phillips, S. & Torng, E. (1994). Nonclairvoyant scheduling">[5]</a>. The same paper proves that round robin is 2-competitive for mean completion time when all jobs are present from the start. That positive result is part of what preemption buys back the moment it is available. The literature that paper opened adds randomized preemptive algorithms reaching <script type="math/tex">\Theta(\log n)</script>
+-competitiveness. Neither bound requires knowing task durations in advance, the ingress blindness this post’s population still carries. Both require the one thing this population has and Blood Oath lacks: the ability to stop running a job before it finishes. Proposition 3’s crossover rule is one concrete way to use that ability, worked out for this series’ specimen.</p>
+<p><strong>The Constraint Sequence Framework note, and why it runs backward here.</strong> Every earlier use of the <a href="https://e-mindset.space/blog/microlearning-platform-part6-meta-framework/#the-constraint-sequence-framework" class="defined-term" data-def="A candidate constraint cannot be resolved by re-optimizing at the level of abstraction that revealed it, and the dependency graph determines which constraint must be secured before the next one becomes binding" aria-label="A candidate constraint cannot be resolved by re-optimizing at the level of abstraction that revealed it, and the dependency graph determines which constraint must be secured before the next one becomes binding">Constraint Sequence Framework</a> in this series ran the same direction. A fix at one level of abstraction reveals a tighter constraint one level down, and the fix moves down to meet it. This post is the one place that sequencing reverses. Proposition A excluded a face of the achievable region, the world where preemption exists, by fiat, because Blood Oath’s Definition 1 rules it out. This post finds no new constraint underneath that exclusion. It relaxes the property that created the exclusion, for a population narrow enough to afford it, and the excluded face becomes reachable again, consistent with the framework. The framework claims only that a downstream constraint cannot be dissolved by re-optimizing upstream, and it never calls the constraint permanent. Removing the property that generated it is a different move, available here because this post’s specimen was scoped to exclude the population where that property carries the weight.</p>
+<h2 id="proposition-3-answers-a-question-definition-4-never-asked">Proposition 3 Answers a Question Definition 4 Never Asked</h2>
+<p>Proposition 3 is a per-task rule with no term for the pool’s state. It compares one task’s opportunity cost against that task’s relocation cost, and says nothing about whether the node is comfortably provisioned or seconds from running out of memory. That gap persists in the aggregate. <strong>Proposition 3, exactly as derived, governs only the voluntary regime.</strong> It answers “is this task worth moving, on its own economics,” and never “does the node need memory right now.” Definition 4 in <a href="https://e-mindset.space/blog/no-safe-number-part3-bottleneck-moves/">Multi-Resource Capacity and the Price of Anarchy</a> already has a signal for the second question: <script type="math/tex">H_r(t) \leq H_{\min}^r</script>
+ for the memory resource. Its response was scoped to admission, refusing new work and touching nothing already running, because that post’s specimen had no eviction mechanism to reach for. This post’s population does. Composing the two takes more than having both. The composition has to be stated, or the gap between them becomes an operational failure mode.</p>
+<p>Put the failure mode concretely. Suppose <script type="math/tex">H_{\text{mem}}(t)</script>
+ crosses <script type="math/tex">H_{\min}^{\text{mem}}</script>
+, so Definition 4’s redline fires. Suppose the pressure comes from already-admitted checkpointable tasks accumulating KV cache, with no burst of new arrivals for admission refusal to stop. Suppose further that none of those running tasks has individually crossed Proposition 3’s <script type="math/tex">t^* \approx 1{,}584</script>
+s, a likely state, since fewer than 1% of heavy tasks ever reach it. Read as the <em>only</em> eviction rule, Proposition 3 says to evict nothing. Definition 4 says to refuse new admissions, which does nothing about memory already committed. The node has no lever left and heads toward the failure this series exists to prevent, an uncontrolled exhaustion. A working eviction mechanism sits unused because the per-task economics have not caught up with what the pool’s state already says.</p>
+<p><span id="prop-5c"></span></p>
+<details>
+<summary>The emergency eviction priority: once the redline is real, rank candidates by how fast they relieve pressure within the time the node has, set aside how economically ready they are, and account for the evictions already in flight</summary>
+<p><strong>The emergency eviction priority.</strong> This is a design rule, built on one modeling choice: when <script type="math/tex">H_{\text{mem}}(t) \leq H_{\min}^{\text{mem}}</script>
+ and admission refusal alone is not relieving it, eviction of at least one running checkpointable task becomes mandatory. Two corrections to the voluntary rule then apply: which task to evict, and how fast the control loop may react to its own commands.</p>
+<p><em>Which task.</em> Proposition 3’s comparison quantity, <script type="math/tex">V(t)</script>
+, answers a different question: whether <em>this one</em> task is worth evicting on its own economics. The emergency asks which order clears a redline breach fastest across a whole population. Reusing <script type="math/tex">V(t)</script>
+ would also mean estimating every candidate’s hazard <script type="math/tex">h(t)</script>
+ under exactly the time pressure an emergency can least afford. The objective is speed: minimize the wall-clock time until enough memory is freed, evicting sequentially, one transfer at a time.</p>
+<blockquote>
+<p><strong>Operational Axiom.</strong> Rank eviction candidates by descending <script type="math/tex">S(t)</script>
+, largest accumulated state first. A larger transfer amortizes the same fixed overhead over more freed bytes, so relief rate rises with <script type="math/tex">S</script>
+.</p>
+</blockquote>
+<p><script type="math/tex">c_0</script>
+ dominates the transfer term at any plausible <script type="math/tex">S</script>
+, as established above. A single eviction’s effective relief rate, bytes freed per second spent evicting it, is therefore <script type="math/tex">S/(\delta_0 + S/B)</script>
+, where <script type="math/tex">\delta_0</script>
+ is <script type="math/tex">c_0</script>
+’s wall-clock counterpart. The transfer-only rate <script type="math/tex">S/(S/B)=B</script>
+ is a constant that cannot discriminate between candidates at all. Rank candidates by <strong>descending</strong> <script type="math/tex">S(t)</script>
+, largest accumulated state first. Restrict the ranking to tasks that have already cleared Definition 1b’s confidence crossover, since ordinary sub-second traffic has not run long enough to say. Evict down that list until the projected headroom clears.</p>
+<details class="proof">
+<summary>Mathematical proof: why relief rate strictly increases with S</summary>
+<p>Relief rate <script type="math/tex">= S/(\delta_0 + S/B)</script>
+, where <script type="math/tex">\delta_0</script>
+ is <script type="math/tex">c_0</script>
+’s wall-clock counterpart. Its derivative with respect to <script type="math/tex">S</script>
+ is <script type="math/tex">\delta_0/(\delta_0+S/B)^2</script>
+, strictly positive for any <script type="math/tex">\delta_0 > 0</script>
+. A larger transfer amortizes the same fixed overhead over more freed bytes, so relief rate rises with accumulated state at every point on the curve, the extremes included.</p>
+</details>
+<p>That ranking maximizes relief per second of effort, a throughput objective. It assumes any candidate’s transfer lands before it matters, which is not automatic: the node keeps losing memory to every surviving task at rate <script type="math/tex">\sigma</script>
+ each while a chosen eviction is still in flight. There is a real deadline this maximization does not see:</p>
+<script type="math/tex;mode=display">T_{\text{OOM}}(t) = H_{\text{mem}}(t) / (\sigma \cdot N_{\text{survivors}}(t))</script>
+<p>where:</p>
+<ul>
+<li><script type="math/tex">T_{\text{OOM}}(t)</script>
+: the wall-clock time until the node exhausts on its own, with nothing freed</li>
+<li><script type="math/tex">H_{\text{mem}}(t)</script>
+: the current real headroom</li>
+<li><script type="math/tex">N_{\text{survivors}}(t)</script>
+: tasks still running and still consuming memory</li>
+</ul>
+<p><strong><script type="math/tex">T_{\text{OOM}}(t)</script>
+ counts survivor consumption theoretically, at a constant <script type="math/tex">\sigma</script>
+ that this post’s Model Scope shows can vary.</strong> Swapping in <script type="math/tex">\dot{H}(t)</script>
+ is the wrong fix. Definition 2’s <script type="math/tex">\dot{H}(t)</script>
+ is a live physical signal, but it is a finite difference of the EWMA-smoothed <script type="math/tex">\hat{H}(t)</script>
+, smoothed specifically to trade reaction speed for noise immunity. The Model Scope of <a href="https://e-mindset.space/blog/no-safe-number-part2-provisioning-window/">The Phase MAPE-K Usually Skips</a> already names the cost of differentiating that smoothed signal: phase lag, a standard route to oscillation, unmeasured anywhere in this series. Substituting it into <script type="math/tex">T_{\text{OOM}}(t)</script>
+ would import that lag into a hard safety deadline computed during an active emergency, the moment lag is least affordable. The error can also run toward false safety. If relief from an earlier eviction is already landing, <script type="math/tex">\dot{H}(t)</script>
+ mixes consumption with partial credit, which could make <script type="math/tex">T_{\text{OOM}}(t)</script>
+ read safer than it is. The theoretical <script type="math/tex">\sigma \cdot N_{\text{survivors}}(t)</script>
+ has its own weakness, the <script type="math/tex">\sigma</script>
+ jitter named in Model Scope, but it responds instantly to a directly observable count, <script type="math/tex">N_{\text{survivors}}(t)</script>
+, with no smoothed derivative to lag behind. This post leaves uncompared which error is worse, in which direction, at a given deployment’s tick rate and jitter. A team that wants a live correction to <script type="math/tex">T_{\text{OOM}}(t)</script>
+ should use an unsmoothed, purpose-built rate estimate distinct from <script type="math/tex">\dot{H}(t)</script>
+, and leave the demotion trigger’s signal to the job it was tuned for.</p>
+<blockquote>
+<p><strong>Design Guardrail.</strong> The most efficient candidate by relief rate can still be a fatal pick.</p>
+</blockquote>
+<p>A candidate whose <script type="math/tex">T_{\text{evict}} = \delta_0 + S/B</script>
+ exceeds <script type="math/tex">T_{\text{OOM}}(t)</script>
+ is the most efficient pick by relief rate and a fatal one. The node fails mid-transfer, before the eviction chosen to save it finishes. The ranking needs that deadline as a ceiling beside Definition 1b’s floor: descending <script type="math/tex">S(t)</script>
+, subject to <script type="math/tex">\delta_0 + S/B < T_{\text{OOM}}(t)</script>
+, taking the largest candidate that still clears its own deadline. Whether this ceiling binds at a real deployment’s numbers turns on <script type="math/tex">\delta_0</script>
+, deliberately left illustrative above, and on how many survivors a real breach finds running. At this specimen’s scale, with <script type="math/tex">B</script>
+ some five thousand times larger than <script type="math/tex">\sigma</script>
+, transfer time stays small across any <script type="math/tex">S</script>
+ this pool produces. The ceiling is unlikely to bind unless <script type="math/tex">\delta_0</script>
+ turns out unusually large or a breach catches an unusually large survivor population. Unlikely to bind is still short of safe to omit. Some deployments have a slower relocation path, a heavier per-eviction control-plane cost, or a much larger running pool. They should check <script type="math/tex">T_{\text{OOM}}(t)</script>
+ against its own <script type="math/tex">\delta_0</script>
+ before trusting descending <script type="math/tex">S(t)</script>
+ to pick a candidate that arrives in time.</p>
+<p>This deadline is stated per candidate, and it has to be re-checked at the level a deployment runs evictions. If a single relocation clears the deficit, the per-candidate check is the whole story. If not, the deficit needs several evictions off the top of the ranked list before projected headroom recovers. Those evictions run one at a time, to protect the fabric from the incast pattern named below. The relevant deadline is then the <em>cumulative</em> serialized time, roughly <script type="math/tex">k</script>
+ candidates’ worth of <script type="math/tex">\delta_0</script>
+ each since transfer time stays negligible, measured against the same <script type="math/tex">T_{\text{OOM}}(t)</script>
+. That goes beyond any single candidate’s <script type="math/tex">T_{\text{evict}}</script>
+ against <script type="math/tex">T_{\text{OOM}}(t)</script>
+. Serializing to protect the fabric and meeting the physical deadline can conflict, and nothing checked so far shows they agree. A breach deep enough to need several evictions, on a control plane with a non-trivial <script type="math/tex">\delta_0</script>
+, can serialize its way past <script type="math/tex">T_{\text{OOM}}(t)</script>
+ even though every candidate would have cleared its own check in isolation. Whatever mechanism ends up bounding fabric exposure has to meet this cumulative deadline as well as the single-candidate one. This post names the tension and leaves it unresolved, because resolving it means choosing a specific fabric-safety mechanism the symbolic model does not commit to.</p>
+<p>The same fixed-overhead argument is why “evict smallest first” was the wrong direction to begin with, and why no floor at that extreme would have saved it. A light task finishing in half a second accumulates roughly 2.5MB of state, negligible relief for the fixed overhead <script type="math/tex">c_0</script>
+ an eviction pays regardless of size. Freeing the <script type="math/tex">\approx1</script>
+GB a single moderately elapsed heavy task holds at <script type="math/tex">t=200</script>
+s would take roughly 400 light-task evictions, paying <script type="math/tex">400 \times c_0 \approx \$200</script>
+ in fixed overhead. In an emergency, that is also 400 separate control-plane round trips, each with its own wall-clock cost, to do what one eviction of the heavy task does. The same arithmetic holds at every point along the ranking, so an ascending rule fails everywhere, far beyond a corner case, and the rule had to be reversed. Definition 1b’s confidence floor still matters, for a narrower reason than before. Descending <script type="math/tex">S(t)</script>
+ reaches for the largest candidates first. It only risks dipping into ordinary, still-unclassified traffic in the residual case where every running task past that floor has already been evicted and the deficit remains. That boundary stays stated, though it is no longer the rule’s main defense against its own worst case.</p>
+<p><em>How fast the loop reacts.</em> A redline check run against raw <script type="math/tex">H_{\text{mem}}(t)</script>
+ at every control-loop tick keeps firing new eviction commands for every tick the first transfer has not completed. Freed memory does not physically exist until the transfer finishes, and the loop cannot know that from <script type="math/tex">H_{\text{mem}}(t)</script>
+ alone. A pending-credit term alone is not sufficient either. Crediting <script type="math/tex">S_i</script>
+ for every in-flight eviction as if it were already free treats the moment those transfers land as now, when it is <script type="math/tex">T_{\text{wait}}(t)</script>
+ in the future. During that wait every surviving task keeps consuming memory at rate <script type="math/tex">\sigma</script>
+. Evaluate the redline against a headroom that accounts for both at once:</p>
+<script type="math/tex;mode=display">\hat{H}_{\text{mem}}(t) = H_{\text{mem}}(t) + \sum_{i \in \text{pending}} S_i - \sigma \cdot N_{\text{survivors}}(t) \cdot T_{\text{wait}}(t)</script>
+<p>where:</p>
+<ul>
+<li><script type="math/tex">T_{\text{wait}}(t)</script>
+: time until the <em>slowest</em> still-pending transfer completes, shrinking tick by tick</li>
+<li><script type="math/tex">N_{\text{survivors}}(t)</script>
+: checkpointable tasks still running and still consuming memory during that wait</li>
+</ul>
+<blockquote>
+<p><strong>Operational Axiom.</strong> <script type="math/tex">\hat{H}_{\text{mem}}(t)</script>
+ is a projection.</p>
+</blockquote>
+<p>It asks “will I be safe once they land, given what survivors will have consumed by then,” which is stricter than “would I be safe if pending credits applied instantly.” <script type="math/tex">H_{\text{mem}}(t)</script>
+ is re-sampled live at every tick. Once a task’s transfer finishes, its pending credit leaves the sum and is folded into the real <script type="math/tex">H_{\text{mem}}(t)</script>
+. It also drops out of the pending side of the <script type="math/tex">N_{\text{survivors}}</script>
+ count, and the projection shrinks to match.</p>
+<p><strong>This arithmetic is exact for the instant it targets.</strong> Crediting every pending <script type="math/tex">S_i</script>
+ in full and subtracting <script type="math/tex">\sigma \cdot N_{\text{survivors}}(t)</script>
+ once over the whole <script type="math/tex">T_{\text{wait}}(t)</script>
+ gives the physical headroom at the moment the slowest transfer lands. The order in which the faster transfers complete does not matter. Addition and subtraction do not care when within the interval each credit arrived, only that it arrives by the end.</p>
+<p><strong>What that exactness leaves out is whether headroom dips <em>below</em> that endpoint value before reaching it.</strong> It does whenever a transfer is pending. Survivors keep consuming continuously while relief arrives in discrete jumps, one per completed transfer, so just before the slowest transfer lands, headroom is short of the endpoint by the credit that transfer carries. With several transfers pending, the lowest point sits just before one of the landings, which need not be the last, and can fall well ahead of <script type="math/tex">T_{\text{wait}}(t)</script>
+. Checked only at the endpoint, <script type="math/tex">\hat{H}_{\text{mem}}(t)</script>
+ can miss that trough entirely, so it is no conservative estimate of the worst point. A redline evaluated solely against it can read “safe” while the physical <script type="math/tex">H_{\text{mem}}(t)</script>
+ is still falling toward a trough the projection has already passed.</p>
+<p>Whether that gap is small enough to ignore depends on how close together pending transfers land. At this specimen’s numbers, where <script type="math/tex">\delta_0</script>
+ dominates every transfer’s duration regardless of <script type="math/tex">S</script>
+, a full wave’s completions cluster within a few seconds of each other, which keeps the trough shallow. That is a checked observation at this specimen’s scale, and the formula does not guarantee it. A more conservative check verifies the trajectory’s minimum directly as well as its endpoint, in closed form from the same pending set, at negligible extra cost. The minimum can only occur at <script type="math/tex">t</script>
+ or immediately before one of the known pending completion times, so no search over unknown points is needed.</p>
+</details>
+<p><pre class="mermaid">
+    
+    stateDiagram-v2
+    [*] --> Running
+    Running --> Eligible: past confidence floor
+    Eligible --> Running: V(t) <= 0
+
+    state fork_choice <<choice>>
+    Eligible --> fork_choice
+    fork_choice --> Evicting_Voluntary: V(t) > 0
+    fork_choice --> Evicting_Emergency: redline breach
+
+    Evicting_Voluntary --> Transferring: pays C_evict(S)
+    Evicting_Emergency --> Transferring: pays C_evict(S)
+
+    Transferring --> Resuming: transfer lands
+    Resuming --> Running: penalization clears
+    Resuming --> [*]: T_timeout elapsed
+</pre>
+<em>Each edge compresses a checked condition spelled out in the text. “Past confidence floor” is Definition 1b’s crossover. “Redline breach” also requires ranking candidates by descending <script type="math/tex">S(t)</script>
+ and clearing the <script type="math/tex">T_{\text{OOM}}(t)</script>
+ deadline with <script type="math/tex">T_{\text{evict}} = \delta_0 + S/B</script>
+. “T_timeout elapsed” means the client gave up before the second transfer could land, leaving nothing worth preserving.</em></p>
+<p><strong>What this diagram deliberately leaves out:</strong> demotion, Definition 4’s admission refusal, never appears. It is a scheduling-priority change that touches nothing running, a mechanism separate from the physical relocation this diagram traces.</p>
+<blockquote>
+<p>Both corrections close the same gap. Proposition 3’s logic was built for a world where nothing is urgent, and urgency changes what “the right candidate” and “the right reaction speed” mean. On ranking, a superficially appealing shortcut is to rank by bytes freed per second of <em>transfer</em>. That ratio is the link bandwidth, a constant for every candidate, so it cannot discriminate at all, and treating it as the relevant rate is what makes “ascending” look defensible. The rate that decides how fast a redline breach clears is bytes freed per second <em>spent evicting</em>, fixed overhead included. That ratio varies, and it rises with <script type="math/tex">S</script>
+, because the same fixed cost buys more relief the larger the transfer. Ranking by descending <script type="math/tex">S(t)</script>
+, bounded below by Definition 1b’s confidence floor so it never reaches into ordinary light traffic, is the formalization that rate supports. On reaction speed, the credited-headroom check carries real weight. Without it, a control loop ticking faster than a single transfer completes is a real risk. Even a whole-node emergency wave needs about 1.3 seconds of transfer on top of its fixed overhead, while a Monitor/Analyze cycle typically ticks in a fraction of that. The loop sees the redline still breached after one eviction command and issues another, then another, gutting far more of the node’s workload than the pressure required, before the first freed byte has crossed the wire. Definition 2a already settled the underlying cost comparison: a 32:1 underage-to-overage ratio, with node failure costing far more than one idle slot. <script type="math/tex">C_{\text{evict}}(S(t))</script>
+ stays close to <script type="math/tex">c_0</script>
+ across any plausible elapsed time, within a fraction of a percent of <script type="math/tex">\$0.50</script>
+ even at ten thousand seconds of accumulated runtime. Against a node-failure cost this series has always treated as categorically larger, evicting <em>something</em> is never a close call. Evicting the <em>right</em> something, fast enough to matter, is the design problem, a ranking-and-pacing problem more than a stopping problem.</p>
+</blockquote>
+<p><strong>The projection term is mandatory, even though it is modest at this post’s fair-share numbers.</strong> A wave can only move bytes the node holds, at most its 31.80GB decode budget. Under <script type="math/tex">B/k</script>
+ sharing its last relocation lands once all of those bytes have crossed the link, so the transfer part of <script type="math/tex">T_{\text{wait}}</script>
+ never exceeds <script type="math/tex">C_{\text{mem}}/B \approx 1.27</script>
+s. Take a concrete wave of seven candidates that have each run about 864 seconds, well short of the economic crossover, which an emergency wave does not wait for. At 4.29GB apiece they hold 30.0GB, and evicting them leaves 25 survivors sharing the remaining 1.8GB. The wave takes 1.20s of transfer, and the survivors burn <script type="math/tex">\sigma \times 25 \times 1.20\text{s} \approx 149</script>
+MB before the credited transfers land. No wave on this node can exceed <script type="math/tex">\sigma \times 31 \times 1.27\text{s} \approx 196</script>
+MB from transfer time alone, and every second of <script type="math/tex">\delta_0</script>
+ adds <script type="math/tex">\sigma N_{\text{survivors}}</script>
+, about 124MB at 25 survivors. Next to a margin sized in single-digit gigabytes, that is a few percent under fair sharing. The term grows linearly with <script type="math/tex">T_{\text{wait}}</script>
+, though. A control loop that credits pending bytes and never subtracts projected consumption falls short of the redline it thinks it cleared by exactly that amount. The gap widens without limit in the PFC-storm case below, where the fair-share bound stops holding. That is why <script type="math/tex">\hat{H}_{\text{mem}}(t)</script>
+ carries the <script type="math/tex">\sigma N_{\text{survivors}} T_{\text{wait}}</script>
+ term as part of its definition. Live re-sampling of <script type="math/tex">H_{\text{mem}}(t)</script>
+ adds something on top. <script type="math/tex">N_{\text{survivors}}(t)</script>
+ and <script type="math/tex">T_{\text{wait}}(t)</script>
+ are themselves estimates, evaluated at whatever the loop believes about who is running and how much longer the slowest transfer needs. A live tick corrects both as new information arrives, so a stale projection never compounds for the full wait. The residual risk is narrower than the one this post started with. “The formula ignores survivor consumption” is gone. What remains is “the projection is only as good as its estimates of <script type="math/tex">N_{\text{survivors}}</script>
+ and <script type="math/tex">T_{\text{wait}}</script>
+ between ticks.”</p>
+<p><strong>“Normal estimation error” undersells that residual risk in one specific case.</strong> It fits ordinary jitter, a transfer running a little slower or faster than the last tick’s estimate. Live re-sampling corrects that noise smoothly. It is the wrong description for the PFC-storm case this post’s Model Scope establishes, which the cited production work describes as a <em>collapse</em>, far worse than a slowdown. There, <script type="math/tex">T_{\text{wait}}</script>
+ jumps discontinuously between ticks, from the fair-share figure of at most about a second to several seconds or more, once incast congestion triggers. Live re-sampling corrects drift, and it corrects a jump only <em>after</em> the tick that observes it. Every earlier tick computed <script type="math/tex">\hat{H}_{\text{mem}}(t)</script>
+ against a <script type="math/tex">T_{\text{wait}}</script>
+ estimate that the collapse had already made wrong by orders of magnitude. How much damage that one-tick lag does depends on the control loop’s tick rate relative to how fast a real PFC storm develops. This post has never run that comparison, just as it has never run the <script type="math/tex">\sigma</script>
+-under-contention check named in Model Scope. A team on a lossless RDMA fabric should treat both gaps as one question: how fast can this fabric’s congestion collapse, and does the control loop tick faster than that?</p>
+<p><strong>What this leaves unsolved.</strong> The emergency priority assumes an evictable population large enough to relieve the pressure it responds to. The checkpointable tasks running at a redline breach may be too few, or too uniformly early in their lifetimes, to free enough memory from the top of the ranked list. Then the rule has nothing further to offer. The node’s fate reverts to what Definition 4’s admission refusal alone can do, which the failure mode above showed does nothing for memory already committed. Sizing the checkpointable population against a real redline-breach scenario, the way Definition 2a sized <script type="math/tex">H_{\min}</script>
+ against a real bridging-window arrival process, is unfinished work this post leaves open. Ranking by descending <script type="math/tex">S(t)</script>
+ happens to track Proposition 3’s economic preference. Since <script type="math/tex">S(t)</script>
+ accumulates with elapsed time for this resource, a footprint-first ranking reaches first for the tasks with larger <script type="math/tex">m(t)</script>
+. <script type="math/tex">V(t)</script>
+ also rises with elapsed time past <script type="math/tex">x_m</script>
+, so these are the tasks Proposition 3 would evict first. Within this specimen’s model the match is exact, and the proof is short. Mean residual life for a Pareto tail takes the closed form <script type="math/tex">m(t) = t/(\alpha-1)</script>
+ for <script type="math/tex">t \geq x_m</script>
+, strictly increasing in elapsed time <script type="math/tex">t</script>
+. <script type="math/tex">S(t) = \sigma t</script>
+, this post’s accumulation model, is strictly increasing in the same <script type="math/tex">t</script>
+, with the single specimen-wide <script type="math/tex">\sigma</script>
+ that Proposition 3’s <script type="math/tex">C_{\text{evict}}(S)</script>
+ uses everywhere else. Two strictly increasing functions of the same variable induce the same ordering: for any two candidates with elapsed times <script type="math/tex">t_1 < t_2</script>
+, <script type="math/tex">S(t_1) < S(t_2)</script>
+ exactly when <script type="math/tex">m(t_1) < m(t_2)</script>
+, since both inequalities reduce to <script type="math/tex">t_1 < t_2</script>
+. <strong>Descending-<script type="math/tex">S(t)</script>
+ ranking is descending-<script type="math/tex">m(t)</script>
+ ranking, exactly, wherever this post’s constant-<script type="math/tex">\sigma</script>
+ model holds.</strong> The emergency channel’s speed-first rule and Proposition 3’s economics-first rule pick the same order, for a provable reason that goes deeper than this specimen’s numbers.</p>
+<p>That equivalence has a condition. A real deployment’s <script type="math/tex">\sigma</script>
+ need not be identical across tasks, as this specimen’s single-<script type="math/tex">\sigma</script>
+ model assumes. A task with a longer prompt accumulates state at a different effective rate than one with a shorter prompt, even at the same elapsed decode time. The Model Scope of <a href="https://e-mindset.space/blog/no-safe-number-part3-bottleneck-moves/">Multi-Resource Capacity and the Price of Anarchy</a> named that per-task variation for prompt length. Where <script type="math/tex">\sigma</script>
+ varies task to task, <script type="math/tex">S(t)</script>
+ and <script type="math/tex">t</script>
+ stop being interchangeable, and the exact equivalence degrades to a strong correlation. A deployment with meaningfully heterogeneous prompt lengths across its checkpointable population should treat descending <script type="math/tex">S(t)</script>
+ as a strong but inexact proxy for descending <script type="math/tex">m(t)</script>
+. It should measure the gap between the two rankings against its own <script type="math/tex">\sigma</script>
+ distribution before leaning on it as strictly as this specimen’s model permits. Where the rankings diverge, the cause is still the regime shift Definition 5a named at the start: once the redline is real, letting every task keep running stops being an option.</p>
+<h2 id="from-one-eviction-to-a-policy-of-evicting">From One Eviction to a Policy of Evicting</h2>
+<p>Splitting eviction into Proposition 3’s voluntary rule and the emergency priority ranking closes the trigger gap. The node no longer goes silent exactly when it needs eviction most. The split also opens a different gap. The emergency priority evicts more than one task per redline breach, on purpose, and evicts them together in response to a single shared signal. That pattern differs structurally from Proposition 3’s naturally sparse, individually timed voluntary evictions. Whether running either version <em>repeatedly</em>, across a whole pool of checkpointable tasks under sustained pressure, is safe as a standing policy is a live question. It is the question the citation in <a href="https://e-mindset.space/blog/no-safe-number-part3-bottleneck-moves/">Multi-Resource Capacity and the Price of Anarchy</a> answers, and answers unfavorably, for a system that behaves the way a naive population-scale application of eviction would. Of the two channels, the emergency channel is the more dangerous one to check.</p>
+<p>The distinction is the point of this section, so it bears restating. Ao et al.’s proof is about <em>eviction</em>, and admission refusal lies outside it. Definition 4, the admission-refusal loop of <a href="https://e-mindset.space/blog/no-safe-number-part3-bottleneck-moves/">Multi-Resource Capacity and the Price of Anarchy</a>, is a structurally different mechanism, and that post said so, hedging that its stability was an open question argued from analogy. This post’s population cannot lean on the same distinction. A checkpointable task under Proposition 3’s rule <em>is</em> evicted, which goes beyond demotion or refused re-admission. Applied at population scale under sustained memory pressure, this post’s mechanism is the paper’s subject itself, run for real.</p>
+<p>The mechanism the paper proves unstable has a specific shape, and “roughly what happened in the diagram of <a href="https://e-mindset.space/blog/no-safe-number-part3-bottleneck-moves/">Multi-Resource Capacity and the Price of Anarchy</a>” is too loose. Memory pressure rises toward a threshold. A batch of tasks crosses Proposition 3’s crossover at roughly the same time and gets evicted together. The freed memory admits a fresh batch. If that batch’s tasks tend to reach the crossover at about the same elapsed time, because they were admitted together and share a similar duration profile, the system evicts them together too. The cycle then repeats, synchronized, without settling. In the paper’s worst case up to half of throughput goes to compute that is evicted before it pays off, over and over. Each single eviction decision can be right while the <em>population</em> of decisions resonates with itself.</p>
+<p><strong>The paper’s model has one more assumption to check before its mechanism is reused wholesale. Its evicted tasks restart from zero on re-admission, as fresh tasks with no relation to whatever was evicted before.</strong> This post’s population behaves differently, and the difference is substantive. An evicted checkpointable task is kept: its state is serialized and moved, and the system owes it that state back the moment it is re-admitted. Re-admission is a second transfer, the same multi-hundred-megabyte to multi-gigabyte KV cache pulled back across the kind of link the eviction used, before the task can resume useful work. Call this <strong>memory gravity</strong>: an evicted checkpointable task stays in the system’s accounting as a liability with a return trip already owed. If the scheduler treats a just-evicted task as an ordinary new arrival, competing for readmission on equal footing, the failure Ao et al. describe gets a second, worse channel. Beyond compute wasted on tasks evicted before they paid off, the <em>same</em> large task’s state is paid to move out and paid again to move back in. That happens every time it wins re-admission only to be caught by the next redline breach. A limit cycle in this population costs more than the compute waste the cited paper counts, because bidirectional transfer cost compounds it, a cost the paper’s stateless model never pays. The minimal defense is that a just-evicted checkpointable task waits before competing for re-admission on equal terms. A penalization window, sized against this post’s transfer-time numbers, keeps the return trip from starting until there is real reason to believe the memory it would reclaim will stay available.</p>
+<p><strong>A re-admitted task competes for memory like a new one, and if it is counted like one, it corrupts the signal the Knowledge phase of <a href="https://e-mindset.space/blog/no-safe-number-part2-provisioning-window/">The Phase MAPE-K Usually Skips</a> uses to size the node’s margin.</strong> Knowledge’s <script type="math/tex">\hat{\lambda}</script>
+ is an EWMA of <script type="math/tex">c_n</script>
+, “the observed arrival count” of heavy tasks per bridging window. That mechanism predates this post’s population and was never revisited once eviction and resumption entered the picture. A resumption is the same task’s state coming back, already counted once when it was first admitted, with no new work arriving. Counting it again as a fresh arrival inflates <script type="math/tex">c_n</script>
+ by exactly the number of resumptions landing in that window. The timing is more dangerous than the double count alone. Resumptions cluster right after an eviction wave, when a redline breach has just happened and the node is under the most pressure it sees. An inflated <script type="math/tex">\hat{\lambda}</script>
+ in that window feeds directly back into the re-derivation of <script type="math/tex">H_{\min}</script>
+ and into Definition 4’s admission-refusal threshold. It widens the reserved margin and tightens admission just after the system finished evicting to relieve pressure. Memory gravity creates that closed feedback path, and the counter of <a href="https://e-mindset.space/blog/no-safe-number-part2-provisioning-window/">The Phase MAPE-K Usually Skips</a> was never built to filter it out. The fix costs nothing structurally, the same shape as the censored-demand fix <a href="https://e-mindset.space/blog/no-safe-number-part3-bottleneck-moves/">Multi-Resource Capacity and the Price of Anarchy</a> needed once Definition 4 started refusing admissions. <script type="math/tex">c_n</script>
+ has to count new heavy-task classifications at Definition 1b’s classification point, tagged as such, and exclude resumptions of a task this node or any other has already counted. A resumption still needs its own accounting, because it consumes memory and Definition 4’s redline still has to see it coming. It belongs in <script type="math/tex">H_{\text{mem}}(t)</script>
+ directly, outside the arrival-rate estimator that sizes tomorrow’s buffer against today’s <em>new</em> demand.</p>
+<p>That window has an upper bound this post has not named yet, and it comes from outside the memory-and-money model. A synchronous serving architecture holds a live client connection open for every in-flight request, with its own timeout, <script type="math/tex">T_{\text{timeout}}</script>
+, independent of anything this post’s accounting computes. A task paused longer than its client is willing to wait resumes into a system that no longer cares about the answer. The connection is gone, and whatever compute the resumption spends finishing the task is spent for nobody. That breaks Proposition 3’s recoverability assumption more fundamentally than a bad cost estimate could. <script type="math/tex">C_{\text{evict}}(S)</script>
+ rests on the premise that relocating a task preserves the value of finishing it, and a task whose client has timed out has no value left to preserve, however cheaply its state moved. The physical bound is <script type="math/tex">W_{\text{penalize}} \leq T_{\text{timeout}} - t - T_{\text{transfer\_out}} - T_{\text{transfer\_in}}</script>
+: whatever is left of the client’s patience once elapsed time and both transfer legs are subtracted. A task for which that bound is already negative cannot cover even a zero-length penalization window, so it has nothing left to protect by checkpointing. The right choice for it is the one Blood Oath was always stuck with: terminate outright, and skip the relocation cost for a resumption nobody will receive. This post names <script type="math/tex">T_{\text{timeout}}</script>
+ as a real, unmeasured parameter, since synchronous clients never wait indefinitely. Sizing the window against a real arrival process and a real client-timeout distribution is unfinished work, like the population-sizing question of the emergency priority.</p>
+<p><strong>The emergency priority’s batching needs separating from this description, because it matches the paper’s mechanism more closely than Proposition 3’s voluntary rule does.</strong> The story above, a batch crossing the crossover at roughly the same time, describes several tasks <em>coincidentally</em> reaching Proposition 3’s <script type="math/tex">t^*</script>
+ together. The stability condition below argues that a heavy tail makes that coincidence unlikely. The emergency priority needs no coincidence. It evicts several running tasks <em>by design</em>, all in response to one shared signal, a single redline breach, whether or not any of them individually cleared <script type="math/tex">t^*</script>
+. That is a designed batch, unlike the coincidental one the duration distribution avoids, and it is triggered by the kind of shared threshold-crossing event Ao et al.’s mechanism is built around. Whether the heavy tail’s protection carries over to the designed batch depends on which candidates the ranking reaches for, which the next section works out. A deliberate batch earns nothing automatically.</p>
+<p>“Admitted together” also needs checking against this specimen before it is accepted as a starting assumption. Definition 2a committed this series to a Poisson arrival process, with no scheduler batching admissions into discrete cohorts. Under a Poisson process, tasks trickle in continuously, without synchronized waves. That alone gives a second, independent reason to expect less clustering than a worst-case resonance needs. Before duration heterogeneity enters, the tasks an eviction event frees memory for were rarely admitted at the same instant. Resonance stays possible, because a memory-pressure threshold crossing is still a shared, synchronizing event however staggered the arrivals were. It is still a second structural reason, independent of the duration argument in the stability condition, so the heavy-tail argument need not carry the whole case alone.</p>
+<p>The paper’s finding about what prevents that resonance is precise enough to check against. Workload heterogeneity, completions desynchronized from each other, breaks the resonance that drives the cycle. In the paper’s setting the desynchronization comes from coprime decoding lengths, durations chosen so that no small set of tasks admitted together tends to reach a shared milestone at the same time. The paper states this for what it calls input-dominated scaling and leaves open every other scaling regime a deployment might sit in. Since <a href="https://e-mindset.space/blog/no-safe-number-part1-blood-oath/">The Newsvendor Problem Under a Heavy Tail</a>, this series’ specimen has rested on a heavy-tailed Pareto<script type="math/tex">(x_m, \alpha=2.2)</script>
+ duration distribution, chosen with no thought of coprime lengths and structurally very different from a narrow, clustered one. <a href="https://e-mindset.space/blog/no-safe-number-part3-bottleneck-moves/">Multi-Resource Capacity and the Price of Anarchy</a> leaned on this property once already, for its admission-refusal loop. The argument transfers here more directly, because this post’s eviction loop is the paper’s actual subject and needs no analogy. The heavy tail that gave the earlier hedge its structural footing now does that job on the paper’s literal case. The regime question stays open here as it did there: whether this specimen’s scaling is the input-dominated case the result is stated for is a measurement this series has not made.</p>
+<h2 id="the-eviction-stability-condition">The Eviction Stability Condition</h2>
+<p><span id="prop-5b"></span></p>
+<details>
+<summary>The eviction stability condition: heavy-tailed duration gives a structural, unproven defense against the limit cycle</summary>
+<p><strong>The eviction stability condition</strong> (voluntary regime). A population of checkpointable tasks, each governed by Proposition 3’s <em>voluntary</em> crossover rule, has a structural reason to avoid the mass-simultaneous-eviction resonance that Ao et al. prove drives a worst-case limit cycle under threshold-based eviction. Proposition 3’s crossover sits deep in the tail (<script type="math/tex">t^* \approx 1{,}584</script>
+s, reached by fewer than 1% of heavy tasks), so the tasks at risk of eviction are the rare long-tail survivors. The bulk of admitted tasks, clustered near <script type="math/tex">x_m</script>
+, never get there. A heavy tail’s defining property speaks to that population most directly. Past <script type="math/tex">x_m</script>
+, elapsed time carries less and less information about exactly how much longer a task has left, which spreads out <em>when</em> different long-tail survivors cross <script type="math/tex">t^*</script>
+. That is the opposite of the synchronized-completion structure the cited instability depends on. <strong>This condition is stated for the voluntary regime and needs further argument before it extends to the emergency channel</strong>, as discussed below.</p>
+<p><strong>This is a structural argument and no stability proof, which is why it carries no proposition number.</strong> Ao et al. achieve desynchronization through an engineered mechanism, coprime decoding lengths. These are chosen by construction so that no small subset of tasks shares a completion milestone. This post’s specimen gets whatever desynchronization it has as a byproduct of its duration distribution. <a href="https://e-mindset.space/blog/no-safe-number-part1-blood-oath/">The Newsvendor Problem Under a Heavy Tail</a> chose that distribution to model a real reasoning-trace workload, with no thought of this instability. That the same property points the same way is a real reason for optimism about the voluntary mechanism. It is still no derivation that Proposition 3’s rule, applied at population scale under this specimen’s arrival and duration statistics, provably avoids the limit cycle the way Ao et al. prove their eviction-free equilibrium unstable. Whether it does is unfinished work, as it was for the structurally easier admission-refusal question of <a href="https://e-mindset.space/blog/no-safe-number-part3-bottleneck-moves/">Multi-Resource Capacity and the Price of Anarchy</a>.</p>
+</details>
+<blockquote>
+<p><a href="https://e-mindset.space/blog/no-safe-number-part3-bottleneck-moves/">Multi-Resource Capacity and the Price of Anarchy</a> asked essentially this question about a <em>milder</em> mechanism, refuse admission and touch nothing running, and still managed only a hedge. This post’s voluntary mechanism, evicting work already in flight, is the mechanism the cited paper studied and proved unstable under a threshold rule with no heterogeneity to break the resonance. A structural reason to expect better behavior is grounded in the heavy tail that has done real work everywhere else in this series. That reason counts for far more than an unexamined assumption that eviction is fine because Proposition 3’s math checked out. It is still unproved, and a team running this mechanism in production should treat that gap as real, however strong the analogy.</p>
+</blockquote>
+<p><strong>The emergency channel inherits the stability condition’s desynchronization protection.</strong> The correction from ascending to descending state changes which population the emergency channel draws from, and it lands on nearly the same one. The stability condition rests on desynchronization that comes from the <em>duration</em> distribution. Different tasks reach their own <script type="math/tex">t^*</script>
+ at different, spread-out times because the tail is heavy, a structural property of the rare long-tail survivors. The corrected ranking selects close to that population, evicting by <em>descending</em> accumulated state, largest first. Because <script type="math/tex">S(t)=\sigma t</script>
+ is an exactly increasing function of elapsed time in this specimen’s constant-<script type="math/tex">\sigma</script>
+ model, the equivalence proved above for <script type="math/tex">m(t)</script>
+ applies directly. Ranking by <script type="math/tex">S(t)</script>
+ among running tasks <em>is</em> ranking by elapsed time. The tasks with the largest <script type="math/tex">S(t)</script>
+ at any moment are the rare tasks that have already run long, the sparse long-tail survivors the stability condition is about. They are far from the populous early-elapsed-time majority that Pareto’s density concentrates near <script type="math/tex">x_m</script>
+. The equivalence is exact within the single-<script type="math/tex">\sigma</script>
+ model and degrades to a strong but inexact correlation for a deployment with per-task <script type="math/tex">\sigma</script>
+, the boundary named above. A task there could accumulate an unusual footprint early without having run long. With that caveat, the emergency channel’s resonance risk looks better than it would without the ranking correction. A redline breach now draws disproportionately from the heavy-tailed, spread-out population whose desynchronization the stability condition argues for. It avoids a population concentrated enough in elapsed time to resonate the way Ao et al.’s construction requires. Whether repeated emergency breaches can still fall into resonance through some other correlation is an open question. The ranking correction removes what would otherwise have been the clearest reason to expect the emergency channel to be riskier than the voluntary one. The question stays unfinished, behind only the more basic question of whether the hazard behaves well in the first place, as Model Scope discusses.</p>
+<p><strong>Putting a number on “spread out.”</strong> A Pareto<script type="math/tex">(x_m, \alpha)</script>
+ distribution’s coefficient of variation, its standard deviation over its mean, has a closed form for <script type="math/tex">\alpha > 2</script>
+:</p>
+<script type="math/tex;mode=display">CV = \frac{1}{\sqrt{\alpha(\alpha-2)}}</script>
+<p>At this series’ <script type="math/tex">\alpha = 2.2</script>
+, <script type="math/tex">CV \approx 1.51</script>
+.</p>
+<blockquote>
+<p>Blood Oath’s duration distribution is <em>more</em> variable than the textbook “maximally unpredictable” baseline.</p>
+</blockquote>
+<p>An exponential distribution, the memoryless reference case of queueing theory, has <script type="math/tex">CV = 1</script>
+ exactly.</p>
+<p>That number describes the <em>unconditional</em> population, and the stability condition concerns a narrower group: tasks that have already survived to somewhere near <script type="math/tex">t^*</script>
+. The right quantity is the coefficient of variation of <em>residual</em> life at elapsed time <script type="math/tex">t</script>
+, a different object from the coefficient of variation of total duration.</p>
+<div class="illustrative">
+<table><thead><tr><th style="text-align: left">Regime</th><th style="text-align: left">Residual-life CV</th><th style="text-align: left">Why</th></tr></thead><tbody>
+<tr><td style="text-align: left"><script type="math/tex">t < x_m</script>
+</td><td style="text-align: left">rises from 1.51 toward 3.32</td><td style="text-align: left">survival certain, so shifting <script type="math/tex">t</script>
+ moves the mean without touching variance: <script type="math/tex">CV(t)=\text{SD}(T)/(E[T]-t)</script>
+</td></tr>
+<tr><td style="text-align: left"><script type="math/tex">t \geq x_m</script>
+</td><td style="text-align: left">flat at <script type="math/tex">\sqrt{\alpha/(\alpha-2)} \approx 3.32</script>
+</td><td style="text-align: left">Pareto’s scale-invariance: <script type="math/tex">T\mid T>t</script>
+ is again Pareto, now with scale <script type="math/tex">t</script>
+</td></tr>
+</tbody></table>
+</div>
+<p><em>Residual-life coefficient of variation by elapsed-time regime. The sparse long-tail survivors Proposition 3’s crossover draws from are more spread out than the unconditional population, which strengthens the desynchronization case.</em></p>
+<p>Pareto’s density is highest at <script type="math/tex">x_m</script>
+ and falls off from there, so the bulk of the population clusters near the low end. The population Proposition 3’s crossover draws from, the sparse survivors past <script type="math/tex">t^* \approx 1{,}584</script>
+s, is <em>more</em> spread out in relative terms than the aggregate <script type="math/tex">CV \approx 1.51</script>
+ suggests. That makes a stronger structural case for desynchronization among voluntary-channel evictions than the unconditional figure alone.</p>
+<p>The same holds for the emergency priority. Ranking by descending <script type="math/tex">S(t)</script>
+ selects, for the reason given above, disproportionately from the high-<script type="math/tex">t</script>
+ end of this curve. Candidates that have run past <script type="math/tex">x_m</script>
+ sit at the flat <script type="math/tex">3.32</script>
+ residual-life figure that governs the deep survivors, above the rising <script type="math/tex">[1.51, 3.32]</script>
+ range of the early-elapsed-time majority. Trading <script type="math/tex">V(t)</script>
+ for descending <script type="math/tex">S(t)</script>
+, a choice made for transfer speed and apart from economics, keeps this protection, which the earlier, incorrect ascending rule would have lost. On this axis the emergency channel’s candidates end up about as heterogeneous as the voluntary channel’s. Both rankings draw from the long-elapsed-time tail for the same underlying reason: <script type="math/tex">V(t)</script>
+ grows with elapsed time directly, and <script type="math/tex">S(t)</script>
+ does by strong correlation. This is no guarantee at every instant, because <script type="math/tex">S(t)</script>
+ and elapsed time can differ. It does mean the ranking correction, made purely for speed, avoids the extra desynchronization cost an earlier version of this argument found.</p>
+<p>A separate, narrower caveat remains. A real deployment cannot cheaply confirm either <script type="math/tex">CV \approx 1.51</script>
+ or its <script type="math/tex">3.32</script>
+ residual-life counterpart from its own traffic. Because <script type="math/tex">\alpha=2.2 < 4</script>
+, the distribution’s fourth moment is infinite, and the sample coefficient of variation converges to its true value very slowly, dominated by rare extreme draws. A team trying to verify from a real trace that its traffic has a <script type="math/tex">CV</script>
+ this high should expect the empirical figure to fall well short of the true value, even at millions of observations. It should read a measured shortfall as sampling noise before reading it as a flaw in the theoretical argument. None of this checks this specimen’s arrival-and-duration process against Ao et al.’s precise desynchronization condition, which the paper states for its coprime-length construction and leaves unstated for general high-<script type="math/tex">CV</script>
+ distributions. A high coefficient of variation looks like necessary evidence for the kind of spread that condition needs. On its own it does not show that this specimen’s spread takes the form the paper’s proof requires, and the gap is named here so neither number is mistaken for having closed it.</p>
+<p>The stability condition does not close the question Proposition 3 opened. The temptation to read “heavy tails help” as “heavy tails are enough” is exactly the kind of shortcut this series has warned against since <a href="https://e-mindset.space/blog/no-safe-number-part1-blood-oath/">The Newsvendor Problem Under a Heavy Tail</a>. Proposition 3 alone answers whether a single eviction is worth its cost and says nothing about whether the resulting policy is stable at scale. The stability condition alone gives a structural reason for optimism about that stability and does not prove it. Both are required, together, before “eviction is the right mechanism for a checkpointable population” is a conclusion this series is entitled to.</p>
+<h2 id="does-this-pool-actually-have-the-heterogeneity-it-s-leaning-on">Does This Pool Actually Have the Heterogeneity It’s Leaning On?</h2>
+<p>The stability condition rests on one assumption that needs checking: that the checkpointable sub-population carries the same heavy-tailed spread as the full pool. No definition guarantees it, and there is a specific reason it might fail. Checkpointability is a property of a task’s infrastructure, separate from its duration, but the two can be correlated in a real deployment. Suppose the workloads an operator makes checkpointable, because they are the ones expected to run long enough for eviction to matter, skew toward a narrower duration profile than the pool as a whole. Restricting to “checkpointable tasks” could then select a <em>more</em> synchronized, more resonance-prone sub-population than the full pool that <a href="https://e-mindset.space/blog/no-safe-number-part1-blood-oath/">The Newsvendor Problem Under a Heavy Tail</a>, <a href="https://e-mindset.space/blog/no-safe-number-part2-provisioning-window/">The Phase MAPE-K Usually Skips</a> and <a href="https://e-mindset.space/blog/no-safe-number-part3-bottleneck-moves/">Multi-Resource Capacity and the Price of Anarchy</a> analyzed, exactly backward from what this post needs.</p>
+<p>Put a concrete shape on the worry. Suppose an operator’s policy is “make checkpointing available only past some minimum expected duration,” a reasonable-sounding rule, since checkpointing infrastructure has its own fixed cost, wasted on tasks that finish in milliseconds. Applied naively, that rule truncates the <em>left</em> tail of the duration distribution feeding this post’s population. Every checkpointable task has already run long enough to clear the minimum before checkpointing was switched on for it. That cut alone turns out to be harmless. For a cut point <script type="math/tex">a \geq x_m</script>
+, the surviving population <script type="math/tex">T \mid T > a</script>
+ is again Pareto with the same <script type="math/tex">\alpha</script>
+ and scale <script type="math/tex">a</script>
+, the scale-invariance the residual-life table relies on. Its coefficient of variation is still <script type="math/tex">1/\sqrt{\alpha(\alpha-2)} \approx 1.51</script>
+ wherever the bar sits. A bar below <script type="math/tex">x_m</script>
+ removes nothing at all. The risk lies in a policy that also changes the distribution’s shape, and the natural companion rule does exactly that. It offers checkpointing only inside a duration band, with an upper cap as well as a lower bar, for instance because tasks expected to run very long go to a separate batch tier. A Pareto tail kept only between <script type="math/tex">a</script>
+ and <script type="math/tex">r \cdot a</script>
+ has a coefficient of variation that depends on the band ratio <script type="math/tex">r</script>
+ alone. At <script type="math/tex">\alpha = 2.2</script>
+ it is about 0.61 for <script type="math/tex">r = 10</script>
+, 0.99 for <script type="math/tex">r = 100</script>
+, and still only 1.20 for <script type="math/tex">r = 1{,}000</script>
+. Any band an operator would plausibly draw sits near or below the exponential baseline’s <script type="math/tex">CV = 1</script>
+. How far below depends on where the operator draws the band, a choice this post cannot know in advance. The direction of the effect is fixed, and it is the direction that would make the stability condition fail.</p>
+<p>This question is open, and it is an empirical one about a deployment’s task-classification policy, beyond the reach of the mathematics derived here. A team running this mechanism has a cheap check before trusting the stability condition. It can measure the tail index of the checkpointable sub-population specifically, with the Hill-estimator approach of <a href="https://e-mindset.space/blog/no-safe-number-part2-provisioning-window/">The Phase MAPE-K Usually Skips</a>, before assuming it inherits the full pool’s <script type="math/tex">\alpha = 2.2</script>
+. If the checkpointable slice has a lighter, more clustered duration distribution than the pool as a whole, the stability condition’s structural defense weakens or disappears. A team in that position should weight the gap above more heavily before running eviction as a standing policy at scale.</p>
+<p><strong>That measurement has a trap of its own: the mechanism built to escape one censoring gap creates another.</strong> A Hill estimator needs real observations of how long tasks run, out to the true extreme. Proposition 3’s crossover exists to remove tasks from observation once they cross <script type="math/tex">t^*</script>
+, so an evicted task’s duration, on the node that was measuring it, simply stops there. Feed that truncated record into a standard Hill estimator, and it reads the missing extreme durations as evidence of a lighter tail than the population has. A falsely inflated <script type="math/tex">\alpha</script>
+ pushes <script type="math/tex">t^*</script>
+ further out, since <script type="math/tex">t^* \approx \alpha c_0/c_{\text{opp}}</script>
+ rises with <script type="math/tex">\alpha</script>
+, which changes how much of the tail gets truncated in the next round of measurement. Whether that self-referential loop converges or compounds is left unchecked here. The fix has the same shape as the one this post applied to the re-admission bias in <script type="math/tex">\hat{\lambda}</script>
+. One option tracks a checkpointable task’s true duration end to end, stitching its pre-eviction and post-eviction segments into one observation whichever node it finishes on. The other fits the tail to the right-censored data directly, with a survival-analysis variant built for that case. The plain estimator this series uses elsewhere would be biased here. Measuring <script type="math/tex">\alpha</script>
+ on a population actively evicted by threshold, then feeding that number back into the same threshold, is a loop this post has never verified as safe to run unmodified.</p>
+<h2 id="what-real-systems-already-decide-this-way">What Real Systems Already Decide This Way</h2>
+<p>vLLM’s PagedAttention design already forces serving engines to make a recompute-or-swap decision when memory pressure evicts a running sequence. Check what governs that decision before assuming it matches this post’s variable <a href="#ref-6" class="cite-ref" data-def="Kwon, W., Li, Z., Zhuang, S., Sheng, Y., Zheng, L., Yu, C.H., Gonzalez, J.E., Zhang, H. & Stoica, I. (2023). Efficient Memory Management for Large Language Model Serving with PagedAttention" aria-label="Kwon, W., Li, Z., Zhuang, S., Sheng, Y., Zheng, L., Yu, C.H., Gonzalez, J.E., Zhang, H. & Stoica, I. (2023). Efficient Memory Management for Large Language Model Serving with PagedAttention">[6]</a>. Once an evicted sequence is re-admitted, the engine can either swap its paged KV-cache blocks back in from wherever they were relocated, or discard them and recompute the sequence’s cache from scratch. The paper’s reported result is precise about what drives the choice, and a sequence’s elapsed progress and sunk compute play no part in it. Recomputation is more efficient at small block sizes and swapping at large ones, with recomputation overhead never exceeding roughly 20% of swapping’s latency. That is a system tuning parameter, decided once for the deployment, unlike Proposition 3’s per-task, per-eviction crossover. It is a useful data point about how a deployed system reasons about the same underlying tradeoff, relocating accumulated state against rebuilding it. It concerns a <em>different</em> decision variable from this post’s <script type="math/tex">t</script>
+, though, so it gives no direct precedent for Proposition 3’s per-task rule.</p>
+<p>That correction also sharpens a simplification in this post’s model. PagedAttention’s granularity is the block, smaller than the whole task: a running sequence’s cache lives in many small, independently pageable blocks. Definition 5a’s frontier and Proposition 3’s rule both treat a task’s accumulated state as a single scalar <script type="math/tex">S(t)</script>
+, which makes an eviction all-or-nothing per task. A production implementation built on block-level paging has a cheaper-<em>looking</em> option, which this post leaves unpriced. It can evict only the oldest blocks of a task’s cache, trading a smaller relocation cost against a partial loss of accumulated work. By the paper’s finding above, the swap-or-recompute choice for those blocks would be governed by block size, whatever point in Proposition 3’s crossover the task has reached.</p>
+<p><strong>The option only looks cheaper. Block-level eviction that discards the oldest blocks, with nothing relocated, loses more than part of the accumulated work. It breaks this specimen’s strict prefill/decode separation the moment the task resumes.</strong> Self-attention needs the KV cache for every prior token still in context to generate the next one. A task whose oldest blocks were discarded has no path back to correct generation without reconstructing them. Reconstructing a block of KV cache from its token IDs means running those tokens through the model again, a multi-token forward pass over known content. That is what prefill <em>is</em>, and a decode node’s hardware is never provisioned to do it at volume. If the reconstruction runs on the decode node itself, it is chunked prefill in every way that matters, the coupling Definition 4a’s separable-regions claim excludes by name. It would need the same joint-frontier re-derivation this post already requires before trusting Definition 4’s per-resource mechanism under chunked prefill. If it runs by shipping the task back to a prefill node, the relocation this option was meant to make cheaper becomes a full prefill-side reconstruction plus a second handoff. That is closer to Definition 1’s KV-cache-handoff cost than to a fraction of <script type="math/tex">C_{\text{evict}}(S)</script>
+. Either way, “smaller relocation cost” describes the transfer alone and leaves out what resuming costs once the missing blocks have to come back from somewhere. The finer-grained version of Proposition 3 is a well-motivated extension that this post’s single-scalar <script type="math/tex">S(t)</script>
+ misses, and it costs more than the opening framing of this section suggests. It is named here as a limitation.</p>
+<h2 id="would-a-fleet-wide-eviction-coordinator-beat-the-local-emergency-ranking">Would a Fleet-Wide Eviction Coordinator Beat the Local Emergency Ranking?</h2>
+<p>The emergency ranking is entirely local. Each node ranks its own candidates by descending <script type="math/tex">S(t)</script>
+, blind to what any other node is doing. Would a coordinator with a fleet-wide view of every node’s candidates make a strictly better emergency-eviction decision?</p>
+<p>For the decision the emergency priority makes, the answer is no, for a physical reason. Eviction relieves memory pressure only on the node the evicted task was running on, and freeing bytes on node B does nothing for node A’s redline breach. A fleet-wide coordinator can see every node’s candidates, but it cannot spend node B’s memory to pay node A’s debt. The two headroom pools have separate budgets, unlike a pooled, fleet-wide reserve. Whatever a coordinator adds, a better choice of <em>which task</em> to evict on a given node is outside it. The descending-<script type="math/tex">S(t)</script>
+ rule is already the right local answer, as shown above, and no fleet-wide visibility changes what maximizes relief per second on a node in trouble.</p>
+<p>Fleet-wide coordination could help with a different question: <em>when</em> to evict, across nodes sharing physical fabric, as opposed to <em>which</em> task. A single upstream trigger can plausibly push a heavy-task surge across many nodes at once. Suppose several nodes breach their redlines close together, each running its own local emergency channel with no knowledge of the others. Then <script type="math/tex">k</script>
+ concurrent relocations from node A and <script type="math/tex">k</script>
+ more from node B can converge on the same shared upstream fabric, the top-of-rack switch or the spine link, at the same moment. That doubles the incast this post’s <script type="math/tex">k=32</script>
+-on-one-node PFC-storm analysis considers, and it scales roughly linearly with however many nodes fire together. A correlated surge that trips redlines on ten nodes at once, an unexotic count for a single upstream trigger, puts an order of magnitude more traffic on the shared fabric than the single-node case. This post’s per-node model cannot see that gap. It models contention <em>within</em> one node’s emergency wave and never contention <em>across</em> several nodes’ waves landing on shared fabric together. A coordinator that knows which nodes are about to fire could stagger them, the pacing problem one level up, which the credited-headroom projection <script type="math/tex">\hat{H}_{\text{mem}}(t)</script>
+ already solves within one node. Whether that coordination is worth building, given that every node’s emergency channel would have to check in with a single point before firing, is a tradeoff this post names and leaves unresolved.</p>
+<h2 id="model-scope-and-failure-envelope">Model Scope and Failure Envelope</h2>
+<p>Twelve assumptions do real work in this post and deserve the naming that <a href="https://e-mindset.space/blog/no-safe-number-part1-blood-oath/">The Newsvendor Problem Under a Heavy Tail</a>, <a href="https://e-mindset.space/blog/no-safe-number-part2-provisioning-window/">The Phase MAPE-K Usually Skips</a> and <a href="https://e-mindset.space/blog/no-safe-number-part3-bottleneck-moves/">Multi-Resource Capacity and the Price of Anarchy</a> gave theirs.</p>
+<table><thead><tr><th style="text-align: left">#</th><th style="text-align: left">Assumption</th><th style="text-align: left">What it threatens</th><th style="text-align: left">Status</th></tr></thead><tbody>
+<tr><td style="text-align: left">1</td><td style="text-align: left">The hazard <script type="math/tex">h(t)</script>
+ is monotonic (single Pareto population)</td><td style="text-align: left">Undermines the crossover for one task, before population scale</td><td style="text-align: left">Highest priority, unresolved</td></tr>
+<tr><td style="text-align: left">2</td><td style="text-align: left">Checked against this post’s costs</td><td style="text-align: left">Confirms #1 concretely: the rule changes sign 4 times between <script type="math/tex">t \approx 260</script>
+ and <script type="math/tex">1{,}800</script>
+s</td><td style="text-align: left">Reproduced with real numbers</td></tr>
+<tr><td style="text-align: left">3</td><td style="text-align: left">#1 is a prerequisite to the two gaps below it</td><td style="text-align: left">Neither #6 nor #8 is worth trusting until #1 is checked</td><td style="text-align: left">Structural ordering</td></tr>
+<tr><td style="text-align: left">4</td><td style="text-align: left">The tail stays untruncated (no hard ceiling <script type="math/tex">L</script>
+)</td><td style="text-align: left">Reopens a second crossing, from the opposite direction of #1</td><td style="text-align: left">Unresolved, distinct from #1</td></tr>
+<tr><td style="text-align: left">5</td><td style="text-align: left"><script type="math/tex">c_{\text{opp}}, c_0</script>
+ are illustrative and unmeasured</td><td style="text-align: left">The specific <script type="math/tex">t^*\approx1{,}584</script>
+s carries no weight</td><td style="text-align: left">Measured: the <em>shape</em> survives re-pricing</td></tr>
+<tr><td style="text-align: left">6</td><td style="text-align: left">No repeated-batch resonance in the emergency channel</td><td style="text-align: left">Whether freed memory re-triggers the next breach</td><td style="text-align: left">Unfinished, second priority</td></tr>
+<tr><td style="text-align: left">7</td><td style="text-align: left">Descending <script type="math/tex">S(t)</script>
+ is not gamed</td><td style="text-align: left">The emergency channel’s effectiveness, leaving the voluntary channel alone</td><td style="text-align: left">Named, unchecked empirically</td></tr>
+<tr><td style="text-align: left">8</td><td style="text-align: left">The voluntary channel’s stability holds under this specimen’s real arrivals as well as its durations</td><td style="text-align: left">The stability condition is a structural argument with no proof</td><td style="text-align: left">Unfinished, third priority</td></tr>
+<tr><td style="text-align: left">9</td><td style="text-align: left"><script type="math/tex">c_0</script>
+ fully captures resume-side cost</td><td style="text-align: left">May undercount cache-locality and warm-up cost on the destination</td><td style="text-align: left">Named, treat <script type="math/tex">C_{\text{evict}}</script>
+ as a lower bound</td></tr>
+<tr><td style="text-align: left">10</td><td style="text-align: left">The destination’s opportunity cost is zero</td><td style="text-align: left">Definition 5a’s ledger treats eviction as recovering the full <script type="math/tex">m(t)\cdot c_{\text{opp}}</script>
+, but the task still runs its remaining <script type="math/tex">m(t)</script>
+ seconds somewhere</td><td style="text-align: left">Named here, unmeasured everywhere in this post</td></tr>
+<tr><td style="text-align: left">11</td><td style="text-align: left"><script type="math/tex">c_{\text{opp}}</script>
+ is priced at the rental rate, ignoring the shadow price of admission foregone</td><td style="text-align: left">This pool runs persistently close to its memory ceiling, far from an uncongested equilibrium</td><td style="text-align: left">Named, unmeasured, distinct from #10</td></tr>
+<tr><td style="text-align: left">12</td><td style="text-align: left">The relocation link is uncontended</td><td style="text-align: left"><script type="math/tex">k=32</script>
+ concurrent transfers share bandwidth and can collapse non-linearly under PFC</td><td style="text-align: left">Partially covered below, partially open</td></tr>
+</tbody></table>
+<p><em>Twelve assumption boundaries this post depends on, numbered in the order the paragraphs below name them. Priority is stated explicitly where it matters (#1 above #6 above #8).</em></p>
+<p>Every well-behaved-crossover check in this post, referenced repeatedly below, reduces to the same condition:</p>
+<script type="math/tex;mode=display">c_0 > E[S_h] \cdot c_{\text{opp}}</script>
+<p>Get the price ratio wrong and the crossover’s <em>existence</em> breaks along with its <em>timing</em>: an early-eviction zone opens up beside the single clean threshold this post presents.</p>
+<p><strong>The well-behaved-crossover check verifies a single crossing given that the hazard <script type="math/tex">h(t)</script>
+ falls steadily past <script type="math/tex">x_m</script>
+. That assumption goes unverified. It is the one gap that undermines the voluntary rule for a single task in isolation, before any population-scale question arises.</strong> The Model Scope of <a href="https://e-mindset.space/blog/no-safe-number-part1-blood-oath/">The Newsvendor Problem Under a Heavy Tail</a> names the underlying risk: the heavy class this series builds on is assumed to be one clean Pareto population. A real fleet’s “heavy” traffic is often a mixture of distinct workload types, such as different tenants, batch jobs and agentic loops, each with its own comparatively narrow characteristic duration. <a href="https://e-mindset.space/blog/no-safe-number-part1-blood-oath/">The Newsvendor Problem Under a Heavy Tail</a> works a three-component mixture where mean residual life reverses direction four times, far from the clean fall-then-rise the formula of Proposition 1 in <a href="https://e-mindset.space/blog/no-safe-number-part2-provisioning-window/#prop-2b">The Phase MAPE-K Usually Skips</a> assumes, and the hazard swings with it. Checking for this in production is an ongoing job. A workload mix drifts, and confirming that the heavy class still looks unimodal is an engineering burden this series leaves unmeasured.</p>
+<p><strong>Checked against this post’s prices as well as the illustrative ones of <a href="https://e-mindset.space/blog/no-safe-number-part1-blood-oath/">The Newsvendor Problem Under a Heavy Tail</a>.</strong> With <script type="math/tex">c_0 = \$0.50</script>
+ and <script type="math/tex">c_{\text{opp}} \approx \$0.000694</script>
+/s, Proposition 3’s rule changes sign four times on that mixture’s hazard, between about <script type="math/tex">t=260</script>
+s and <script type="math/tex">t=1{,}800</script>
+s: continue, evict, continue, evict, continue. A task governed by that trajectory would be marked for eviction, left running because the ranked list was already clear, re-marked, and un-marked again. That is the control-loop thrashing a badly behaved hazard rate predicts, reproduced with this post’s numbers.</p>
+<p><strong>This is the highest-priority gap this post leaves standing, ahead of both gaps named below, because it is their prerequisite.</strong> The emergency channel’s batching risk and the stability condition’s population-scale argument both assume a clean Pareto tail. Neither is worth trusting until that assumption is checked against real data, and every other assumption in this section presupposes it. Suppose a real fleet’s heavy traffic fails a multimodal check against its empirical duration distribution, the check the Model Scope of <a href="https://e-mindset.space/blog/no-safe-number-part2-provisioning-window/">The Phase MAPE-K Usually Skips</a> asks for. Then this post’s crossover rule should be applied per workload segment, never to an unexamined aggregate, or it inherits a failure mode that no correctly set <script type="math/tex">c_{\text{opp}}</script>
+ and <script type="math/tex">c_0</script>
+ can fix.</p>
+<p><strong>A team following the remedy of <a href="https://e-mindset.space/blog/no-safe-number-part3-bottleneck-moves/">Multi-Resource Capacity and the Price of Anarchy</a> for <script type="math/tex">\alpha \leq 2</script>
+ inherits a second monotonicity break, distinct from the mixture one above.</strong> The vector sedimentation proof of <a href="https://e-mindset.space/blog/no-safe-number-part3-bottleneck-moves/">Multi-Resource Capacity and the Price of Anarchy</a> requires a hard ceiling <script type="math/tex">L</script>
+ on <script type="math/tex">S_r</script>
+ whenever a deployment’s measured tail index falls at or below 2. The untruncated second moment diverges otherwise. This post’s crossover rests on a hazard <script type="math/tex">\alpha/t</script>
+ that keeps falling past <script type="math/tex">x_m</script>
+, which assumes exactly the untruncated tail that remedy removes. No task survives past <script type="math/tex">L</script>
+, so under truncation the hazard turns upward and grows without bound as <script type="math/tex">t \to L</script>
+, the certain-finish logic mirrored at the opposite end from the certain-survival stretch below <script type="math/tex">x_m</script>
+. That reopens a second crossing, the one the well-behaved-crossover check was built to rule out, and it does so with certainty. <script type="math/tex">C_{\text{evict}}(S(t))</script>
+ stays bounded below by <script type="math/tex">c_0 > 0</script>
+ for every <script type="math/tex">t</script>
+, so the expected saving <script type="math/tex">h(t) \cdot C_{\text{evict}}</script>
+ eventually exceeds the cost of running, and <script type="math/tex">V(t)</script>
+ is forced back below zero before the ceiling. A task nearing <script type="math/tex">L</script>
+ is about to finish, and waiting beats paying the fee. The single, permanent crossing Proposition 3 proves is a property of the untruncated tail, and this post never re-derives it for the truncated case <a href="https://e-mindset.space/blog/no-safe-number-part3-bottleneck-moves/">Multi-Resource Capacity and the Price of Anarchy</a> prescribes. A team whose measured <script type="math/tex">\alpha</script>
+ sits at or below 2, and which has therefore imposed that hard cap, should re-derive the hazard against the truncated distribution before reusing Proposition 3’s crossover. It should then re-run the well-behaved-crossover check against whatever shape that produces, which may have lost its single clean threshold.</p>
+<p><strong><script type="math/tex">c_{\text{opp}}</script>
+ and <script type="math/tex">c_0</script>
+ are illustrative order-of-magnitude figures, unmeasured in production.</strong> The transfer-time component of <script type="math/tex">C_{\text{evict}}</script>
+ is computed from a real ConnectX-7 bandwidth figure this series has used before. That piece of the arithmetic is defensible as stated. The GPU-hour opportunity cost and the fixed relocation overhead lack the citation the bandwidth has, like the per-token streaming-overhead estimate of <a href="https://e-mindset.space/blog/no-safe-number-part3-bottleneck-moves/">Multi-Resource Capacity and the Price of Anarchy</a>. <script type="math/tex">c_0</script>
+ also carries an obligation: it has to exceed <script type="math/tex">E[S_h]\cdot c_{\text{opp}}</script>
+, or an early-eviction zone opens beside the single clean threshold. What survives a change to either number, provided that check still passes, is the <em>shape</em> of Proposition 3’s result, eviction as a rare-outlier remedy at multiples of <script type="math/tex">E[S_h]</script>
+, more than the specific <script type="math/tex">t^* \approx 1{,}584</script>
+s. A team with measured cloud pricing and a measured control-plane overhead should re-run this post’s arithmetic, including the well-behaved-crossover check, before trusting the crossover time on a different deployment.</p>
+<p><strong>The emergency channel has a structural desynchronization argument after all, established above: descending <script type="math/tex">S(t)</script>
+ draws from the same long-tail population the stability condition covers. That argument covers a single batch and leaves repeated ones open. Closing that gap is unfinished work, behind only the more basic mixture-hazard question named above.</strong> A ranked, multi-task eviction triggered by one redline breach is a designed batch. The stability condition’s heavy-tail argument was built to explain away coincidental clustering in individually timed voluntary evictions. It was never built to rule out a <em>repeated</em> designed batch resonating with itself. Whether emergency breaches can do that, with freed memory admitting a batch that grows into the next breach and is evicted in its own wave, is still open. The single-batch result leaves it unsettled, because the two are different claims and only the first has an argument behind it.</p>
+<p><strong>A rule stated precisely enough to implement is also precise enough to game, and descending <script type="math/tex">S(t)</script>
+ is that kind of rule. The behavioral-drift risk differs from the general non-adversarial boundary named elsewhere in this series, because it targets this post’s mechanism specifically.</strong> Every other adversarial gap this series has named concerns a tenant misrepresenting demand to <em>avoid demotion</em>. The tenant games Definition 1b’s classifier or Definition 4’s per-resource redline. The emergency priority creates a narrower, sharper target. Suppose a ranking rule that reaches for the largest <script type="math/tex">S(t)</script>
+ first becomes known, whether published, reverse-engineered from observed eviction patterns, or simply the obvious design once “emergency eviction” is mentioned. A rational client with no adversarial intent then has a direct incentive to keep any single request’s accumulated state below whatever an emergency sweep is likely to reach.</p>
+<p>Splitting a long generation into shorter requests is enough, and a team that splits jobs for retry safety produces the same effect without intending to. Proposition 3’s voluntary crossover is unaffected, and the emergency channel is the part at risk.</p>
+<details>
+<summary>Deeper: how chunking starves the emergency channel, and what it leaves alone</summary>
+<p><strong>The mechanism.</strong> Chunking a long generation into several shorter ones, resumed across separate requests, does exactly that. No request in the chain presents a large <script type="math/tex">S(t)</script>
+ to the ranking rule, even though the aggregate work is the same or larger. This is a Goodhart-style failure, separate from the demand-gaming gap already named. The measure <script type="math/tex">S(t)</script>
+ was chosen because it correlates with how much relief an eviction buys. A population that reorganizes itself around dodging that measure breaks the link between “high-<script type="math/tex">S(t)</script>
+ candidates exist to evict” and “evicting them relieves pressure,” the premise the ranking rule stands on.</p>
+<p><strong>What this leaves safe.</strong> Proposition 3’s voluntary crossover, driven by <script type="math/tex">h(t)</script>
+ and each task’s economics with no published ranking order, gives a rational client nothing obvious to game. Dodging it costs the client nothing and buys nothing, because voluntary eviction never touches a task that has not individually crossed <script type="math/tex">t^*</script>
+.</p>
+<p><strong>What it does threaten is the emergency channel’s effectiveness.</strong> A population that has learned to stay chunked below the ranking’s reach leaves the descending-<script type="math/tex">S(t)</script>
+ selection nothing to select from. It forces the rule down toward Definition 1b’s confidence floor into ordinary traffic, for the near-zero relief this post’s fixed-overhead argument already showed is the worst case. Whether real client behavior drifts this way is an empirical question this post leaves unchecked, like every other behavioral assumption named here. It stands apart from the general non-adversarial boundary, because it needs no strategic actor to trigger it. An ordinary engineering team chunking long-running jobs for unrelated reasons, such as retry safety or progress checkpointing, produces the same effect without ever intending to game anything.</p>
+</details>
+<p><strong>The stability condition, for the voluntary channel, has been checked against this specimen’s duration distribution only, never its arrival process.</strong> Ao et al.’s instability result depends on how admissions and evictions behave together over time. The spread of individual durations is only part of it. This post has argued that a heavy-tailed duration distribution gives a structural reason to expect desynchronized completions. It has neither simulated nor analytically verified that this specimen’s arrival pattern, layered on that duration distribution, avoids the resonance the cited paper proves possible. The gap is named above and repeated here because it is unfinished work, third in priority behind the mixture-hazard question and the emergency-channel gap. The ranking reflects that the voluntary channel at least has a structural argument to lean on while the gap stays open, and says nothing about its absolute importance.</p>
+<p><strong>Checkpoint-and-resume cost is only partly captured by <script type="math/tex">C_{\text{evict}}(S)</script>
+’s fixed overhead.</strong> <script type="math/tex">c_0</script>
+’s $0.50 is deliberately priced to include a modest allowance for the resuming side, destination warm-up and re-attachment. “Modest allowance” carries real weight in that sentence. A relocated task that resumes on a different accelerator may pay a larger cost this post leaves partly unmeasured. It may face cache-locality effects, contention with whatever already runs on the destination, or warm-up time well beyond a flat per-eviction estimate. Definition 5a’s frontier, and Proposition 3’s rule built on it, represent the cost of <em>moving</em> a task with a single fixed number, blind to destination-side conditions. Where the resuming side’s cost is significant and variable relative to this post’s flat <script type="math/tex">c_0</script>
+, a deployment should treat <script type="math/tex">C_{\text{evict}}(S)</script>
+ as a lower bound. It should re-check the well-behaved-crossover condition against its own, larger <script type="math/tex">c_0</script>
+ before assuming it still holds.</p>
+<p><strong>A more fundamental gap than the resume-side cost: Definition 5a’s ledger covers only the source, never the destination.</strong> The ledger and the rule derived from it treat evicting a task as recovering its entire expected remaining opportunity cost, <script type="math/tex">m(t) \cdot c_{\text{opp}}</script>
+. A relocated task keeps consuming resources, though. It runs its remaining <script type="math/tex">m(t)</script>
+ seconds somewhere, on whatever node it lands on. If that destination has an idle slot the fleet would otherwise waste, the source’s opportunity cost is recovered net, since the destination was paying nothing for that capacity anyway. If the destination has to give up capacity it would have used for something else, the true net benefit is smaller. Most fleets running close enough to a redline to trigger eviction are not sitting on free capacity. The net benefit is then the source’s <script type="math/tex">m(t)\cdot c_{\text{opp}}</script>
+ avoided, minus the opportunity cost the destination incurs holding the same task for the same remaining time, minus <script type="math/tex">C_{\text{evict}}(S)</script>
+. In the limit where the destination’s opportunity cost equals the source’s, evicting buys nothing beyond paying the relocation fee, since the task’s remaining cost was moved and never eliminated. Proposition 3’s rule as stated is right exactly when the destination is meaningfully cheaper than the source. This post never stated that assumption. The emergency priority’s routing, sending relocations toward whichever node has headroom, makes it plausible without proving it. The reason is that a node with headroom need not have zero opportunity cost for the capacity it is about to spend.</p>
+<p><strong>A separate, more basic gap sits underneath both: <script type="math/tex">c_{\text{opp}}</script>
+ is set as if the source’s accelerator were an uncongested resource, freely rentable at a fixed market rate, and this post’s specimen is far from that.</strong> <script type="math/tex">c_{\text{opp}}</script>
+’s <script type="math/tex">\$2.50</script>
+/hour is an on-demand cloud rental figure. That is the right price for holding the resource only when the alternative use of the freed capacity is worth roughly that much. A spot market with slack in it is the ordinary case. The numbers of <a href="https://e-mindset.space/blog/no-safe-number-part3-bottleneck-moves/">Multi-Resource Capacity and the Price of Anarchy</a> say this pool lacks that slack. Memory utilization at the sedimentation threshold runs at 278.9% of budget. Even at this specimen’s resting baseline the pool sits at 64.6% of raw capacity, with a redline crossed well before that. A resource this scarce has a shadow price, the value of the admission a freed slot could serve, and nothing says it matches the rental price. The gap bites in one place, Proposition 3’s <em>voluntary</em> channel, evaluated continuously under ordinary, non-emergency conditions. The emergency channel is untouched. It ranks by <script type="math/tex">S(t)</script>
+ under a hard <script type="math/tex">T_{\text{OOM}}(t)</script>
+ deadline and references neither <script type="math/tex">c_{\text{opp}}</script>
+ nor <script type="math/tex">V(t)</script>
+, because per-task economics stop applying once a redline has breached. A shadow-priced <script type="math/tex">c_{\text{opp}}</script>
+ would move <script type="math/tex">t^*</script>
+ closer, by the linear relationship the earlier sensitivity check established: a higher <script type="math/tex">c_{\text{opp}}</script>
+ shrinks the crossover proportionally. Whether the <em>shape</em> of this post’s finding, eviction as a rare-outlier remedy, survives that repricing is left unrun here. The answer depends on how large the true shadow price is relative to the rental figure. A team pricing this mechanism against a scarce pool should estimate <script type="math/tex">c_{\text{opp}}</script>
+ as a shadow price from admission-refusal data, skip the cloud rate card, and re-run the well-behaved-crossover check against whatever that repricing produces.</p>
+<p><strong><script type="math/tex">C_{\text{evict}}(S)</script>
+ assumes uncontended access to the relocation link. This is now checked, and the finding is narrower than a first guess suggests.</strong> The 25GB/s ConnectX-7 figure behind the transfer-time term is a per-port number, available in full to a single relocation in isolation. The emergency channel breaks that isolation on purpose, evicting several tasks concurrently in response to one redline breach. So the case to check is <script type="math/tex">k</script>
+ concurrent relocations sharing the same link, each seeing <script type="math/tex">B/k</script>
+.</p>
+<div class="illustrative">
+<table><thead><tr><th style="text-align: left">Quantity</th><th style="text-align: left">at <script type="math/tex">k=1</script>
+</th><th style="text-align: left">at <script type="math/tex">k=32</script>
+ (one flow per slot)</th></tr></thead><tbody>
+<tr><td style="text-align: left"><script type="math/tex">t^*</script>
+ (dollar-cost crossover)</td><td style="text-align: left">1584.4s</td><td style="text-align: left">at most 1586.8s: a 0.15% shift</td></tr>
+<tr><td style="text-align: left">Transfer time</td><td style="text-align: left">0.31s</td><td style="text-align: left">at most 1.27s (the node’s whole 31.80GB)</td></tr>
+</tbody></table>
+</div>
+<p><em>Link contention across a <script type="math/tex">k=32</script>
+ concurrent eviction wave. The dollar-cost crossover barely moves, while transfer time stretches from 0.31s to as much as 1.27s, capped by the bytes the node can hold.</em></p>
+<blockquote>
+<p><strong>Design Guardrail.</strong> Contention barely moves the dollar-cost crossover and stretches transfer time severalfold.</p>
+</blockquote>
+<p>Giving every concurrent flow a full <script type="math/tex">S(t^*)</script>
+ would take <script type="math/tex">k\approx2{,}300</script>
+ of them, about 18TB in one wave and more than 560 times the node’s whole memory budget, before the transfer term rivaled <script type="math/tex">c_0</script>
+ at all. Transfer <em>time</em>, as distinct from transfer <em>cost</em>, is where contention shows. A wave’s last relocation lands only when all of its bytes have crossed the link, so the delay grows with the bytes in flight until the node’s 31.80GB caps it at about 1.27s. That leaves <script type="math/tex">t^*</script>
+ stable, but it is a real delay between “eviction triggered” and “memory freed,” and it lands on the emergency channel at the moment a node is most stressed. A team running a whole-node eviction wave should expect the last relocation to land up to about 1.3 seconds after the trigger, plus <script type="math/tex">\delta_0</script>
+. It should size the redline’s margin, <script type="math/tex">H_{\min}^{\text{mem}}</script>
+, to absorb that delay. Relief is never instantaneous once the emergency priority fires.</p>
+<p><strong>Three assumptions sit under the 1.27-second bound.</strong> A lossless fabric can answer many-to-one transfers with a pause-frame storm where the fair-share model predicts a gradual slowdown. Connection setup may be paid again on each relocation. Relocation traffic may also share a PCIe root complex with the accelerators still decoding. Each one makes relief slower than the bound says.</p>
+<details>
+<summary>Deeper: PFC storms, connection setup, and contention that reaches the survivors</summary>
+<p><strong>The <script type="math/tex">B/k</script>
+ fair-share model is an idealization the 1.27-second bound inherits without checking, and the error runs in the wrong direction to be casual about.</strong> Equal division of link bandwidth across <script type="math/tex">k</script>
+ flows assumes the fabric multiplexes them at no cost. A real RDMA fabric running RoCEv2 pays for it. It depends on Priority Flow Control, a lossless-delivery mechanism that pauses an entire upstream link when a receiving buffer fills, so packets are never dropped. A documented production failure mode of that mechanism comes from the many-to-one pattern the emergency channel creates on purpose. In that pattern <script type="math/tex">k</script>
+ relocations converge at the same moment on however many destination nodes have headroom, which is textbook incast. Microsoft’s production RDMA deployment work names the resulting pathology directly. Pause frames propagating upstream from a congested receiver can cascade into a pause-frame storm. Under the wrong traffic pattern they can cascade into deadlock <a href="#ref-7" class="cite-ref" data-def="Guo, C., Wu, H., Deng, Z., Soni, G., Ye, J., Padhye, J. & Lipshteyn, M. (2016). RDMA over Commodity Ethernet at Scale" aria-label="Guo, C., Wu, H., Deng, Z., Soni, G., Ye, J., Padhye, J. & Lipshteyn, M. (2016). RDMA over Commodity Ethernet at Scale">[7]</a>. That failure differs in shape from the one <script type="math/tex">B/k</script>
+ describes. It is a collapse triggered by the <em>pattern</em> of concurrent transfers as well as their count, where the fair-share model predicts a graceful, linear slowdown as <script type="math/tex">k</script>
+ grows. Whether this specimen’s <script type="math/tex">k=32</script>
+ emergency wave, run on real fabric hardware, stays where <script type="math/tex">B/k</script>
+ is a reasonable approximation or crosses into the PFC-storm regime depends on a deployment’s switch buffering, traffic-class configuration and congestion-control settings. This post’s symbolic model lacks those inputs. A team running this mechanism on a lossless RDMA fabric should treat the 1.27-second bound as a floor. It should check its fabric’s incast behavior under a synthetic <script type="math/tex">k=32</script>
+ burst before trusting <script type="math/tex">\hat{H}_{\text{mem}}(t)</script>
+’s projection at the moment it matters most.</p>
+<p><strong>One more assumption inside <script type="math/tex">\delta_0</script>
+ has never been checked: whether it is independent of <script type="math/tex">k</script>
+.</strong> This post treats <script type="math/tex">\delta_0</script>
+ as a fixed, per-eviction control-plane cost, the same whether one relocation is running or thirty-two. That holds only if the relocation link’s RDMA queue pairs are already established and reused across evictions. Otherwise each new relocation pays a connection-setup cost, queue-pair creation and path negotiation, before the first byte moves. The <script type="math/tex">B/k</script>
+ model and the PFC-storm correction both fold that cost into <script type="math/tex">c_0</script>
+’s illustrative <script type="math/tex">\$0.50</script>
+, and into its wall-clock counterpart <script type="math/tex">\delta_0</script>
+, without checking whether it is there. This risk cuts the opposite way from the PFC-storm risk. Pause-frame storms are a large-<script type="math/tex">k</script>
+ problem, and connection setup is a small-<script type="math/tex">k</script>
+ one, since a queue pair, once established, amortizes across every later relocation that reuses it. The danger is sharpest for the first eviction in a wave, or for infrastructure that tears connections down between waves. A team implementing this mechanism should check whether its relocation transport reuses connections across evictions or re-establishes one per transfer, and fold the difference into <script type="math/tex">\delta_0</script>
+ before assuming the illustrative figure covers it.</p>
+<p><strong>The <script type="math/tex">B/k</script>
+ model and its PFC-storm correction both model contention on the transfer link. Neither asks whether the same contention reaches back into <script type="math/tex">\sigma</script>
+, the generation rate of the survivors an emergency wave exists to protect.</strong> This post treats <script type="math/tex">\sigma</script>
+ and <script type="math/tex">B</script>
+ as drawing from separate budgets throughout. The disaggregated architecture of <a href="https://e-mindset.space/blog/no-safe-number-part3-bottleneck-moves/">Multi-Resource Capacity and the Price of Anarchy</a> was built on that premise, with a dedicated ConnectX-7 port for relocation, distinct from the GPU compute that drives decode. Where that separation holds, the credited-headroom projection <script type="math/tex">\hat{H}_{\text{mem}}(t)</script>
+ can treat <script type="math/tex">\sigma</script>
+ as constant through an emergency wave, as this post does. The separation is conditional. A server’s PCIe topology can put the relocation NIC and the accelerators driving decode behind a shared root complex or a shared memory controller. A <script type="math/tex">k=32</script>
+ relocation wave saturating that shared resource degrades both sides at once. <script type="math/tex">T_{\text{wait}}</script>
+ stretches, as the PFC-storm discussion describes, and <script type="math/tex">\sigma</script>
+ for every surviving task on that host can fall at the same time, for the same reason. <script type="math/tex">\hat{H}_{\text{mem}}(t)</script>
+’s projection term, <script type="math/tex">\sigma \cdot N_{\text{survivors}}(t) \cdot T_{\text{wait}}(t)</script>
+, treats <script type="math/tex">\sigma</script>
+ as a constant multiplied against a <script type="math/tex">T_{\text{wait}}</script>
+ that contention has already inflated. A <script type="math/tex">\sigma</script>
+ falling under the same contention makes that product wrong in a direction this post leaves unchecked, neither obviously conservative nor obviously the reverse. Some hardware shares PCIe lanes or a memory controller between the relocation NIC and decode compute. A team on such hardware should measure whether <script type="math/tex">\sigma</script>
+ holds steady under a synthetic <script type="math/tex">k=32</script>
+ burst before trusting this projection, as it should for <script type="math/tex">T_{\text{wait}}</script>
+.</p>
+</details>
+<p>Before running any eviction rule against a real checkpointable population, work through these in order.</p>
+<ul>
+<li><strong>Is there a mechanism for a redline breach that no task individually clearing Proposition 3’s crossover will relieve?</strong> That state is the expected case, since fewer than 1% of heavy tasks ever reach <script type="math/tex">t^*</script>
+. If the only eviction logic in the system is Proposition 3’s voluntary rule, with no emergency fallback wired to the actual redline signal, the system has the gap this post just fixed. It goes silent exactly when pressure is real.</li>
+<li><strong>Is the population checkpointable in the strict sense Definition 5a needs?</strong> Can accumulated state be serialized and relocated at a finite, computable cost? Or is “checkpointable” a label on a workload nobody has tested through a real eviction-and-resume cycle? If it has not been tested, treat every number in this post as conditional on infrastructure that does not exist yet.</li>
+<li><strong>If it has been tested, compute both sides of Proposition 3’s rule against your own numbers</strong> in place of this post’s illustrative GPU-hour rate and fixed overhead. Check the well-behaved-crossover condition (<script type="math/tex">c_0 > E[S_h]\cdot c_{\text{opp}}</script>
+) first, since with the wrong price ratio the crossover’s existence changes along with its timing.</li>
+<li><strong>If your measured <script type="math/tex">\alpha</script>
+ sits at or below 2, and you have imposed the hard ceiling <script type="math/tex">L</script>
+ of <a href="https://e-mindset.space/blog/no-safe-number-part3-bottleneck-moves/">Multi-Resource Capacity and the Price of Anarchy</a> as a result, re-derive before reusing this post’s crossover.</strong> Re-derive the hazard against the truncated distribution first. A single clean crossing is a property of the untruncated tail, and this post never shows it survives a cap.</li>
+<li><strong>If your relocation NIC shares PCIe lanes or a memory controller with the accelerators driving decode, check whether <script type="math/tex">\sigma</script>
+ holds steady under a synthetic <script type="math/tex">k=32</script>
+ burst</strong> before trusting <script type="math/tex">\hat{H}_{\text{mem}}(t)</script>
+‘s projection. This post models contention on the transfer link and leaves out contention that reaches back into the survivors’ generation rate.</li>
+<li><strong>Before running that rule as a standing policy, beyond a one-off decision, measure your population’s tail index</strong> with the Hill-estimator approach of <a href="https://e-mindset.space/blog/no-safe-number-part2-provisioning-window/">The Phase MAPE-K Usually Skips</a>, on the checkpointable subset specifically. This post’s open question is whether that subset inherits the heterogeneity the argument leans on or loses it. If the measured tail is lighter than <script type="math/tex">\alpha = 2.2</script>
+, treat the stability condition’s structural defense as weaker in proportion. It guarantees nothing across every duration distribution.</li>
+<li><strong>If none of this measurement has happened yet, the fallback is Blood Oath’s answer, and more than a bare “don’t evict.”</strong> This population has an escape hatch nobody has verified is safe to use. A policy nobody has checked for the failure mode a cited result proves possible is running on faith, dressed in the vocabulary of a theorem it has not earned.</li>
+</ul>
+<div class="cognitive-map-widget" data-root="Optimal Stopping at the Edge of a Limit Cycle">
+  <script type="application/json" class="cm-data">{
+  "groups": [
+    {
+      "theme": "A New Population, and a Real Cost on Eviction",
+      "c": "mint",
+      "points": [
+        "This post studies the population the non-preemptible design excluded. These tasks keep an unknown cost at admission, but their accumulated state can be relocated at a real, finite cost far below a prohibitive one.",
+        "A single eviction decision is an achievable-region tradeoff. Running on costs opportunity cost every second, and evicting costs a relocation fee. The two pull against each other like every earlier tradeoff in this series.",
+        "With numbers this series already earned, the optimal crossover sits at roughly 1,584 seconds. That is more than five times the mean heavy-task duration, and fewer than 1 percent of heavy tasks ever reach it.",
+        "At this specimen's rates, eviction is a remedy for the rare long-tail outlier and has no role against ordinary heavy-task duration."
+      ]
+    },
+    {
+      "theme": "When One Rule Isn't Enough: The Emergency Channel",
+      "c": "sky",
+      "points": [
+        "The crossover rule has no term for the pool's state. It can say evict nothing while a memory redline is breached and admission refusal cannot relieve it, because almost no running task clears the crossover on its own.",
+        "An emergency channel closes that gap with two corrections: which task to evict, and how fast the control loop may react to its own commands.",
+        "The right ranking is the opposite of the intuitive one. A fixed per-eviction overhead makes relief rate rise with the size of what gets evicted, so the rule ranks by descending accumulated state, largest first.",
+        "Checking the redline against physical headroom alone invites a cascade of needless evictions. The correct check projects headroom forward. It credits transfers already in flight and subtracts what surviving tasks will consume before the slowest of those transfers lands."
+      ]
+    },
+    {
+      "theme": "Is the New Policy Stable?",
+      "c": "peach",
+      "points": [
+        "A cited 2026 result proves that threshold-based eviction under saturated demand, for homogeneous workloads, is unstable. It converges to a self-sustaining limit cycle that can cost up to half of a fleet's throughput.",
+        "Non-preemptibility ruled that mechanism out by construction until now. This post is the first place in the series that has to check whether reintroducing eviction reopens that door.",
+        "The heavy tail that has done real work throughout this series gives a structural reason to expect better behavior. The tasks at risk of eviction are sparse and spread out in time, close to the opposite of the synchronized completions the cited instability depends on. The reason is real, and it is no proof.",
+        "A checkpointable task carries a cost the cited paper's stateless model never counts. An evicted task is owed its state back, so a limit cycle here would add a return-trip transfer that the paper's accounting has no channel for."
+      ]
+    },
+    {
+      "theme": "What's Still Unverified",
+      "c": "rose",
+      "points": [
+        "Every crossover rule in this post assumes the heavy class is one clean population. A mixture of distinct workload types can make expected remaining duration reverse direction several times and reopen the crossing more than once. This is the highest-priority open gap.",
+        "Whether the checkpointable sub-population inherits the full pool's heavy-tailed spread is an empirical question. An operator's checkpointing policy could select a narrower, more synchronized slice, and this post's numbers cannot settle which.",
+        "A real relocation fabric adds a failure shape the transfer arithmetic never shows. Its lossless-delivery mechanism has a documented production pathology, a pause-frame storm, triggered by the many-to-one pattern an emergency eviction wave creates. The result is a collapse, far worse than a graceful slowdown.",
+        "A fleet-wide coordinator cannot pick a better task to evict on a given node, since eviction only relieves the node that pays for it. Coordination could still pace evictions across nodes that share physical fabric, an unmeasured tradeoff this post leaves open."
+      ]
+    }
+  ]
+}</script>
+  <p class="cm-lede">Click a theme to branch it out and read its points. Each point shows the full path back to the root.</p>
+  <div class="cm-canvas-holder">
+    <svg class="cm-svg" viewBox="0 0 900 760" preserveAspectRatio="xMidYMid meet"></svg>
+  </div>
+  <div class="cm-deck">
+    <div class="crumb"><span class="seg current">Optimal Stopping at the Edge of a Limit Cycle</span></div>
+  </div>
+</div>
+<details>
+<summary>Read the Cognitive Map as plain text</summary>
+<p><strong>A New Population, and a Real Cost on Eviction</strong></p>
+<ol>
+<li>This post studies the population the non-preemptible design excluded. These tasks keep an unknown cost at admission, but their accumulated state can be relocated at a real, finite cost far below a prohibitive one.</li>
+<li>A single eviction decision is an achievable-region tradeoff. Running on costs opportunity cost every second, and evicting costs a relocation fee. The two pull against each other like every earlier tradeoff in this series.</li>
+<li>With numbers this series already earned, the optimal crossover sits at roughly 1,584 seconds. That is more than five times the mean heavy-task duration, and fewer than 1 percent of heavy tasks ever reach it.</li>
+<li>At this specimen’s rates, eviction is a remedy for the rare long-tail outlier and has no role against ordinary heavy-task duration.</li>
+</ol>
+<p><strong>When One Rule Isn’t Enough: The Emergency Channel</strong></p>
+<ol start="5">
+<li>The crossover rule has no term for the pool’s state. It can say evict nothing while a memory redline is breached and admission refusal cannot relieve it, because almost no running task clears the crossover on its own.</li>
+<li>An emergency channel closes that gap with two corrections: which task to evict, and how fast the control loop may react to its own commands.</li>
+<li>The right ranking is the opposite of the intuitive one. A fixed per-eviction overhead makes relief rate rise with the size of what gets evicted, so the rule ranks by descending accumulated state, largest first.</li>
+<li>Checking the redline against physical headroom alone invites a cascade of needless evictions. The correct check projects headroom forward. It credits transfers already in flight and subtracts what surviving tasks will consume before the slowest of those transfers lands.</li>
+</ol>
+<p><strong>Is the New Policy Stable?</strong></p>
+<ol start="9">
+<li>A cited 2026 result proves that threshold-based eviction under saturated demand, for homogeneous workloads, is unstable. It converges to a self-sustaining limit cycle that can cost up to half of a fleet’s throughput.</li>
+<li>Non-preemptibility ruled that mechanism out by construction until now. This post is the first place in the series that has to check whether reintroducing eviction reopens that door.</li>
+<li>The heavy tail that has done real work throughout this series gives a structural reason to expect better behavior. The tasks at risk of eviction are sparse and spread out in time, close to the opposite of the synchronized completions the cited instability depends on. The reason is real, and it is no proof.</li>
+<li>A checkpointable task carries a cost the cited paper’s stateless model never counts. An evicted task is owed its state back, so a limit cycle here would add a return-trip transfer that the paper’s accounting has no channel for.</li>
+</ol>
+<p><strong>What’s Still Unverified</strong></p>
+<ol start="13">
+<li>Every crossover rule in this post assumes the heavy class is one clean population. A mixture of distinct workload types can make expected remaining duration reverse direction several times and reopen the crossing more than once. This is the highest-priority open gap.</li>
+<li>Whether the checkpointable sub-population inherits the full pool’s heavy-tailed spread is an empirical question. An operator’s checkpointing policy could select a narrower, more synchronized slice, and this post’s numbers cannot settle which.</li>
+<li>A real relocation fabric adds a failure shape the transfer arithmetic never shows. Its lossless-delivery mechanism has a documented production pathology, a pause-frame storm, triggered by the many-to-one pattern an emergency eviction wave creates. The result is a collapse, far worse than a graceful slowdown.</li>
+<li>A fleet-wide coordinator cannot pick a better task to evict on a given node, since eviction only relieves the node that pays for it. Coordination could still pace evictions across nodes that share physical fabric, an unmeasured tradeoff this post leaves open.</li>
+</ol>
+</details>
+<hr />
+<p><sup>[1]</sup> Ao, R., Dong, J., Luo, G. &amp; Simchi-Levi, D. (2026). <em>Service-Induced Congestion in Memory-Constrained LLM Serving.</em> arXiv:2606.15555.</p>
+<p><sup>[2]</sup> NVIDIA (2021). <em>ConnectX-7 InfiniBand Adapter Card Datasheet.</em></p>
+<p><sup>[3]</sup> TrueFoundry (2024). <em>Benchmarking Llama-2-70B.</em></p>
+<p><sup>[4]</sup> Touvron, H. et al. (2023). <em>Llama 2: Open Foundation and Fine-Tuned Chat Models.</em> arXiv:2307.09288.</p>
+<p><sup>[5]</sup> Motwani, R., Phillips, S. &amp; Torng, E. (1994). <em>Nonclairvoyant scheduling.</em> Theoretical Computer Science, 130(1), 17–47.</p>
+<p><sup>[6]</sup> Kwon, W., Li, Z., Zhuang, S., Sheng, Y., Zheng, L., Yu, C.H., Gonzalez, J.E., Zhang, H. &amp; Stoica, I. (2023). <em>Efficient Memory Management for Large Language Model Serving with PagedAttention.</em> Proceedings of the 29th Symposium on Operating Systems Principles (SOSP 2023).</p>
+<p><sup>[7]</sup> Guo, C., Wu, H., Deng, Z., Soni, G., Ye, J., Padhye, J. &amp; Lipshteyn, M. (2016). <em>RDMA over Commodity Ethernet at Scale.</em> Proceedings of the 2016 ACM SIGCOMM Conference, 202–215.</p>
+
+
+
+<p class="claim-note">This post predates the claim tiers used here since <a href="https:&#x2F;&#x2F;e-mindset.space&#x2F;blog&#x2F;portable-mind-part1-requisite-variety&#x2F;">Noticing and the Cost of Not Knowing Enough</a> (Aug 2026), which mark each formal claim as a bound, a fit, an estimate or a measurement.</p>
+
+<nav class="post-chrome" aria-label="Post navigation" data-part="4" data-parts="7" data-prev="https://e-mindset.space/blog/no-safe-number-part3-bottleneck-moves/" data-next="https://e-mindset.space/blog/asymptotically-ruined-part5-square-root-routing/">
+  <div class="dim-head">
+    <span class="pc-lbl">Series</span>
+    <a class="dim-series" href="https://e-mindset.space/series/no-safe-number/">Asymptotically Ruined</a>
+    <span class="pc-lbl">Part 4 / 7</span>
+  </div>
+  <div class="dim">
+    <div class="dim-track">
+      <i class="dim-arrow dim-arrow-l" aria-hidden="true"></i><i class="dim-arrow dim-arrow-r" aria-hidden="true"></i>
+      <a class="dim-seg" href="https://e-mindset.space/blog/no-safe-number-part1-blood-oath/" title="Part 1 · The Newsvendor Problem Under a Heavy Tail" aria-label="Part 1: The Newsvendor Problem Under a Heavy Tail"><span class="dim-num">1</span><span class="dim-bar"></span></a>
+      <a class="dim-seg" href="https://e-mindset.space/blog/no-safe-number-part2-provisioning-window/" title="Part 2 · The Phase MAPE-K Usually Skips" aria-label="Part 2: The Phase MAPE-K Usually Skips"><span class="dim-num">2</span><span class="dim-bar"></span></a>
+      <a class="dim-seg" href="https://e-mindset.space/blog/no-safe-number-part3-bottleneck-moves/" title="Part 3 · Multi-Resource Capacity and the Price of Anarchy" aria-label="Part 3: Multi-Resource Capacity and the Price of Anarchy"><span class="dim-num">3</span><span class="dim-bar"></span></a>
+      <span class="dim-seg is-here" title="Part 4 · Optimal Stopping at the Edge of a Limit Cycle" aria-current="page"><span class="dim-num">4</span><span class="dim-bar"></span></span>
+      <a class="dim-seg" href="https://e-mindset.space/blog/asymptotically-ruined-part5-square-root-routing/" title="Part 5 · The Square Root That Doesn&#x27;t Cover Routing" aria-label="Part 5: The Square Root That Doesn&#x27;t Cover Routing"><span class="dim-num">5</span><span class="dim-bar"></span></a>
+      <a class="dim-seg" href="https://e-mindset.space/blog/asymptotically-ruined-part6-meta-constraint/" title="Part 6 · The Meta-Constraint This Series Never Priced" aria-label="Part 6: The Meta-Constraint This Series Never Priced"><span class="dim-num">6</span><span class="dim-bar"></span></a>
+      <a class="dim-seg" href="https://e-mindset.space/blog/asymptotically-ruined-part7-building-the-proof/" title="Part 7 · Building What Six Posts Only Proved" aria-label="Part 7: Building What Six Posts Only Proved"><span class="dim-num">7</span><span class="dim-bar"></span></a>
+    </div>
+  </div>
+  <div class="nb">
+    <a class="nb-prev" href="https://e-mindset.space/blog/no-safe-number-part3-bottleneck-moves/"><span class="pc-lbl">← Part 3</span><span class="nb-title">Multi-Resource Capacity and the Price of Anarchy</span></a>
+    <a class="nb-next" href="https://e-mindset.space/blog/asymptotically-ruined-part5-square-root-routing/"><span class="pc-lbl">Part 5 →</span><span class="nb-title">The Square Root That Doesn&#x27;t Cover Routing</span></a>
+  </div>
+</nav>
+<!--/post-chrome-->
+
+</div>
+  <footer id="site-footer">
+  <p><small>Powered by <a href="https://www.getzola.org">Zola</a></small></p>
+</footer>
+
+<script src="https://e-mindset.space/js/site.js?h=7af0d773f264"></script>
+<script defer src="https://e-mindset.space/js/cognitive-map.js?h=80b36d6ff51b"></script>
+</body>
+</html>

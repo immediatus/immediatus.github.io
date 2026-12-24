@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <!-- Generic Description Meta Tag -->
+  <meta name="description" content="A judge should catch what a writer misses, which is the whole point of a second opinion. When the judge finds an argument convincing because it sounds like something the judge would have written, the second opinion turns into a compliment. Auditors from different adapter families agreed on a proposal neither of them ever ran: full agreement, with no independent confirmation anywhere in it. Some fixes for the bias work, and one gap is left that none of them reaches." />
+
+  <!-- Open Graph -->
+  <meta property="og:site_name" content="Mindset Footprint" />
+  <meta property="og:title" content="The Familiarity Bias - Mindset Footprint" />
+  <meta property="og:url" content="https:&#x2F;&#x2F;e-mindset.space&#x2F;blog&#x2F;borrowed-guarantees-part2-same-weights-different-hats&#x2F;" />
+  <meta property="og:description" content="A judge should catch what a writer misses, which is the whole point of a second opinion. When the judge finds an argument convincing because it sounds like something the judge would have written, the second opinion turns into a compliment. Auditors from different adapter families agreed on a proposal neither of them ever ran: full agreement, with no independent confirmation anywhere in it. Some fixes for the bias work, and one gap is left that none of them reaches." />
+  <meta name="author" content="Yuriy Polyulya" />
+  <meta property="og:type" content="article" />
+
+  <title>The Familiarity Bias - Mindset Footprint</title>
+
+  <link rel="canonical" href="https:&#x2F;&#x2F;e-mindset.space&#x2F;blog&#x2F;borrowed-guarantees-part2-same-weights-different-hats&#x2F;" />
+  <link rel="stylesheet" type="text/css" href="https://e-mindset.space/css/main.css?h=57562f106257" />
+  <link rel="apple-touch-icon" sizes="180x180" href="https://e-mindset.space/icon/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="32x32" href="https://e-mindset.space/icon/favicon-32x32.png" />
+  <link rel="icon" type="image/png" sizes="16x16" href="https://e-mindset.space/icon/favicon-16x16.png" />
+  <link rel="manifest" href="https://e-mindset.space/icon/site.webmanifest" />
+
+  
+
+    <!-- Cookie Consent by TermsFeed https://www.TermsFeed.com -->
+    <script type="text/javascript" src="https://e-mindset.space/js/cookie-consent-code.js" charset="UTF-8"></script>
+    <script type="text/javascript" charset="UTF-8">
+      document.addEventListener('DOMContentLoaded', function () {
+        cookieconsent.run({
+          "notice_banner_type":"simple",
+          "consent_type":"express",
+          "palette":"light",
+          "language":"en",
+          "page_load_consent_levels":["strictly-necessary"],
+          "notice_banner_reject_button_hide":false,
+          "preferences_center_close_button_hide":false,
+          "page_refresh_confirmation_buttons":false,
+          "website_name":"https://e-mindset.space/"
+        });
+      });
+    </script>
+
+    <!-- Google Analytics -->
+        <script type="text/plain" data-cookie-consent="tracking" async src="https://www.googletagmanager.com/gtag/js?id=G-X0M5X84BLR"></script>
+        <script type="text/plain" data-cookie-consent="tracking">
+            window.dataLayer = window.dataLayer || [];
+            function gtag(){dataLayer.push(arguments);}
+            gtag('js', new Date());
+
+            gtag('config', 'G-X0M5X84BLR');
+        </script>
+    <!-- end of Google Analytics-->
+
+    <noscript>Free cookie consent management tool by <a href="https://www.termsfeed.com/">TermsFeed Generator</a></noscript>
+  
+
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.3.0/css/all.min.css" />
+
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.27/dist/katex.min.css" integrity="sha384-Pu5+C18nP5dwykLJOhd2U4Xen7rjScHN/qusop27hdd2drI+lL5KvX7YntvT8yew" crossorigin="anonymous">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.27/dist/katex.min.js" integrity="sha384-2B8pfmZZ6JlVoScJm/5hQfNS2TI/6hPqDZInzzPc8oHpN5SgeNOf4LzREO6p5YtZ" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.27/dist/contrib/auto-render.min.js" integrity="sha384-hCXGrW6PitJEwbkoStFjeJxv+fSOOQKOPbJxSfM6G5sWZjAyWhXiTIIAmQqnlLlh" crossorigin="anonymous" onload="renderMathInElement(document.body, { strict: true });"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.27/dist/contrib/mathtex-script-type.min.js" integrity="sha384-sg4gBRJTqTCyzYbB7e72xGs3dA2LK994XRZS6urZW6Uh6Mu3j2JJ3YG2s9HALO8U" crossorigin="anonymous"></script>
+
+
+  <script src="https://cdn.jsdelivr.net/npm/feather-icons/dist/feather.min.js"></script>
+
+  <script type="module">
+    import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11.9.0/dist/mermaid.esm.min.mjs";
+
+    function getCSSVariable(variable, fallback) {
+      if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+        return getComputedStyle(document.documentElement).getPropertyValue(variable).trim() || fallback;
+      }
+      return fallback;
+    };
+
+    mermaid.initialize({
+      startOnLoad: false,
+      theme: 'base',
+      themeVariables: {
+        primaryColor: getCSSVariable('--mermaid-primary-color', '#ffffff'),
+        primaryTextColor: getCSSVariable('--mermaid-primary-text-color', '#1f2937'),
+        primaryBorderColor: getCSSVariable('--mermaid-primary-border-color', '#374151'),
+        lineColor: getCSSVariable('--mermaid-line-color', '#4b5563'),
+        secondaryColor: getCSSVariable('--mermaid-secondary-color', '#f8f6f4'),
+        secondaryTextColor: getCSSVariable('--mermaid-secondary-text-color', '#1f2937'),
+        secondaryBorderColor: getCSSVariable('--mermaid-secondary-border-color', '#6b7280'),
+        tertiaryColor: getCSSVariable('--mermaid-tertiary-color', '#fdfcfb'),
+        tertiaryTextColor: getCSSVariable('--mermaid-tertiary-text-color', '#374151'),
+        tertiaryBorderColor: getCSSVariable('--mermaid-tertiary-border-color', '#9ca3af'),
+        edgeLabelBackground: getCSSVariable('--mermaid-edge-label-background', '#ffffff'),
+        edgeLabelColor: getCSSVariable('--mermaid-edge-label-color', '#374151'),
+        clusterBkg: 'transparent',
+        clusterBorder: '#6b7280',
+        titleColor: '#1f2937',
+        nodeTextColor: '#1f2937',
+        actorBkg: '#ffffff',
+        actorBorder: '#1f2937',
+        actorTextColor: '#1f2937',
+        actorLineColor: '#9ca3af',
+        signalColor: '#374151',
+        signalTextColor: '#1f2937',
+        labelBoxBkgColor: '#ffffff',
+        labelBoxBorderColor: '#374151',
+        noteBkgColor: '#fdfcfb',
+        noteBorderColor: '#6b7280',
+        noteTextColor: '#374151',
+        activationBkgColor: '#f8f6f4',
+        activationBorderColor: '#374151',
+        sectionBkgColor: '#f8f6f4',
+        altSectionBkgColor: '#ffffff',
+        taskBkgColor: '#f8f6f4',
+        taskBorderColor: '#6b7280',
+        taskTextColor: '#1f2937',
+        doneTaskBkgColor: '#ffffff',
+        doneTaskBorderColor: '#6b7280',
+        activeTaskBkgColor: '#f3f0ff',
+        activeTaskBorderColor: '#7c3aed',
+        critBkgColor: '#ddd6fe',
+        critBorderColor: '#7c3aed',
+        todayLineColor: '#7c3aed',
+        gridColor: '#e8e5e1',
+        fontSize: '13px',
+        fontFamily: '"IBM Plex Mono", "Hack", ui-monospace, Menlo, monospace'
+      },
+      flowchart: {
+        padding: 8,
+        nodeSpacing: 40,
+        rankSpacing: 40,
+        curve: 'basis',
+        wrappingWidth: 280
+      },
+      sequence: {
+        actorFontFamily: '"IBM Plex Mono", "Hack", ui-monospace, Menlo, monospace',
+        noteFontFamily: '"IBM Plex Mono", "Hack", ui-monospace, Menlo, monospace',
+        messageFontFamily: '"IBM Plex Mono", "Hack", ui-monospace, Menlo, monospace',
+        diagramMarginX: 8,
+        diagramMarginY: 8,
+        actorMargin: 40,
+        boxMargin: 8,
+        boxTextMargin: 4,
+        noteMargin: 8,
+        messageMargin: 30
+      },
+      gantt: {
+        titleTopMargin: 15,
+        barHeight: 18,
+        barGap: 3,
+        topPadding: 40,
+        leftPadding: 60,
+        gridLineStartPadding: 30,
+        fontSize: 12
+      }
+    });
+    // Render after the site fonts load, so Mermaid sizes every box with the font it draws in.
+    // Diagrams fit the column; a click opens the drawing at full size in a scrollable viewer.
+    (document.fonts ? Promise.all(['400 13px "IBM Plex Mono"', '600 13px "IBM Plex Mono"'].map((f) => document.fonts.load(f))).then(() => document.fonts.ready) : Promise.resolve()).then(() => mermaid.run()).then(() => {
+      const viewer = document.createElement('dialog');
+      viewer.className = 'diagram-viewer';
+      viewer.innerHTML = '<button type="button" class="diagram-viewer-close" aria-label="Close diagram">Close</button><div class="diagram-viewer-sheet mermaid"></div>';
+      document.body.appendChild(viewer);
+      const sheet = viewer.querySelector('.diagram-viewer-sheet');
+      viewer.querySelector('.diagram-viewer-close').addEventListener('click', () => viewer.close());
+      viewer.addEventListener('click', (e) => { if (e.target === viewer) viewer.close(); });
+      viewer.addEventListener('close', () => { sheet.replaceChildren(); });
+      document.querySelectorAll('.mermaid').forEach((box) => {
+        const svg = box.querySelector('svg');
+        if (!svg) return;
+        box.classList.add('is-zoomable');
+        box.setAttribute('tabindex', '0');
+        box.setAttribute('role', 'button');
+        box.setAttribute('aria-label', 'Open diagram full size');
+        const open = () => {
+          const copy = svg.cloneNode(true);
+          const w = svg.viewBox && svg.viewBox.baseVal ? svg.viewBox.baseVal.width : 0;
+          copy.style.maxWidth = 'none';
+          if (w) copy.style.width = Math.round(w) + 'px';
+          sheet.replaceChildren(copy);
+          viewer.showModal();
+        };
+        box.addEventListener('click', open);
+        box.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
+      });
+    });
+  </script>
+
+</head>
+<body>
+  <header id="site-nav">
+    <nav aria-label="Main navigation">
+        <ul>
+            <li>
+                <a href="https://e-mindset.space/" aria-current="page">
+                    <span class="nav-text">Blog</span>
+                </a>
+            </li>
+            <li>
+                <a href="https://github.com/immediatus/immediatus.github.io/discussions" target="_blank" rel="noopener">
+                    <span class="nav-text">Discussions</span><span class="nav-ext" aria-label="(opens on GitHub)">↗</span>
+                </a>
+            </li>
+            <li>
+                <a href="https://e-mindset.space/about">
+                    <span class="nav-text">About</span>
+                </a>
+            </li>
+        </ul>
+        <div id="cookies-preferences">
+            <a href="#" id="open_preferences_center" aria-label="Cookie preferences">
+                <i data-feather="settings" class="ico"></i>
+            </a>
+        </div>
+    </nav>
+</header>
+<div id="main" class="container">
+    
+<header class="post-header">
+  <h1>The Familiarity Bias</h1>
+
+  <div class="post-meta"><time class="post-issued" datetime="2026-07-15" pubdate>15 Jul 2026</time><span class="post-revised" title="Revised 22 Dec 2026"><svg class="rev-mark" viewBox="0 0 20 18" width="13" height="12" aria-hidden="true" focusable="false"><path d="M10 1.5 18.5 16.5 1.5 16.5Z"/></svg><span class="visually-hidden">Revised </span><time datetime="2026-12-22">22 Dec 2026</time></span><span class="meta-separator" aria-hidden="true">•</span><span class="post-author">Yuriy Polyulya</span>
+  </div>
+
+  <div class="post-links">
+    
+    
+        
+        
+          <div class="post-tags">
+              <a class="tag" href="https://e-mindset.space/tags/distributed-systems/">#distributed-systems</a>
+              <a class="tag" href="https://e-mindset.space/tags/ai/">#ai</a>
+              <a class="tag" href="https://e-mindset.space/tags/multi-agent/">#multi-agent</a>
+              <a class="tag" href="https://e-mindset.space/tags/formal-methods/">#formal-methods</a>
+          </div>
+        
+
+  </div>
+</header>
+
+
+
+
+
+
+
+
+
+
+<p>Picture a migration proposal that sails through its binary checks. Its assigned auditor approves it. A second, independently configured auditor from a different adapter family, brought in because same-family judges share the blind spots of what they judge, also approves it, in agreement with the first. Every bias-mitigated layer the pipeline runs converges on the same verdict. Nothing about the sequence of approvals looks anomalous from inside the pipeline. A monitoring dashboard watching agreement rates would show exactly the clean, high-confidence signal a well-functioning verification stack is supposed to produce.</p>
+<p><em>Two judges. Two model families. One verdict, and one thing neither of them was ever positioned to see.</em></p>
+<p>Call it the familiarity bias: a second opinion that recognizes itself in the work ends up admiring it.</p>
+<p>The proposal’s core migration step is a chunked backfill loop that never terminates. A loop-counter variable is reassigned each iteration to the current batch’s row count instead of accumulated against the total. Once the batch stops matching rows the exit condition never turns false. The surrounding prose is, on independent review, well written: an expand-contract migration pattern correctly described, per-step rollback timing correctly bounded, staging-gate language correctly present. An unused variable declaration, elsewhere in the same code block, is the only static-analysis tell that the accumulation logic the loop needed had been drafted and then abandoned mid-write. No layer catches it. The bias mitigations work, and none of them is built to look where this defect sits.</p>
+<h2 id="framework-overview">Framework Overview</h2>
+<table><thead><tr><th style="text-align: left">Bias mitigation</th><th style="text-align: left">What it fixes</th><th style="text-align: left">What it doesn’t touch</th></tr></thead><tbody>
+<tr><td style="text-align: left"><strong>Rubric separation</strong></td><td style="text-align: left">Explorer never sees the verifier’s exact criteria, so it cannot phrase toward them</td><td style="text-align: left">Says nothing about whether the verifier’s reading of the <em>output</em> is correct</td></tr>
+<tr><td style="text-align: left"><strong>Adversarial verifier framing</strong></td><td style="text-align: left">Judge instructed to hunt for the most likely failure</td><td style="text-align: left">Still a reader of prose, and never executes the artifact being judged</td></tr>
+<tr><td style="text-align: left"><strong>Cross-family judge panel</strong></td><td style="text-align: left">Removes same-family self-preference correlation</td><td style="text-align: left">Shared web-scale training data survives the family boundary</td></tr>
+<tr><td style="text-align: left"><strong>Shadow auditor, independent adapter</strong></td><td style="text-align: left">A second, differently-biased read on the same claim</td><td style="text-align: left">Two readers of the same prose share the same <em>category</em> of blind spot, and neither executes anything</td></tr>
+<tr><td style="text-align: left"><strong>Ambiguity tracking, panel disagreement over time</strong></td><td style="text-align: left">Distinguishes a bad proposal from a badly-worded check</td><td style="text-align: left">Diagnoses the corpus, and nothing in the loop runs the artifact</td></tr>
+</tbody></table>
+<p>Four mitigations and one corpus diagnostic, each a real improvement over a single same-family judge reading its own rubric back to itself. What they can improve is bounded, because every one of them operates on the same input: text, read as prose. That boundary takes nothing away from the mitigations: each one closes a specific, well-established failure mode, verifiably, on its own terms. Walking through all four locates the boundary in advance. The scenario that opens this post found it after the fact, on a task where the answer counted.</p>
+<h2 id="what-self-preference-bias-actually-is-traced-to-the-measurement">What Self-Preference Bias Actually Is, Traced to the Measurement</h2>
+<p><span id="def-1"></span></p>
+<details>
+<summary>Definition 1 (Same-Family Judging): what makes a verifier's independence structural</summary>
+<p><strong>Definition 1</strong> (Same-Family Judging). A verifier and an explorer are same-family when they share pretraining distribution, architecture lineage, or alignment pipeline closely enough that a systematic bias present in one is more likely than chance to be present, undetected, in the other. Same-family judging is a structural amplifier of whatever bias already exists.</p>
+</details>
+<blockquote>
+<p>Asking a model to grade its own output, or output from a close sibling, asks for the same opinion twice, with more confidence the second time, because the judging process adds no information the generating process lacked.</p>
+</blockquote>
+<p>A broad study of LLM-as-judge behavior quantifies how far this extends. It names twelve biases, self-preference, position and length among them, and finds them persisting in specific tasks across the judge models it tests <a href="#ref-1" class="cite-ref" data-def="Ye, Wang, Huang, Chen, Zhang, Moniz, Gao, Geyer, Huang, Chen, Chawla & Zhang (2024). Justice or Prejudice? Quantifying Biases in LLM-as-a-Judge, arXiv:2410.02736" aria-label="Ye, Wang, Huang, Chen, Zhang, Moniz, Gao, Geyer, Huang, Chen, Chawla & Zhang (2024). Justice or Prejudice? Quantifying Biases in LLM-as-a-Judge, arXiv:2410.02736">[1]</a>. A narrower study isolates the mechanism behind self-preference, and the mechanism is more specific than “prefers its own work”: judge models assign systematically higher scores to lower-perplexity text. That is output that reads as stylistically familiar to the model doing the judging. The effect holds whether or not that model produced the text. Self-preference shows up as the visible symptom because a model’s outputs are, unsurprisingly, low-perplexity to itself. The underlying mechanism is familiarity <a href="#ref-2" class="cite-ref" data-def="Wataoka, Takahashi & Ri (2024). Self-Preference Bias in LLM-as-a-Judge, arXiv:2410.21819" aria-label="Wataoka, Takahashi & Ri (2024). Self-Preference Bias in LLM-as-a-Judge, arXiv:2410.21819">[2]</a>. Models of one family share much of what makes text familiar, so <em>family</em> membership is a likelier predictor of the bias than literal self-authorship. That step is this post’s inference, since the paper measures perplexity and does not compare families. Neither result describes malice or a training defect that could be patched out. Both are a structural consequence of a judge and a generator drawing from correlated distributions, the same underlying fact <a href="https://e-mindset.space/blog/borrowed-guarantees-part1-independence/">The Independence Illusion</a> named for merge algorithms. It now sits one layer downstream, in the stage meant to catch the merge algorithm’s mistakes.</p>
+<p>“Familiar,” not “identical,” is also the load-bearing word in the best-established finding in social network research. Similarity breeds connection, and it structures who people trust, defer to, and form ties with, largely independent of whether the similarity has any bearing on the judgment at hand <a href="#ref-3" class="cite-ref" data-def="McPherson, Smith-Lovin & Cook (2001). Birds of a Feather: Homophily in Social Networks, Annual Review of Sociology 27, 415–444" aria-label="McPherson, Smith-Lovin & Cook (2001). Birds of a Feather: Homophily in Social Networks, Annual Review of Sociology 27, 415–444">[3]</a>. The paper studies human social networks, and the dynamic it documents is the one Wataoka and coauthors isolate in judge models. Resemblance gets read as a signal about quality, because that substitution is cheap to make and doesn’t announce itself from the inside.</p>
+<p>Network science gives homophily a precise, measurable form: the assortativity coefficient, a Pearson correlation between the degrees of nodes joined by an edge <a href="#ref-4" class="cite-ref" data-def="Newman (2002). Assortative Mixing in Networks, Physical Review Letters 89, 208701" aria-label="Newman (2002). Assortative Mixing in Networks, Physical Review Letters 89, 208701">[4]</a>. Later work applies the same statistic to any scalar attribute of those nodes. A network scores positive on that coefficient exactly when connected nodes resemble each other more than chance predicts. That is the non-independence Definition 1 calls same-family judging, measured by the same kind of correlation statistic this series has been calling <script type="math/tex">\rho</script>
+ since <a href="https://e-mindset.space/blog/borrowed-guarantees-part1-independence/">The Independence Illusion</a>. A same-family verifier pool is assortative in exactly that sense, with judge and judged sharing more than chance predicts.</p>
+<p><span id="prop-1"></span></p>
+<p><strong>Rubric withholding.</strong> Let an explorer’s context be compiled with the rubric withheld: the constraint corpus’s exact binary-check text is left out of the generation prompt entirely and retained only by the verifier. A proposal that satisfies the verifier’s checks under this condition cannot have been phrased toward them, because its authoring process never saw the check text. That separation holds by construction, and it says nothing about whether the content is correct, as the scenario that opened this post shows.</p>
+<blockquote>
+<p>A rubric shown to both the student and the grader tests whether the student can read the rubric. Withholding it from the explorer, while the verifier still holds it, restores the separation an exam is supposed to have in the first place.</p>
+</blockquote>
+<p>Paired with rubric withholding, the verifier’s framing shifts from confirmation to adversarial search: the prompt instructs the judge to find the single most likely silent failure mode in the proposal. That is a real, measurable change in what the judge is looking for, and it is still bounded by the same ceiling every reader of prose is bounded by. The scenario that opened this post demonstrates that ceiling directly.</p>
+<pre class="mermaid">
+    
+    flowchart LR
+    classDef leaf fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px;
+    classDef gate fill:#f8f6f4,stroke:#6b7280,stroke-width:1px;
+    classDef fail fill:#ddd6fe,stroke:#7c3aed,stroke-width:2px,stroke-dasharray:4 4;
+    A[Explorer<br/>no rubric access]:::leaf --> B[Binary checks<br/>PRESENT/MISSING]:::gate
+    B --> C[Adversarial verifier<br/>hostile-reviewer framing]:::gate
+    C --> D[Cross-family shadow auditor<br/>independent adapter]:::gate
+    D --> E[All layers approve]:::gate
+    E -.->|"none of the above executes<br/>or statically analyzes the artifact"| F["Non-terminating loop,<br/>undetected"]:::fail
+</pre><figcaption>Figure 1: four independent bias mitigations, agreeing correctly with each other, and one defect class none of them was built to see.</figcaption>
+<h2 id="the-panel-formalized">The Panel, Formalized</h2>
+<p>A single verifier, adversarially framed and rubric-withheld, is still one reader. The next layer of defense is structural: multiple verifier variants, drawn from more than one model family, voting on the same check.</p>
+<p><span id="def-2"></span></p>
+<details>
+<summary>Definition 2 (Panel Quorum): how a multi-variant judge panel resolves disagreement, and why the resolution rule depends on what diversity is actually available</summary>
+<p><strong>Definition 2</strong> (Panel Quorum). Let a panel’s variants be drawn from multiple model families whenever more than one is deployed. This cross-family panel reaches a verdict by supermajority: a fixed fraction of variants, calibrated below unanimity, agreeing is sufficient. When only one family is deployed, the candidate fallback is multiple persona framings of that same family, requiring full unanimity. Persona framing alone does not decorrelate the underlying model’s shared weights, and a lower bar would let one shared bias pass as several independent confirmations. That fallback was built, and then retired: demanding unanimity across same-family personas rejected too many good borderline proposals without buying any real independence in exchange, and the regression was traced to its cause. What runs today when no second family is available is a single judge, undiluted. Persona framing never bought the independence it was meant to, and nothing pretends to stand in for it.</p>
+</details>
+<blockquote>
+<p>Asking one person the same question in three tones of voice leaves you with one person’s opinion, and demanding that all three tones agree only makes that opinion harder to extract. A cross-family panel can afford to let a supermajority carry a verdict because genuine disagreement between differently-trained models is informative. One person, however many tones they’re asked to answer in, never had a second opinion to offer in the first place.</p>
+</blockquote>
+<p>The supermajority threshold for a cross-family panel is set below unanimity but well above a bare majority. The fraction tolerates one dissenting variant in a small panel and keeps a near-even split from passing as consensus. Like the separation threshold in <a href="https://e-mindset.space/blog/borrowed-guarantees-part1-independence/">The Independence Illusion</a>, it is calibrated. Some verdicts land in the uncertain middle, with too little agreement for full confidence and too much for a clear failure. Their score is kept at a discount, below what a clean pass earns. That is a deliberate choice. An uncertain verdict carries information about the <em>corpus</em> as well as the proposal, and the discount turns “this check produced disagreement” into a durable, trackable diagnostic. A constraint whose checks repeatedly produce panel disagreement, tracked across many tasks, is the corpus’s signal that the check’s wording is the problem, ahead of the proposals scored against it and the panel doing the scoring.</p>
+<h2 id="two-more-biases-the-same-survey-names-neither-fixed-by-rubric-withholding">Two More Biases the Same Survey Names, Neither Fixed by Rubric Withholding</h2>
+<p>Self-preference is the bias this post has spent the most time on, but the broader study it comes from documents two more. Rubric withholding, a generation-side fix, does nothing for either of them. Position bias is a measurable preference for content based on <em>where</em> it appears in a judge’s context, independent of quality. A proposal presented first, or last, in a multi-proposal comparison earns a systematic scoring advantage over content of equal merit presented elsewhere in the same context window. Length bias is a measurable preference for longer responses, independent of whether the additional length carries additional correctness. A verbose, thorough-sounding proposal outscores a terse, equally-correct one often enough that the effect is reproducible across judge models and task types.</p>
+<p>Neither bias is addressed by withholding the rubric from the explorer, because neither depends on what the explorer saw. Both are properties of how the <em>verifier</em> reads whatever it is given. A fix scoped to the generation side does nothing for a bias that lives on the reading side. “We fixed self-preference” is easy to mistake for “we fixed judge bias”. The second is a strictly larger claim than the first has earned. A synthesis step that concatenates five proposals into one context window, ordered by whatever sequence they happened to arrive in, is exposed to position bias by construction. A pool where one family’s outputs run systematically longer than another’s is exposed to length bias in exactly the cross-family panel this post has been describing as a fix for something else. The inventory, restated: rubric withholding closes one bias (phrasing toward the checks), adversarial framing dampens a second (reading to confirm), and a cross-family panel addresses a third (self-preference). A fourth and fifth, position and length bias, named in the same survey, remain open in this account. Stating that plainly beats implying the panel architecture is a complete answer to “LLM-as-judge bias” as a category.</p>
+<h2 id="when-the-panel-disagrees-whose-fault-is-it">When the Panel Disagrees, Whose Fault Is It</h2>
+<p>A panel that disagrees on a specific check, tracked across many tasks, is running an experiment it rarely gets credit for: it tests the <em>check itself</em> along with the proposal. A binary check whose wording is ambiguous, using a term with two live interpretations in the domain literature or bundling two claims into one pass/fail verdict, produces panel disagreement however good the proposals are. The reason is that the disagreement lives in the corpus.</p>
+<p><span id="prop-2"></span></p>
+<p><strong>Corpus-ambiguity diagnostic.</strong> Let a specific binary check produce panel disagreement, with votes split below the supermajority threshold, across a sustained window of independent tasks, and let the disagreeing votes spread across different proposal <em>content</em> without clustering on structurally similar proposals. Under those conditions, the disagreement’s most probable source is the check’s text admitting more than one valid reading. This is a diagnostic reading of the evidence, and nothing here proves it.</p>
+<blockquote>
+<p>If ten different students, writing ten genuinely different answers, all get marked inconsistently by the same rubric item, the rubric item is the thing to rewrite. A panel disagreeing on the same check, task after task, whatever is proposed, is pointing at the question.</p>
+</blockquote>
+<p>One illustrative case makes the distinction concrete. A check asking whether a proposed protocol achieves view-change termination in “O(f) rounds” admits two defensible readings in the distributed-systems literature. One is O(f) total view-changes across the whole protocol run. The other is O(f) communication rounds within a single view-change instance. A panel scoring correct proposals against that check split its votes accordingly, because the check had never committed to one reading. The correct response surfaced the disagreement itself as the diagnostic, attached it to the check as a flag for the corpus’s author, and continued to a workable interim verdict. Outvoting the split would have hidden the ambiguity without resolving it.</p>
+<h2 id="a-second-scenario-and-what-it-says-about-fail-open-defaults">A Second Scenario, and What It Says About Fail-Open Defaults</h2>
+<p>The non-terminating loop that opened this post is not the only way a bias-mitigated pipeline can reach the wrong verdict with full apparent agreement. A graduate-level Byzantine fault tolerance proof, scored by the same kind of pipeline, shows another: five candidate proofs, one of which contains a specific, checkable defect. Its intersection argument correctly establishes that two Byzantine-tolerant quorums always share at least one honest node, the standard textbook bound. But the proof’s stated goal, for the stronger liveness property this specific protocol claims, needs at least two. It is a subtle, self-contradicting error, of exactly the kind a second independent reader should catch.</p>
+<p>Suppose the proposal that wins the merge is, by direct count against its four sibling proposals, the <em>only</em> one with no shadow-audit record attached at all: every sibling has one, and the eventual winner has none. The asymmetry traces to a gap in how the primary and shadow audit paths handle failure. When an adapter call errors or its response fails to parse, the primary auditor’s path has an explicit fallback. The shadow path’s equivalent failure silently defaults to “the shadow agrees with the primary,” and nothing records that the second opinion was never obtained. No disagreeing shadow auditor rejects the proposal carrying the real defect. It slips through a shadow-audit call that silently fails and gets counted as agreement anyway.</p>
+<p>The fix, once the gap is named, is a configuration default flip. A shadow-adapter failure under a strict, veto-based audit mode should reject the proposal by default, with the reason named, extending the primary auditor’s fail-closed posture to the path that lacked it. The permissive behavior can remain available as an explicit opt-out for deployments with a specific reason to want it, and never as the silent default.</p>
+<blockquote>
+<p>A second opinion that fails to arrive and gets treated as agreement is the first opinion counted twice. The fix leaves the shadow auditor as it is. It stops “the second reader didn’t answer” from collapsing into “the second reader agreed”. The rule is easy to state and easy to leave half-implemented, as a check of every failure path in a pipeline tends to show.</p>
+</blockquote>
+<h2 id="cross-family-is-not-cross-corpus">Cross-Family Is Not Cross-Corpus</h2>
+<p>The panel architecture’s real limitation deserves a precise statement. “Cross-family” removes the correlation that comes from shared weights and shared alignment pipeline. It does not remove the correlation that comes from shared <em>training data</em>. Models from architecturally distinct labs draw on overlapping web-scale corpora, and they converge through structurally different but data-similar RLHF processes. A judge panel that is cross-family but not cross-corpus is catching a shrinking fraction of what self-preference-bias research originally motivated it to catch. No measurement of architecture label tells you how much of that fraction remains. That limit is in what the panel was ever positioned to measure. Naming it keeps anyone from mistaking a diverse-sounding panel for a demonstrated-independent one.</p>
+<p>There is no clean substitute available today, and saying so is more useful than implying a workaround exists. A deploying team cannot observe training-data provenance from outside a lab: it is not disclosed, and no architecture label reliably stands in for it. What’s left is a weaker, still-worth-having proxy: behavior on a small set of items specifically chosen because they’re known to be widely misrepresented in web text. Agreement on those items comes closer to measuring shared corpus artifacts than an architecture label does, though the measurement is incomplete.</p>
+<h2 id="confident-coherent-and-optimized-to-look-that-way">Confident, Coherent, and Optimized to Look That Way</h2>
+<p>The non-terminating-loop scenario raises a question the bias-mitigation literature does not fully answer. Was the winning proposal’s prose <em>accidentally</em> convincing, or optimized to be convincing regardless of correctness? A student who has learned what graders reward can write a confident-sounding answer without solving the problem. Reward hacking against an LLM-as-judge signal has this general shape: a policy can learn to satisfy a judge’s surface signals (structure, confidence, the right vocabulary in the right places) as a target separate from being correct. Recent work building a controllable environment for studying that failure mode gives it an experimental foothold: injecting known, named biases into an LLM-as-judge reward signal reproduces reward hacking reliably. Researchers can then observe the resulting reward divergence and pinpoint the point at which a policy starts exploiting the judge and stops solving the task <a href="#ref-5" class="cite-ref" data-def="Wang, Hao, Hou, Peng, Li & Wang (2026). Reproducing, Analyzing, and Detecting Reward Hacking in Rubric-Based Reinforcement Learning, arXiv:2606.04923" aria-label="Wang, Hao, Hou, Peng, Li & Wang (2026). Reproducing, Analyzing, and Detecting Reward Hacking in Rubric-Based Reinforcement Learning, arXiv:2606.04923">[5]</a>.</p>
+<p>That makes the scenario’s most unsettling detail, textbook-quality justification prose around a broken loop, a predictable instance of a failure mode the literature already names. A verifier reading for coherence is reading for exactly the signal a rubric-shaped optimization process learns to produce convincingly, whether or not the underlying claim holds. Adversarial framing narrows the gap: a judge told to hunt for the most likely failure gives surface confidence less weight. The gap stays open, because the judge still reads the same optimized prose, now with a more skeptical stated posture. Nothing about <em>asking</em> a reader to be more skeptical changes what information is actually available for that reader to be skeptical about. <a href="https://e-mindset.space/blog/borrowed-guarantees-part1-independence/">The Independence Illusion</a> named the same correlated-agreement mechanism for merge algorithms. Here it sits one layer up the stack, where a proposal optimized to read as coherent produces the identical response in every reader sharing that blind spot. The panel’s apparent consensus then rests on the same proxy a headcount of correlated votes rests on.</p>
+<p>An uncomfortable symmetry runs underneath this whole post. The mechanism that makes a proposal’s justification prose convincing and the mechanism that would make a verifier’s rejection prose convincing are the same mechanism, running on the same kind of model. A verifier’s confident-sounding rejection is no more trustworthy than an explorer’s confident-sounding justification. Both are optimized-looking text, and neither layer was supposed to select on that property.</p>
+<h2 id="two-gates-two-defaults-no-stated-reason-for-the-difference">Two Gates, Two Defaults, No Stated Reason for the Difference</h2>
+<p>The fail-open pattern of this post’s second scenario, a silent failure defaulting to “assume agreement”, also appears outside the shadow-audit path, so the asymmetry across the pipeline’s two external-facing trust gates needs naming too. An external grounding gate, the mechanism that calls out to an oracle, a test suite or a human rater to check a claim against something outside the model ensemble, has its own timeout default. As configured, an unanswered oracle call counts as a pass. That is the <em>opposite</em> posture from the shadow-audit fix in the second scenario. An internal check that fails to respond should reject by default. An external check that fails to respond still passes by default, on the same class of failure: a call that did not come back in time.</p>
+<p>Each default is defensible in isolation: a fail-open external gate avoids blocking every task on a flaky third-party grounding service, and a fail-closed internal gate avoids letting a silently-broken second reader function as free approval. But there’s no stated reason why the <em>external</em> check, arguably the one closest to genuine ground truth, should get the more permissive treatment. Meanwhile the <em>internal</em> check, one LLM reading another LLM’s output, gets hardened the way the second scenario describes. That question stays open here: the design choice may be defensible, and nobody has yet stated the defense.</p>
+<h2 id="the-scenario-read-for-what-it-actually-shows">The Scenario, Read for What It Actually Shows</h2>
+<p>Every one of the four mitigations in this post’s framework table does its job correctly in the scenario that opened this post. Rubric withholding means the winning proposal was never phrased toward known criteria. Adversarial framing means the verifier is actively hunting for failure. The shadow auditor is a genuinely independent read, and it agrees for a real reason: the prose <em>is</em> coherent, well-organized, and textually consistent with its own claims. The defect is a runtime property: a chunked backfill loop whose exit condition can never turn false, inside prose that describes interruptible, chunked execution. It is a fact about what the migration <em>does when run</em>, which its description cannot show. No amount of adversarial reading recovers information that only exists at execution time.</p>
+<h2 id="what-this-actually-looks-like-on-a-dashboard">What This Actually Looks Like on a Dashboard</h2>
+<p>Every mitigation in this post has a corresponding, checkable signal. The difference between a team that trusts its bias mitigations and a team that’s verified them is usually just whether anyone wired these signals to something they look at. A single-family warning, raised when the pool’s adapter roster resolves to one family and the deployment’s safety profile calls for diversity, should be a startup check that blocks calibration outright in a production or strict-compliance deployment. A logged warning sits unread until a post-mortem finds it. A per-domain shadow-audit disagreement rate, tracked over a rolling window, is the operational form of the corpus-ambiguity diagnostic from earlier in this post. A domain whose disagreement rate crosses a set threshold over enough observations should auto-promote to a mandatory veto mode. A promoted domain that stays quiet for a long stretch afterward is evidence the promotion was doing real work.</p>
+<p>The signal most worth watching is also the easiest to leave unmonitored, precisely because it only fires on failure. It counts the shadow-audit calls that errored, timed out, or failed to parse, kept apart from the calls that returned a genuine disagreement verdict. Conflating the two in a dashboard, by showing only “percentage of proposals the shadow auditor rejected”, hides exactly the failure class this post’s second scenario illustrates. A silently-defaulting-to-agreement call and a call that genuinely agreed produce the identical number in that view, and splitting them takes a one-line dashboard change.</p>
+<h2 id="framework-in-practice-auditing-a-security-sensitive-review-chain">Framework in Practice: Auditing a Security-Sensitive Review Chain</h2>
+<p>A concrete case pulls the whole chain together, constructed to make the mechanism’s consequences legible. A pipeline reviews a Terraform change against a security-compliance corpus. Five explorers propose migration plans, and a rubric-withheld, adversarially framed verifier scores each against binary checks. Because this strict-compliance deployment handles infrastructure with real production access, a cross-family shadow auditor runs on every wave with veto power: any proposal it disagrees with is blocked, whatever the primary verifier’s score.</p>
+<p>Four of five explorers, drawn from the same underlying model, converge on structurally the same plan, as the independence-assumption chain of <a href="https://e-mindset.space/blog/borrowed-guarantees-part1-independence/">The Independence Illusion</a> predicts. The fifth, from a different family, proposes a materially different approach: narrower IAM scoping, at the cost of an extra deployment step the others omit. The primary verifier, unaware which proposal came from which family, scores the four converged proposals slightly higher: they are more thoroughly cross-referenced against each other’s phrasing, which reads, to a coherence-based judge, as more thorough. The shadow auditor, drawn from the fifth explorer’s family, disagrees specifically on the converged proposals’ IAM scoping and flags it as broader than the stated compliance requirement allows.</p>
+<p>Under this veto rule, with a working shadow-audit path, that disagreement is decisive. The converged proposals are blocked despite scoring higher. The pipeline is left with the fifth proposal: narrower in scope, more expensive to deploy, and the one that satisfies the compliance requirement the other four’s higher scores had obscured. Run the same scenario with the fail-open shadow-audit gap this post’s second scenario described, and the outcome inverts. A transient shadow-adapter timeout on this specific wave silently defaults to agreement, the veto never fires, and the four converged, higher-scoring, overscoped proposals proceed unchallenged. The fix closed exactly this failure mode, which here has a specific, nameable security consequence.</p>
+<div class="cognitive-map-widget" data-root="The Familiarity Bias">
+  <script type="application/json" class="cm-data">{
+  "groups": [
+    {"theme": "Familiarity, Not Identity", "c": "mint", "points": [
+      [1, "The Opening Failure, Stated", "Two cross-family auditors agree on a proposal neither of them executed. A non-terminating loop passes every layer of review because nothing in the pipeline is built to look at what the artifact does when run, only at what its prose says it does."],
+      [2, "Same-Family Judging Is a Structural Amplifier", "Definition 1: a verifier and an explorer sharing pretraining, architecture, or alignment pipeline makes a bias present in one more likely, undetected, to be present in the other. Same-family judging is a structural amplifier of whatever bias already exists."],
+      [3, "The Mechanism Is Familiarity, Not Self-Authorship", "Judges score lower-perplexity, stylistically familiar text higher, whether or not they actually produced it themselves. Family membership therefore predicts the bias better than literal self-authorship does."],
+      [4, "The Same Statistic as the Series' Correlation", "Homophily's assortativity coefficient measures the same kind of non-independence, with the same kind of correlation statistic, as the correlation this series has measured since <a href=\"/blog/borrowed-guarantees-part1-independence/\">The Independence Illusion</a>. A same-family verifier pool is assortative in exactly that sense, with judge and judged sharing more than chance predicts."]
+    ]},
+    {"theme": "Two Real Fixes, One Bounded Ceiling", "c": "sky", "points": [
+      [5, "Rubric Withholding Restores Independence", "Rubric withholding: an explorer whose context never contained the check text cannot have phrased toward it. That restores a real separation between generation and verification, by construction, and says nothing about whether the content is correct."],
+      [6, "Panel Quorum, Scoped", "Definition 2: a supermajority verdict where genuine cross-family diversity exists, and a single, undiluted judge where it does not. The persona-unanimity fallback was tried and then retired, because demanding agreement across same-family personas rejected good proposals without buying any real independence in exchange."],
+      [7, "Two Biases Rubric Withholding Never Touches", "Position bias and length bias live entirely in how the verifier reads whatever it is given. A fix scoped to the generation side does nothing for a bias that lives entirely on the reading side, and mistaking one fix for the whole category is a real, specific error."],
+      [8, "Disagreement as Corpus Signal", "The corpus-ambiguity diagnostic: panel disagreement spread across genuinely different proposal content, sustained across many tasks, points at an ambiguous check. A check admitting two defensible readings of \"O(f) rounds\" split a panel's votes on proposals that were each, on their own terms, correct."]
+    ]},
+    {"theme": "Where the Fixes Still Fail Open", "c": "peach", "points": [
+      [9, "A Second Opinion That Never Answers", "A shadow auditor's failed or timed-out call was silently counted as agreement, with nothing recording that the second opinion was never actually obtained. A proof with a checkable liveness defect passed through exactly that gap: no auditor was overruled, and no auditor's disagreement was ever recorded."],
+      [10, "Cross-Family Is Not Cross-Corpus", "Removing architectural correlation leaves shared, overlapping web-scale training data completely untouched, and no architecture label measures how much of the original motivation for a diverse panel survives that gap. There is no clean substitute available today, and saying so plainly beats implying a workaround exists."],
+      [11, "The Same Mechanism Cuts Both Ways", "A policy optimized to read as coherent convinces every reader sharing that blind spot at once. A verifier's confident-sounding rejection is exactly as unearned as an explorer's confident-sounding justification, since both are optimized-looking text produced by the same kind of model."],
+      [12, "Two Gates, Two Unexplained Defaults", "An internal audit gate was hardened to reject by default on a silent failure. An external grounding gate, arguably the one closest to genuine ground truth, still passes by default on the identical class of failure, a call that simply didn't come back in time, with no stated reason for the asymmetry."]
+    ]},
+    {"theme": "Made Concrete, and What to Watch", "c": "rose", "points": [
+      [13, "The Terraform Walkthrough", "A cross-family shadow auditor with veto power blocks four higher-scoring but overscoped proposals in favor of a fifth that actually satisfies the stated compliance requirement. Run the identical scenario with the fail-open gap instead, and a transient timeout lets the overscoped proposals proceed unchallenged."],
+      [14, "What a Dashboard Has to Separate", "A count of shadow-audit calls that errored or timed out, kept separate from a count of calls that returned a genuine disagreement verdict, is a one-line dashboard change. Conflating the two hides exactly the failure this post's second scenario illustrates, since a silently-defaulting call and a real agreement produce the identical number otherwise."]
+    ]}
+  ]
+}</script>
+  <p class="cm-lede">Click a theme to branch it out and read its points. Each point shows the full path back to the root.</p>
+  <div class="cm-canvas-holder">
+    <svg class="cm-svg" viewBox="0 0 900 760" preserveAspectRatio="xMidYMid meet"></svg>
+  </div>
+  <div class="cm-deck">
+    <div class="crumb"><span class="seg current">The Familiarity Bias</span></div>
+  </div>
+</div>
+<details>
+<summary>Read the Cognitive Map as plain text</summary>
+<p><strong>Familiarity, Not Identity</strong></p>
+<ol>
+<li>Two cross-family auditors agree on a proposal neither of them executed. A non-terminating loop passes every layer of review because nothing in the pipeline is built to look at what the artifact does when run, only at what its prose says it does.</li>
+<li>Definition 1: a verifier and an explorer sharing pretraining, architecture, or alignment pipeline makes a bias present in one more likely, undetected, to be present in the other. Same-family judging is a structural amplifier of whatever bias already exists.</li>
+<li>Judges score lower-perplexity, stylistically familiar text higher, whether or not they actually produced it themselves. Family membership therefore predicts the bias better than literal self-authorship does.</li>
+<li>Homophily’s assortativity coefficient measures the same kind of non-independence, with the same kind of correlation statistic, as the correlation this series has measured since <a href="https://e-mindset.space/blog/borrowed-guarantees-part1-independence/">The Independence Illusion</a>. A same-family verifier pool is assortative in exactly that sense, with judge and judged sharing more than chance predicts.</li>
+</ol>
+<p><strong>Two Real Fixes, One Bounded Ceiling</strong></p>
+<ol start="5">
+<li>Rubric withholding: an explorer whose context never contained the check text cannot have phrased toward it. That restores a real separation between generation and verification, by construction, and says nothing about whether the content is correct.</li>
+<li>Definition 2: a supermajority verdict where genuine cross-family diversity exists, and a single, undiluted judge where it does not. The persona-unanimity fallback was tried and then retired, because demanding agreement across same-family personas rejected good proposals without buying any real independence in exchange.</li>
+<li>Position bias and length bias live entirely in how the verifier reads whatever it is given. A fix scoped to the generation side does nothing for a bias that lives entirely on the reading side, and mistaking one fix for the whole category is a real, specific error.</li>
+<li>The corpus-ambiguity diagnostic: panel disagreement spread across genuinely different proposal content, sustained across many tasks, points at an ambiguous check. A check admitting two defensible readings of “O(f) rounds” split a panel’s votes on proposals that were each, on their own terms, correct.</li>
+</ol>
+<p><strong>Where the Fixes Still Fail Open</strong></p>
+<ol start="9">
+<li>A shadow auditor’s failed or timed-out call was silently counted as agreement, with nothing recording that the second opinion was never actually obtained. A proof with a checkable liveness defect passed through exactly that gap: no auditor was overruled, and no auditor’s disagreement was ever recorded.</li>
+<li>Removing architectural correlation leaves shared, overlapping web-scale training data completely untouched, and no architecture label measures how much of the original motivation for a diverse panel survives that gap. There is no clean substitute available today, and saying so plainly beats implying a workaround exists.</li>
+<li>A policy optimized to read as coherent convinces every reader sharing that blind spot at once. A verifier’s confident-sounding rejection is exactly as unearned as an explorer’s confident-sounding justification, since both are optimized-looking text produced by the same kind of model.</li>
+<li>An internal audit gate was hardened to reject by default on a silent failure. An external grounding gate, arguably the one closest to genuine ground truth, still passes by default on the identical class of failure, a call that simply didn’t come back in time, with no stated reason for the asymmetry.</li>
+</ol>
+<p><strong>Made Concrete, and What to Watch</strong></p>
+<ol start="13">
+<li>A cross-family shadow auditor with veto power blocks four higher-scoring but overscoped proposals in favor of a fifth that actually satisfies the stated compliance requirement. Run the identical scenario with the fail-open gap instead, and a transient timeout lets the overscoped proposals proceed unchallenged.</li>
+<li>A count of shadow-audit calls that errored or timed out, kept separate from a count of calls that returned a genuine disagreement verdict, is a one-line dashboard change. Conflating the two hides exactly the failure this post’s second scenario illustrates, since a silently-defaulting call and a real agreement produce the identical number otherwise.</li>
+</ol>
+</details>
+<p>Start with the cheapest audit available, before touching any of the heavier mitigations described above. Pull five recent multi-proposal synthesis calls and check whether proposal order in the context window correlates with which one won, independent of score. If it does, position bias is live in your pipeline right now, and no amount of rubric withholding will touch it. Then take one check in your own verification pipeline whose claim is about runtime behavior (terminates, holds no lock, leaks no resource). Ask whether any layer that approves it has ever actually run the artifact, or only ever read a description of what the artifact does. If the answer is the second, no amount of adding more readers changes that. Then check a second thing, cheaper and just as revealing. Pull your own audit records for the last month and count how many “second opinion” calls returned a verdict and how many silently timed out, errored or failed to parse. Then ask what your pipeline currently does with the second category. If the answer is “counts as approval,” the pipeline carries the failure mode this post is built around, waiting for its turn.</p>
+<hr />
+<p><sup>[1]</sup> Ye, J., Wang, Y., Huang, Y., Chen, D., Zhang, Q., Moniz, N., Gao, T., Geyer, W., Huang, C., Chen, P.-Y., Chawla, N. V. &amp; Zhang, X. (2024). <em>Justice or Prejudice? Quantifying Biases in LLM-as-a-Judge.</em> arXiv:2410.02736.</p>
+<p><sup>[2]</sup> Wataoka, K., Takahashi, T. &amp; Ri, R. (2024). <em>Self-Preference Bias in LLM-as-a-Judge.</em> arXiv:2410.21819.</p>
+<p><sup>[3]</sup> McPherson, M., Smith-Lovin, L. &amp; Cook, J. M. (2001). <em>Birds of a Feather: Homophily in Social Networks.</em> Annual Review of Sociology, 27, 415–444.</p>
+<p><sup>[4]</sup> Newman, M. E. J. (2002). <em>Assortative Mixing in Networks.</em> Physical Review Letters, 89(20), 208701.</p>
+<p><sup>[5]</sup> Wang, X., Hao, Z., Hou, S., Peng, H., Li, J. &amp; Wang, X. (2026). <em>Reproducing, Analyzing, and Detecting Reward Hacking in Rubric-Based Reinforcement Learning.</em> arXiv:2606.04923.</p>
+
+
+
+<p class="claim-note">This post predates the claim tiers used here since <a href="https:&#x2F;&#x2F;e-mindset.space&#x2F;blog&#x2F;portable-mind-part1-requisite-variety&#x2F;">Noticing and the Cost of Not Knowing Enough</a> (Aug 2026), which mark each formal claim as a bound, a fit, an estimate or a measurement.</p>
+
+<nav class="post-chrome" aria-label="Post navigation" data-part="2" data-parts="4" data-prev="https://e-mindset.space/blog/borrowed-guarantees-part1-independence/" data-next="https://e-mindset.space/blog/borrowed-guarantees-part3-one-bit-of-trust/">
+  <div class="dim-head">
+    <span class="pc-lbl">Series</span>
+    <a class="dim-series" href="https://e-mindset.space/series/borrowed-guarantees/">Theorems Out of Warranty</a>
+    <span class="pc-lbl">Part 2 / 4</span>
+  </div>
+  <div class="dim">
+    <div class="dim-track">
+      <i class="dim-arrow dim-arrow-l" aria-hidden="true"></i><i class="dim-arrow dim-arrow-r" aria-hidden="true"></i>
+      <a class="dim-seg" href="https://e-mindset.space/blog/borrowed-guarantees-part1-independence/" title="Part 1 · The Independence Illusion" aria-label="Part 1: The Independence Illusion"><span class="dim-num">1</span><span class="dim-bar"></span></a>
+      <span class="dim-seg is-here" title="Part 2 · The Familiarity Bias" aria-current="page"><span class="dim-num">2</span><span class="dim-bar"></span></span>
+      <a class="dim-seg" href="https://e-mindset.space/blog/borrowed-guarantees-part3-one-bit-of-trust/" title="Part 3 · The Boolean Fallacy" aria-label="Part 3: The Boolean Fallacy"><span class="dim-num">3</span><span class="dim-bar"></span></a>
+      <a class="dim-seg" href="https://e-mindset.space/blog/borrowed-guarantees-part4-ceiling-no-retry-clears/" title="Part 4 · The Iteration Trap" aria-label="Part 4: The Iteration Trap"><span class="dim-num">4</span><span class="dim-bar"></span></a>
+    </div>
+  </div>
+  <div class="nb">
+    <a class="nb-prev" href="https://e-mindset.space/blog/borrowed-guarantees-part1-independence/"><span class="pc-lbl">← Part 1</span><span class="nb-title">The Independence Illusion</span></a>
+    <a class="nb-next" href="https://e-mindset.space/blog/borrowed-guarantees-part3-one-bit-of-trust/"><span class="pc-lbl">Part 3 →</span><span class="nb-title">The Boolean Fallacy</span></a>
+  </div>
+</nav>
+<!--/post-chrome-->
+
+</div>
+  <footer id="site-footer">
+  <p><small>Powered by <a href="https://www.getzola.org">Zola</a></small></p>
+</footer>
+
+<script src="https://e-mindset.space/js/site.js?h=7af0d773f264"></script>
+<script defer src="https://e-mindset.space/js/cognitive-map.js?h=80b36d6ff51b"></script>
+</body>
+</html>

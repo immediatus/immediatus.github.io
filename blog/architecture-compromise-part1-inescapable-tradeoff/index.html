@@ -1,0 +1,1005 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <!-- Generic Description Meta Tag -->
+  <meta name="description" content="CAP, FLP, SNOW and HAT are proofs, a stronger thing than engineering constraints. Each one clears a corner of the design space before the first line of code: operating points no implementation can reach, trade-offs no optimization can dissolve. What the proofs leave is the achievable region, the positions that actually exist, and its Pareto frontier, where every real engineering decision lives. Each theorem extracts a tax, and from any position three movements remain: toward the frontier, along it, or expanding it." />
+
+  <!-- Open Graph -->
+  <meta property="og:site_name" content="Mindset Footprint" />
+  <meta property="og:title" content="The Impossibility Tax — How Formal Proofs Clear the Design Space Before You Start - Mindset Footprint" />
+  <meta property="og:url" content="https:&#x2F;&#x2F;e-mindset.space&#x2F;blog&#x2F;architecture-compromise-part1-inescapable-tradeoff&#x2F;" />
+  <meta property="og:description" content="CAP, FLP, SNOW and HAT are proofs, a stronger thing than engineering constraints. Each one clears a corner of the design space before the first line of code: operating points no implementation can reach, trade-offs no optimization can dissolve. What the proofs leave is the achievable region, the positions that actually exist, and its Pareto frontier, where every real engineering decision lives. Each theorem extracts a tax, and from any position three movements remain: toward the frontier, along it, or expanding it." />
+  <meta name="author" content="Yuriy Polyulya" />
+  <meta property="og:type" content="article" />
+
+  <title>The Impossibility Tax — How Formal Proofs Clear the Design Space Before You Start - Mindset Footprint</title>
+
+  <link rel="canonical" href="https:&#x2F;&#x2F;e-mindset.space&#x2F;blog&#x2F;architecture-compromise-part1-inescapable-tradeoff&#x2F;" />
+  <link rel="stylesheet" type="text/css" href="https://e-mindset.space/css/main.css?h=57562f106257" />
+  <link rel="apple-touch-icon" sizes="180x180" href="https://e-mindset.space/icon/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="32x32" href="https://e-mindset.space/icon/favicon-32x32.png" />
+  <link rel="icon" type="image/png" sizes="16x16" href="https://e-mindset.space/icon/favicon-16x16.png" />
+  <link rel="manifest" href="https://e-mindset.space/icon/site.webmanifest" />
+
+  
+
+    <!-- Cookie Consent by TermsFeed https://www.TermsFeed.com -->
+    <script type="text/javascript" src="https://e-mindset.space/js/cookie-consent-code.js" charset="UTF-8"></script>
+    <script type="text/javascript" charset="UTF-8">
+      document.addEventListener('DOMContentLoaded', function () {
+        cookieconsent.run({
+          "notice_banner_type":"simple",
+          "consent_type":"express",
+          "palette":"light",
+          "language":"en",
+          "page_load_consent_levels":["strictly-necessary"],
+          "notice_banner_reject_button_hide":false,
+          "preferences_center_close_button_hide":false,
+          "page_refresh_confirmation_buttons":false,
+          "website_name":"https://e-mindset.space/"
+        });
+      });
+    </script>
+
+    <!-- Google Analytics -->
+        <script type="text/plain" data-cookie-consent="tracking" async src="https://www.googletagmanager.com/gtag/js?id=G-X0M5X84BLR"></script>
+        <script type="text/plain" data-cookie-consent="tracking">
+            window.dataLayer = window.dataLayer || [];
+            function gtag(){dataLayer.push(arguments);}
+            gtag('js', new Date());
+
+            gtag('config', 'G-X0M5X84BLR');
+        </script>
+    <!-- end of Google Analytics-->
+
+    <noscript>Free cookie consent management tool by <a href="https://www.termsfeed.com/">TermsFeed Generator</a></noscript>
+  
+
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.3.0/css/all.min.css" />
+
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.27/dist/katex.min.css" integrity="sha384-Pu5+C18nP5dwykLJOhd2U4Xen7rjScHN/qusop27hdd2drI+lL5KvX7YntvT8yew" crossorigin="anonymous">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.27/dist/katex.min.js" integrity="sha384-2B8pfmZZ6JlVoScJm/5hQfNS2TI/6hPqDZInzzPc8oHpN5SgeNOf4LzREO6p5YtZ" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.27/dist/contrib/auto-render.min.js" integrity="sha384-hCXGrW6PitJEwbkoStFjeJxv+fSOOQKOPbJxSfM6G5sWZjAyWhXiTIIAmQqnlLlh" crossorigin="anonymous" onload="renderMathInElement(document.body, { strict: true });"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.27/dist/contrib/mathtex-script-type.min.js" integrity="sha384-sg4gBRJTqTCyzYbB7e72xGs3dA2LK994XRZS6urZW6Uh6Mu3j2JJ3YG2s9HALO8U" crossorigin="anonymous"></script>
+
+
+  <script src="https://cdn.jsdelivr.net/npm/feather-icons/dist/feather.min.js"></script>
+
+  <script type="module">
+    import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11.9.0/dist/mermaid.esm.min.mjs";
+
+    function getCSSVariable(variable, fallback) {
+      if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+        return getComputedStyle(document.documentElement).getPropertyValue(variable).trim() || fallback;
+      }
+      return fallback;
+    };
+
+    mermaid.initialize({
+      startOnLoad: false,
+      theme: 'base',
+      themeVariables: {
+        primaryColor: getCSSVariable('--mermaid-primary-color', '#ffffff'),
+        primaryTextColor: getCSSVariable('--mermaid-primary-text-color', '#1f2937'),
+        primaryBorderColor: getCSSVariable('--mermaid-primary-border-color', '#374151'),
+        lineColor: getCSSVariable('--mermaid-line-color', '#4b5563'),
+        secondaryColor: getCSSVariable('--mermaid-secondary-color', '#f8f6f4'),
+        secondaryTextColor: getCSSVariable('--mermaid-secondary-text-color', '#1f2937'),
+        secondaryBorderColor: getCSSVariable('--mermaid-secondary-border-color', '#6b7280'),
+        tertiaryColor: getCSSVariable('--mermaid-tertiary-color', '#fdfcfb'),
+        tertiaryTextColor: getCSSVariable('--mermaid-tertiary-text-color', '#374151'),
+        tertiaryBorderColor: getCSSVariable('--mermaid-tertiary-border-color', '#9ca3af'),
+        edgeLabelBackground: getCSSVariable('--mermaid-edge-label-background', '#ffffff'),
+        edgeLabelColor: getCSSVariable('--mermaid-edge-label-color', '#374151'),
+        clusterBkg: 'transparent',
+        clusterBorder: '#6b7280',
+        titleColor: '#1f2937',
+        nodeTextColor: '#1f2937',
+        actorBkg: '#ffffff',
+        actorBorder: '#1f2937',
+        actorTextColor: '#1f2937',
+        actorLineColor: '#9ca3af',
+        signalColor: '#374151',
+        signalTextColor: '#1f2937',
+        labelBoxBkgColor: '#ffffff',
+        labelBoxBorderColor: '#374151',
+        noteBkgColor: '#fdfcfb',
+        noteBorderColor: '#6b7280',
+        noteTextColor: '#374151',
+        activationBkgColor: '#f8f6f4',
+        activationBorderColor: '#374151',
+        sectionBkgColor: '#f8f6f4',
+        altSectionBkgColor: '#ffffff',
+        taskBkgColor: '#f8f6f4',
+        taskBorderColor: '#6b7280',
+        taskTextColor: '#1f2937',
+        doneTaskBkgColor: '#ffffff',
+        doneTaskBorderColor: '#6b7280',
+        activeTaskBkgColor: '#f3f0ff',
+        activeTaskBorderColor: '#7c3aed',
+        critBkgColor: '#ddd6fe',
+        critBorderColor: '#7c3aed',
+        todayLineColor: '#7c3aed',
+        gridColor: '#e8e5e1',
+        fontSize: '13px',
+        fontFamily: '"IBM Plex Mono", "Hack", ui-monospace, Menlo, monospace'
+      },
+      flowchart: {
+        padding: 8,
+        nodeSpacing: 40,
+        rankSpacing: 40,
+        curve: 'basis',
+        wrappingWidth: 280
+      },
+      sequence: {
+        actorFontFamily: '"IBM Plex Mono", "Hack", ui-monospace, Menlo, monospace',
+        noteFontFamily: '"IBM Plex Mono", "Hack", ui-monospace, Menlo, monospace',
+        messageFontFamily: '"IBM Plex Mono", "Hack", ui-monospace, Menlo, monospace',
+        diagramMarginX: 8,
+        diagramMarginY: 8,
+        actorMargin: 40,
+        boxMargin: 8,
+        boxTextMargin: 4,
+        noteMargin: 8,
+        messageMargin: 30
+      },
+      gantt: {
+        titleTopMargin: 15,
+        barHeight: 18,
+        barGap: 3,
+        topPadding: 40,
+        leftPadding: 60,
+        gridLineStartPadding: 30,
+        fontSize: 12
+      }
+    });
+    // Render after the site fonts load, so Mermaid sizes every box with the font it draws in.
+    // Diagrams fit the column; a click opens the drawing at full size in a scrollable viewer.
+    (document.fonts ? Promise.all(['400 13px "IBM Plex Mono"', '600 13px "IBM Plex Mono"'].map((f) => document.fonts.load(f))).then(() => document.fonts.ready) : Promise.resolve()).then(() => mermaid.run()).then(() => {
+      const viewer = document.createElement('dialog');
+      viewer.className = 'diagram-viewer';
+      viewer.innerHTML = '<button type="button" class="diagram-viewer-close" aria-label="Close diagram">Close</button><div class="diagram-viewer-sheet mermaid"></div>';
+      document.body.appendChild(viewer);
+      const sheet = viewer.querySelector('.diagram-viewer-sheet');
+      viewer.querySelector('.diagram-viewer-close').addEventListener('click', () => viewer.close());
+      viewer.addEventListener('click', (e) => { if (e.target === viewer) viewer.close(); });
+      viewer.addEventListener('close', () => { sheet.replaceChildren(); });
+      document.querySelectorAll('.mermaid').forEach((box) => {
+        const svg = box.querySelector('svg');
+        if (!svg) return;
+        box.classList.add('is-zoomable');
+        box.setAttribute('tabindex', '0');
+        box.setAttribute('role', 'button');
+        box.setAttribute('aria-label', 'Open diagram full size');
+        const open = () => {
+          const copy = svg.cloneNode(true);
+          const w = svg.viewBox && svg.viewBox.baseVal ? svg.viewBox.baseVal.width : 0;
+          copy.style.maxWidth = 'none';
+          if (w) copy.style.width = Math.round(w) + 'px';
+          sheet.replaceChildren(copy);
+          viewer.showModal();
+        };
+        box.addEventListener('click', open);
+        box.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
+      });
+    });
+  </script>
+
+</head>
+<body>
+  <header id="site-nav">
+    <nav aria-label="Main navigation">
+        <ul>
+            <li>
+                <a href="https://e-mindset.space/" aria-current="page">
+                    <span class="nav-text">Blog</span>
+                </a>
+            </li>
+            <li>
+                <a href="https://github.com/immediatus/immediatus.github.io/discussions" target="_blank" rel="noopener">
+                    <span class="nav-text">Discussions</span><span class="nav-ext" aria-label="(opens on GitHub)">↗</span>
+                </a>
+            </li>
+            <li>
+                <a href="https://e-mindset.space/about">
+                    <span class="nav-text">About</span>
+                </a>
+            </li>
+        </ul>
+        <div id="cookies-preferences">
+            <a href="#" id="open_preferences_center" aria-label="Cookie preferences">
+                <i data-feather="settings" class="ico"></i>
+            </a>
+        </div>
+    </nav>
+</header>
+<div id="main" class="container">
+    
+<header class="post-header">
+  <h1>The Impossibility Tax — How Formal Proofs Clear the Design Space Before You Start</h1>
+
+  <div class="post-meta"><time class="post-issued" datetime="2026-03-14" pubdate>14 Mar 2026</time><span class="post-revised" title="Revised 22 Dec 2026"><svg class="rev-mark" viewBox="0 0 20 18" width="13" height="12" aria-hidden="true" focusable="false"><path d="M10 1.5 18.5 16.5 1.5 16.5Z"/></svg><span class="visually-hidden">Revised </span><time datetime="2026-12-22">22 Dec 2026</time></span><span class="meta-separator" aria-hidden="true">•</span><span class="post-author">Yuriy Polyulya</span>
+  </div>
+
+  <div class="post-links">
+    
+    
+        
+        
+          <div class="post-tags">
+              <a class="tag" href="https://e-mindset.space/tags/distributed-systems/">#distributed-systems</a>
+              <a class="tag" href="https://e-mindset.space/tags/trade-offs/">#trade-offs</a>
+              <a class="tag" href="https://e-mindset.space/tags/formal-methods/">#formal-methods</a>
+          </div>
+        
+
+  </div>
+</header>
+
+
+
+
+
+
+  <div class="statement-container info">
+    <strong class="big">🛈 Info:</strong>
+    <p>This series is self-contained. Each post defines the vocabulary it uses, so no prior posts are required. The target reader works with distributed systems at the level where production incidents have exposed the gap between what an architecture is supposed to do and what it does under load, partition, or drift. The mathematics carries weight: each formula either produces a number you can extract from a load test, or states a boundary you cannot cross by any engineering means. If you have never hit a theorem in production, this series will help you recognize when you are about to.</p>
+
+  </div>
+
+
+
+
+
+<hr />
+<h2 id="the-design-space-problem">The Design Space Problem</h2>
+<p>Every distributed system confronts the same structural question: what can this architecture actually achieve? The folklore answer, “pick 2 of 3”, is wrong, because the theorem behind it offers no menu. When the network splits, a system either accepts stale reads or refuses requests <a href="#ref-1" class="cite-ref" data-def="Brewer (2012). CAP Twelve Years Later: How the 'Rules' Have Changed" aria-label="Brewer (2012). CAP Twelve Years Later: How the 'Rules' Have Changed">[1]</a>. The slogan also has no vocabulary for anything between the extremes, and this post supplies one.</p>
+<p><strong>The specimen is a multi-region rate limiter.</strong> A platform team needs to enforce a global API quota across US-East and EU-West. The product requirement is three sentences. Admit the first 1,000 requests of each minute, counted globally, and refuse the rest. Answer every increment request within 50ms. Keep enforcing during network incidents. The round trip between the two regions takes 100ms.</p>
+<p>The team picked a database from a vendor page that promised “globally distributed,” “multi-region active-active,” and “zero operational overhead,” and deployed it with the default settings: eventual consistency with asynchronous cross-region replication. Three weeks after launch, a BGP re-route cut the trans-Atlantic path for 90 seconds. Both regions kept admitting requests against their local counters, each up to the full quota, and the global rate peaked at 1,847 requests per minute. No alert fired. The overrun surfaced in the next day’s billing reconciliation.</p>
+<p>The database did what it promised. Eventual consistency means accepting writes on both sides of a partition and converging afterwards, and the first sentence of the requirement forbids exactly that. No setting of that database, or of any other, satisfies all three sentences. A partition test in staging would have shown the problem before launch: split the cluster in two, drive load at both halves, and compare the total with the quota.</p>
+<p>Nobody in the selection meeting asked which sentence the defaults gave up. The theorems in this post are the vocabulary for asking. The rate limiter returns after each of them, because each of the team’s next fixes ran into the next theorem.</p>
+<p><strong>Proofs and physics set different kinds of limit.</strong> A proof excludes a combination of properties under a stated model. Hardware and the speed of light make other combinations expensive, and those limits move with a better network or a larger budget. The difference decides what a team can do about the limit. An expensive operating point can be bought. An excluded one can only be reached by changing the goal or the model, and every hour spent optimizing toward it is lost. This post calls the set of operating points a theorem removes its <strong>exclusion zone</strong>.</p>
+<hr />
+<h2 id="framework-overview">Framework Overview</h2>
+<p>The <a href="#def-1" class="defined-term" data-def="The set of operating points a system can reach given its architecture, protocol choices, and network model" aria-label="The set of operating points a system can reach given its architecture, protocol choices, and network model">achievable region</a> is the set of operating points an architecture can reach. The <a href="#def-2" class="defined-term" data-def="The boundary of the achievable region where improving one objective requires degrading another, so no feasible point dominates any point on this boundary" aria-label="The boundary of the achievable region where improving one objective requires degrading another, so no feasible point dominates any point on this boundary">Pareto frontier</a> is the part of its boundary where improving one property costs another. Four proofs cut pieces out of the region: <a href="https://en.wikipedia.org/wiki/CAP_theorem" class="defined-term" data-def="CAP Theorem: while a network partition lasts, a replicated read-write register cannot be both linearizable and available" aria-label="CAP Theorem: while a network partition lasts, a replicated read-write register cannot be both linearizable and available">CAP</a>, <a href="https://dl.acm.org/doi/10.1145/3149.214121" class="defined-term" data-def="Fischer-Lynch-Paterson: the impossibility result proving no deterministic consensus protocol can guarantee termination in a purely asynchronous model" aria-label="Fischer-Lynch-Paterson: the impossibility result proving no deterministic consensus protocol can guarantee termination in a purely asynchronous model">FLP</a>, <a href="https://e-mindset.space/blog/architecture-compromise-part1-inescapable-tradeoff/#prop-4" class="defined-term" data-def="SNOW Theorem (Lu et al. 2016): no read-only transaction algorithm can simultaneously achieve Strict serializability, Non-blocking execution, One-round-trip latency, and Write-compatibility with concurrent transactions" aria-label="SNOW Theorem (Lu et al. 2016): no read-only transaction algorithm can simultaneously achieve Strict serializability, Non-blocking execution, One-round-trip latency, and Write-compatibility with concurrent transactions">SNOW</a> and <a href="https://www.vldb.org/pvldb/vol7/p181-bailis.pdf" class="defined-term" data-def="Highly Available Transactions: a class of transactions that provide availability guarantees while sacrificing strict isolation" aria-label="Highly Available Transactions: a class of transactions that provide availability guarantees while sacrificing strict isolation">HAT</a>. Two descriptive models, harvest/yield and <a href="#def-5" class="defined-term" data-def="If Partitioned: choose Availability or Consistency. Else (normal operation): choose Latency or Consistency" aria-label="If Partitioned: choose Availability or Consistency. Else (normal operation): choose Latency or Consistency">PACELC</a>, cover what the proofs leave open, and the gray failure model describes how the region shrinks when links are neither up nor down.</p>
+<table><thead><tr><th style="text-align: left">Concept</th><th style="text-align: left">What it establishes</th><th style="text-align: left">How to locate your system</th></tr></thead><tbody>
+<tr><td style="text-align: left"><strong>CAP</strong></td><td style="text-align: left">During a partition, linearizable reads and full availability cannot both hold</td><td style="text-align: left">Inject a partition in staging. Stale reads mean the system chose availability. Refused requests mean it chose consistency</td></tr>
+<tr><td style="text-align: left"><strong>Harvest and yield</strong></td><td style="text-align: left">Under faults, a fixed budget is split between complete answers and answered requests</td><td style="text-align: left">Measure both from the client. Server logs miss the requests whose clients gave up</td></tr>
+<tr><td style="text-align: left"><strong>PACELC</strong></td><td style="text-align: left">The latency/consistency trade-off is paid on every request, with or without a fault</td><td style="text-align: left">Run two staging load tests at the same offered load, one with synchronous and one with asynchronous replication, and compare P99 write latency and stale reads</td></tr>
+<tr><td style="text-align: left"><strong>FLP</strong></td><td style="text-align: left">If even one process can crash, deterministic consensus cannot guarantee an answer without a timing assumption</td><td style="text-align: left">Write down the message delay your election timeout assumes</td></tr>
+<tr><td style="text-align: left"><strong>SNOW</strong></td><td style="text-align: left">A read-only transaction gives up at least one of four properties</td><td style="text-align: left">Name the one your reads give up</td></tr>
+<tr><td style="text-align: left"><strong>HAT</strong></td><td style="text-align: left">Guarantees above causal consistency need coordination across a partition for transactions that write</td><td style="text-align: left">List the operations whose correctness depends on a global view</td></tr>
+<tr><td style="text-align: left"><strong>Gray failure</strong></td><td style="text-align: left">Reachability is a probability, and the achievable region contracts as it falls</td><td style="text-align: left">Compare the health endpoint with the timing of heartbeats and replication</td></tr>
+</tbody></table>
+<p>Definitions 1–9 and Propositions 1–5 belong to this post, and the numbering continues through the series.</p>
+<p><strong>Three symbols recur across all six posts in this series.</strong> <script type="math/tex">\Omega</script>
+ is the achievable region, <script type="math/tex">\mathcal{F}</script>
+ is its Pareto frontier, and <script type="math/tex">\mathbf{T}</script>
+ is the cumulative tax vector: all the coordination costs an operating point pays. The vector has a physics, a logical, a stochastic, a reality and a governance component. Taxes contract <script type="math/tex">\mathcal{F}</script>
+ inward, and architecture changes expand it outward. This post covers only the corners that no payment reaches.</p>
+<hr />
+<h2 id="the-achievable-region">The Achievable Region</h2>
+<p><span id="def-1"></span></p>
+<p>The achievable region is every combination of consistency, availability, latency and throughput that a system can reach given its architecture and deployment environment. Its shape is set by the architecture and bounded by the impossibility theorems, so changing the architecture changes the region.</p>
+<details>
+<summary>Definition 1. Achievable Region: the set of operating points reachable from a given architecture under its physical and logical constraints</summary>
+<p><strong>Axiom:</strong> Definition 1: Achievable Region</p>
+<p><strong>Formal Constraint:</strong> Given a system configuration <script type="math/tex">\Sigma</script>
+ and network model <script type="math/tex">\mathcal{N}</script>
+, the achievable region is the set of all objective vectors reachable by feasible operating configurations: protocol parameters, replication factors, and timeout values compatible with <script type="math/tex">\Sigma</script>
+ and <script type="math/tex">\mathcal{N}</script>
+.</p>
+<script type="math/tex;mode=display">\Omega(\Sigma, \mathcal{N}) = \left\{ \mathbf{f}(x) = (f_1(x), \ldots, f_m(x)) \;\middle|\; x \in \mathcal{X}(\Sigma, \mathcal{N}) \right\}</script>
+<p><strong>Engineering Translation:</strong> The achievable region is your architecture’s performance envelope. Changing the protocol or topology changes the region’s shape. No tuning of configuration parameters reaches points outside it.</p>
+</details>
+<p>Four axes recur in this post, and a load test or a fault test can measure each of them. Write latency <script type="math/tex">l</script>
+ is in milliseconds and lower is better. Consistency level <script type="math/tex">c</script>
+ is an index from 1 to 6, defined in <a href="#def-6" class="defined-term" data-def="Position in the formal partial order from strict serializability to eventual consistency, where each step down trades a coordination round for reduced latency or metadata overhead" aria-label="Position in the formal partial order from strict serializability to eventual consistency, where each step down trades a coordination round for reduced latency or metadata overhead">Definition 6</a>. Availability <script type="math/tex">a</script>
+ is the fraction of requests answered correctly during a partition. Throughput <script type="math/tex">t</script>
+ is in operations per second. The <strong>ideal point</strong> <script type="math/tex">(l = 0,\; c = 6,\; a = 1,\; t = \infty)</script>
+ lies outside every achievable region.</p>
+<p>For the rate limiter, the consistency axis has a natural unit. Counter drift <script type="math/tex">d</script>
+ is the number of requests admitted beyond the quota before the regions agree again. The product requirement asks for <script type="math/tex">d = 0</script>
+, <script type="math/tex">l \leq 50</script>
+ms and <script type="math/tex">a = 1</script>
+ at the same time.</p>
+<p><span id="def-2"></span></p>
+<p>A system on the Pareto frontier faces a genuine trade-off on every axis. A system in the interior can still improve one property without paying for it with another.</p>
+<details>
+<summary>Definition 2. Pareto Frontier: the boundary where every improvement on one axis requires a measurable cost on another</summary>
+<p><strong>Axiom:</strong> Definition 2: Pareto Frontier</p>
+<p><strong>Formal Constraint:</strong> The Pareto frontier is the set of all operating points in the achievable region where no feasible configuration dominates, that is, is at least as good on every objective and strictly better on at least one. Every objective is oriented so that smaller is better, so <script type="math/tex">\mathbf{f}(x) \preceq \mathbf{f}(x^*)</script>
+ reads “<script type="math/tex">x</script>
+ is at least as good as <script type="math/tex">x^*</script>
+ on every axis”.</p>
+<script type="math/tex;mode=display">\mathcal{F} = \left\{ \mathbf{f}(x^*) \in \Omega \;\middle|\; \nexists\, x \in \mathcal{X} : \mathbf{f}(x) \preceq \mathbf{f}(x^*),\; \mathbf{f}(x) \neq \mathbf{f}(x^*) \right\}</script>
+<p><strong>Assumption:</strong> This definition treats <script type="math/tex">\mathcal{F}</script>
+ as a fixed surface, with deterministic latency and a constant coherency coefficient <script type="math/tex">\kappa</script>
+ (the cost, per pair of nodes, of keeping them in agreement). In a live deployment both vary with load, neighbors and network conditions, so <script type="math/tex">\mathcal{F}</script>
+ is a ribbon with real width.</p>
+<p><strong>Engineering Translation:</strong> A system in the interior of <script type="math/tex">\Omega</script>
+ has free improvements available: you can gain latency, throughput, or consistency without trading anything. A system on <script type="math/tex">\mathcal{F}</script>
+ does not: every gain requires a corresponding loss, and that trade-off must be made deliberately.</p>
+</details>
+<p>Two habits follow from that ribbon. Keep the operating point a deliberate margin inside the frontier, so that a garbage collection pause or a burst of retransmits does not push it over. Set capacity ceilings from the high end of the measured range of <script type="math/tex">\kappa</script>
+, because the frontier itself moves when coordination becomes more expensive.</p>
+<hr />
+<h2 id="cap-the-excluded-corner">CAP: The Excluded Corner</h2>
+<p>Brewer’s 2000 conjecture was formalized by Gilbert and Lynch in 2002 <a href="#ref-2" class="cite-ref" data-def="Gilbert & Lynch (2002). Brewer's Conjecture and the Feasibility of Consistent, Available, Partition-Tolerant Web Services" aria-label="Gilbert & Lynch (2002). Brewer's Conjecture and the Feasibility of Consistent, Available, Partition-Tolerant Web Services">[2]</a>, and Brewer himself corrected its popular reading in 2012 <a href="#ref-1" class="cite-ref" data-def="Brewer (2012). CAP Twelve Years Later: How the 'Rules' Have Changed" aria-label="Brewer (2012). CAP Twelve Years Later: How the 'Rules' Have Changed">[1]</a>. The actual result is narrower than “pick 2 of 3” and more useful.</p>
+<p><span id="prop-1"></span></p>
+<p><strong>Proposition 1</strong> (<a href="https://en.wikipedia.org/wiki/CAP_theorem" class="defined-term" data-def="CAP Theorem: while a network partition lasts, a replicated read-write register cannot be both linearizable and available" aria-label="CAP Theorem: while a network partition lasts, a replicated read-write register cannot be both linearizable and available">CAP</a> Boundary Condition, Gilbert-Lynch 2002). <em>In the asynchronous network model, no algorithm implementing a read-write register can simultaneously guarantee all three of the following:</em></p>
+<p><em>(C) Linearizability: every read returns the value of the most recent completed write</em></p>
+<p><em>(A) Availability: every request to a non-failing node receives a response</em></p>
+<p><em>(P) Partition tolerance: the system continues to operate correctly despite arbitrary message loss between nodes</em></p>
+<p><em>C and A are binary here: linearizability either holds or it does not, and a response either arrives in finite time or it does not. The theorem excludes their combination during a partition. It does not rule out a system that gives up a little of either.</em></p>
+<details>
+<summary>Proof sketch. CAP (Gilbert-Lynch 2002): why simultaneous consistency, availability, and partition tolerance is provably unreachable</summary>
+<p><strong>Axiom:</strong> Proposition 1: CAP Boundary Condition (Gilbert-Lynch 2002)</p>
+<p><strong>Formal Constraint:</strong> In the asynchronous model, no read-write register replicated across two partitioned nodes can be simultaneously consistent and available. A client writes <script type="math/tex">v</script>
+ to <script type="math/tex">G_1</script>
+. All messages between <script type="math/tex">G_1</script>
+ and <script type="math/tex">G_2</script>
+ are lost. <script type="math/tex">G_2</script>
+ must respond (availability) but cannot return <script type="math/tex">v</script>
+ (partition prevents delivery), which violates linearizability. The contradiction removes the combination <script type="math/tex">C = 1</script>
+, <script type="math/tex">A = 1</script>
+ during a partition from the achievable region. <a href="#ref-2" class="cite-ref" data-def="Gilbert & Lynch (2002). Brewer's Conjecture and the Feasibility of Consistent, Available, Partition-Tolerant Web Services" aria-label="Gilbert & Lynch (2002). Brewer's Conjecture and the Feasibility of Consistent, Available, Partition-Tolerant Web Services">[2]</a></p>
+<p><strong>Engineering Translation:</strong> During a partition your system must choose: serve stale data or refuse to serve. There is no third option. A system whose designers did not choose still does one of the two, whichever its defaults select.</p>
+</details>
+<p>Four corrections to the folk version matter for engineering:</p>
+<ol>
+<li>
+<p><strong>Partition tolerance is mandatory.</strong> Partitions happen in every real network: between datacenters, between racks, between a node and its disk. The choice is between consistency and availability <em>during</em> a partition.</p>
+</li>
+<li>
+<p><strong>The properties are binary, and real systems are graded.</strong> Operating points such as “99% of the data, for 99.9% of requests” need different quantities, which the next section defines.</p>
+</li>
+<li>
+<p><strong>The choice is per operation and per data item.</strong> A single database can serve user profiles with eventual consistency and payments with linearizability. Labeling the whole system CP or AP is a simplification.</p>
+</li>
+<li>
+<p><strong>Timing assumptions do not lift the exclusion.</strong> Gilbert and Lynch prove the same result for partially synchronous networks in which messages can be lost. Paxos and Raft rely on timing bounds and still take a side: the half without a majority stops answering.</p>
+</li>
+</ol>
+<pre class="mermaid">
+    
+    flowchart LR
+    PERFECT["Excluded: C=1 and A=1<br/>during a partition"]:::warn
+    FRONTIER["Pareto Frontier"]:::root
+    CP["CP region<br/>Spanner, CockroachDB<br/>Strong consistency"]:::leaf
+    AP["AP region<br/>Cassandra, DynamoDB<br/>High availability"]:::leaf
+    INTERIOR["Interior<br/>free improvement available"]:::ok
+
+    PERFECT -.->|"excluded"| FRONTIER
+    FRONTIER --- CP
+    FRONTIER --- AP
+    INTERIOR -->|"improve toward frontier"| FRONTIER
+
+    classDef root fill:#f8f6f4,stroke:#6b7280,stroke-width:1px;
+    classDef leaf fill:#f8f6f4,stroke:#6b7280,stroke-width:1px;
+    classDef ok fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px;
+    classDef warn fill:#ddd6fe,stroke:#7c3aed,stroke-width:2px,stroke-dasharray: 4 4;
+</pre>
+<p>Spanner and CockroachDB keep strong consistency and refuse some requests during a partition. Cassandra and DynamoDB, with their default settings, answer every request and may answer with old data. In the four-axis space, fixing <script type="math/tex">c</script>
+ and <script type="math/tex">a</script>
+ at their best values leaves latency and throughput free, so the theorem removes a whole face. No amount of extra latency or surrendered throughput buys that combination back while the partition lasts.</p>
+<p><strong>The rate limiter as a counter that is exact and always available.</strong> During the 90-second re-route, a request arrives at US-East. The counter can contact EU-West first, and then it waits until the partition heals and misses the 50ms <a href="https://en.wikipedia.org/wiki/Service-level_agreement" class="defined-term" data-def="Service-Level Agreement: a contractual commitment specifying availability, latency, and error-rate thresholds" aria-label="Service-Level Agreement: a contractual commitment specifying availability, latency, and error-rate thresholds">SLA</a>. It can admit the request on its local count and respond in 2ms, and then EU-West does not know about it. The defaults chose the second path. Splitting the quota in advance, 500 requests for each region, looks like a third path, and it only moves the error: nothing is over-admitted, but a busy region refuses traffic while the other still has quota left.</p>
+<p>The team had no limit on the drift and no written partition stance. One staging test supplies both. Inject a 60-second partition between the regions and measure how far <script type="math/tex">d</script>
+ grows before the counters converge. Record the number in the <a href="https://adr.github.io/" class="defined-term" data-def="Architecture Decision Record: a structured document capturing a significant architectural choice, its context, and its trade-offs" aria-label="Architecture Decision Record: a structured document capturing a significant architectural choice, its context, and its trade-offs">ADR</a> before the system ships.</p>
+<hr />
+<h2 id="harvest-and-yield-the-operational-framing">Harvest and Yield: The Operational Framing</h2>
+<p>CAP classifies systems. It does not help anyone design the degradation. Fox and Brewer’s 1999 model <a href="#ref-3" class="cite-ref" data-def="Fox & Brewer (1999). Harvest, Yield, and Scalable Tolerant Systems" aria-label="Fox & Brewer (1999). Harvest, Yield, and Scalable Tolerant Systems">[3]</a> does, with two continuous quantities that describe how a system degrades under faults. Harvest measures how complete the answers are, and yield measures how many requests get one.</p>
+<p><span id="def-3"></span></p>
+<details>
+<summary>Definition 3. Harvest: the completeness fraction of a single response, from empty to complete</summary>
+<p><strong>Axiom:</strong> Definition 3: Harvest</p>
+<p><strong>Formal Constraint:</strong> The <a href="#def-3" class="defined-term" data-def="Fraction of complete data returned in a response: harvest = data_in_response / complete_data, ranging from 0 to 1" aria-label="Fraction of complete data returned in a response: harvest = data_in_response / complete_data, ranging from 0 to 1">harvest</a> of a response is the fraction of complete data it contains:</p>
+<script type="math/tex;mode=display">h = \frac{\text{data in response}}{\text{complete data}} \in [0, 1]</script>
+<p><script type="math/tex">h = 1</script>
+: full response, no degradation. <script type="math/tex">h = 0</script>
+: empty payload (timeout or null). The value is continuous and independently observable per request.</p>
+<p><strong>Engineering Translation:</strong> A search returning 80 of 100 relevant documents has <script type="math/tex">h = 0.80</script>
+: the system degraded without failing. Harvest is observable from the client by comparing against a known-complete reference under identical queries. Server logs cannot report it reliably.</p>
+</details>
+<p><span id="def-4"></span></p>
+<details>
+<summary>Definition 4. Yield: the fraction of requests successfully served under partial failure</summary>
+<p><strong>Axiom:</strong> Definition 4: Yield</p>
+<p><strong>Formal Constraint:</strong> The <a href="#def-4" class="defined-term" data-def="Fraction of requests successfully completed: yield = requests_completed / requests_attempted, ranging from 0 to 1" aria-label="Fraction of requests successfully completed: yield = requests_completed / requests_attempted, ranging from 0 to 1">yield</a> of a system is the fraction of requests it successfully completes:</p>
+<script type="math/tex;mode=display">y = \frac{\text{requests completed}}{\text{requests attempted}} \in [0, 1]</script>
+<p><script type="math/tex">y = 1</script>
+: all requests answered within SLA. <script type="math/tex">y = 0</script>
+: fully unavailable. Harvest and yield are independent: a system under partition may maintain <script type="math/tex">y = 1</script>
+ by returning partial results (<script type="math/tex">h < 1</script>
+), or maintain <script type="math/tex">h = 1</script>
+ by rejecting unserviceable requests (<script type="math/tex">y < 1</script>
+).</p>
+<p><strong>Engineering Translation:</strong> The operating point on the <script type="math/tex">h \times y</script>
+ envelope is a design decision. Serve partial data to all users, or complete data to fewer users, and configure the policy before the first incident.</p>
+</details>
+<p>Measure yield from the client side. A response that arrives after the client has timed out and retried still counts as a success in the server’s log, so under load the log overstates yield.</p>
+<p>Together the two quantities turn the CAP choice into a continuous one. A stale answer can be treated as a harvest loss, since it misses the newest writes. Choosing availability during a partition means holding <script type="math/tex">y = 1</script>
+ and accepting <script type="math/tex">h < 1</script>
+. Choosing consistency means holding <script type="math/tex">h = 1</script>
+ and accepting <script type="math/tex">y < 1</script>
+.</p>
+<p><span id="prop-2"></span></p>
+<details>
+<summary>Harvest-yield envelope: the maximum joint completeness-availability product under k simultaneous node failures</summary>
+<p><strong>Axiom:</strong> Harvest-Yield Operating Envelope, a bound that follows from Definitions 3 and 4 under equipartition</p>
+<p><strong>Formal Constraint:</strong> Define an <em>equipartitioned</em> system as one where each of the <script type="math/tex">n</script>
+ shards holds exactly <script type="math/tex">1/n</script>
+ of the total data and receives exactly <script type="math/tex">1/n</script>
+ of the request traffic under nominal load. Let <script type="math/tex">h</script>
+ be the mean harvest of the answered requests. Under <script type="math/tex">k</script>
+ simultaneous node failures, the achievable <script type="math/tex">(h, y)</script>
+ region satisfies:</p>
+<script type="math/tex;mode=display">h \cdot y \leq \frac{n - k}{n}</script>
+<p>Pure harvest reduction reaches the bound at <script type="math/tex">h = (n-k)/n,\; y = 1</script>
+. When each request touches a single shard, pure yield reduction reaches it at <script type="math/tex">h = 1,\; y = (n-k)/n</script>
+.</p>
+<p><strong>Engineering Translation:</strong> <script type="math/tex">k</script>
+ failures give a budget of <script type="math/tex">(n-k)/n</script>
+ to allocate between data completeness and request success rate. A 100-shard cluster losing 5 shards has 0.95 to spend: 95% data to all users, or 100% data to 95% of users. Without a configured policy, the split is whatever the timeouts and retry defaults happen to produce.</p>
+</details>
+<details>
+<summary>Derivation. Harvest-yield envelope: why the joint product of completeness and availability is bounded by the surviving node fraction</summary>
+<p><strong>Axiom:</strong> Harvest-Yield Operating Envelope</p>
+<p><strong>Formal Constraint:</strong> Yield is the fraction of requests answered, and mean harvest is the fraction of the requested data that those answers contain. For requests of equal size, the product <script type="math/tex">h \cdot y</script>
+ is therefore the fraction of all requested data that was delivered. Under equipartition, the surviving shards hold exactly <script type="math/tex">(n-k)/n</script>
+ of the requested data, and nothing else can be delivered.</p>
+<p><strong>Engineering Translation:</strong> Fan-out makes yield reduction worse than the bound suggests. A search that must touch all 100 shards and insists on complete answers has <script type="math/tex">y = 0</script>
+ as soon as one shard fails. Wide queries should degrade through harvest.</p>
+</details>
+<p><strong>Skew breaks the equal-shard assumption on both axes.</strong> Let <script type="math/tex">P_i</script>
+ be the fraction of the data on shard <script type="math/tex">i</script>
+ and <script type="math/tex">q_i</script>
+ the fraction of requests that go to it. Losing that shard drops harvest to <script type="math/tex">1 - P_i</script>
+ or yield to <script type="math/tex">1 - q_i</script>
+, whatever the cluster size. On a 1,000-node cluster the formula predicts a loss of 0.1%. If the hottest shard holds 30% of the data, harvest falls to 0.70, and if it receives 40% of the traffic, yield falls to 0.60. Popular keys make such shards common, so measure the largest <script type="math/tex">P_i</script>
+ and <script type="math/tex">q_i</script>
+ under the real key distribution before promising any degradation budget.</p>
+<pre class="mermaid">
+    
+    flowchart LR
+    START["k=5 failures, n=100 shards<br/>budget = 0.95"]:::root
+    HARVEST["Reduce harvest<br/>h=0.95, y=1.0<br/>partial data to all users"]:::ok
+    MIX["Mixed reduction<br/>h=0.974, y=0.975<br/>h*y approx 0.95"]:::branch
+    YIELD["Reduce yield<br/>h=1.0, y=0.95<br/>complete data, fewer users"]:::warn
+
+    START --> HARVEST
+    START --> MIX
+    START --> YIELD
+
+    classDef root fill:#f8f6f4,stroke:#6b7280,stroke-width:1px;
+    classDef branch fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px;
+    classDef ok fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px;
+    classDef warn fill:#ddd6fe,stroke:#7c3aed,stroke-width:2px,stroke-dasharray: 4 4;
+</pre>
+<p><strong>The two directions differ in stability.</strong> Yield reduction fails requests, and failed requests are retried. If a failed request is retried with probability <script type="math/tex">\rho</script>
+, the offered load grows from <script type="math/tex">\lambda</script>
+ to about <script type="math/tex">\lambda / (1 - \rho(1-y))</script>
+. When that extra load causes further failures, yield falls below the envelope and stays there, even after the failed nodes return. This is a <em>metastable failure</em> <a href="#ref-4" class="cite-ref" data-def="Bronson et al. (2021). Metastable Failures in Distributed Systems" aria-label="Bronson et al. (2021). Metastable Failures in Distributed Systems">[4]</a>: the retries now sustain the state that the node failures started. Leaving it takes a circuit breaker or load shedding that drains the retries first.</p>
+<p>Harvest reduction is calmer, because the requests succeed and nothing retries automatically. It still has a feedback loop, a weaker one. People who see a dashboard with missing metrics refresh it by hand, and a deep enough cut in harvest can multiply load that way. A cache at the edge that serves the same partial result for 30–60 seconds absorbs the refreshes. A team that has to choose one default should reduce harvest first and keep yield reduction for operations where a partial answer is wrong, with a circuit breaker already in place.</p>
+<p>What harvest and yield leave open is the cost of consistency on the days when nothing has failed.</p>
+<hr />
+<h2 id="pacelc-the-hidden-continuous-tax">PACELC: The Hidden Continuous Tax</h2>
+<p>Partitions are rare, and CAP says nothing about the rest of the time. During normal operation the trade-off is between latency and consistency, and every request pays it.</p>
+<p>Partition length decides the CAP half of the choice. A study of failures in production datacenters found that most link failures were resolved within five minutes, the exception being links between datacenters, which took longer to repair <a href="#ref-5" class="cite-ref" data-def="Gill, Jain & Nagappan (2011). Understanding Network Failures in Data Centers: Measurement, Analysis, and Implications" aria-label="Gill, Jain & Nagappan (2011). Understanding Network Failures in Data Centers: Measurement, Analysis, and Implications">[5]</a>. For a typical short fault, a few minutes of refused writes and a few minutes of divergent state may cost about the same. The long faults decide the question: refused writes become an outage, and divergence accumulates until it is expensive to reconcile. A system that spans two regions, like the rate limiter, depends on exactly the links with the longest repairs.</p>
+<p><span id="def-5"></span></p>
+<details>
+<summary>Definition 5. PACELC Classification: trade-off stance under partition (Availability vs. Consistency) and under normal operation (Latency vs. Consistency), extending CAP to cover the daily latency cost on every request</summary>
+<p><strong>Axiom:</strong> Definition 5: PACELC Classification</p>
+<p><strong>Formal Constraint:</strong> The <a href="#def-5" class="defined-term" data-def="System classification under partition (choose Availability or Consistency) and under normal operation (choose Latency or Consistency)" aria-label="System classification under partition (choose Availability or Consistency) and under normal operation (choose Latency or Consistency)">PACELC classification</a> of a distributed system describes its trade-off stance in two regimes <a href="#ref-6" class="cite-ref" data-def="Abadi (2012). Consistency Tradeoffs in Modern Distributed Database System Design" aria-label="Abadi (2012). Consistency Tradeoffs in Modern Distributed Database System Design">[6]</a>:</p>
+<p><em>If Partition (P): choose Availability (A) or Consistency (C).</em>
+<em>Else (E) during normal operation: choose Latency (L) or Consistency (C).</em></p>
+<p>A system that chooses availability during partition and latency during normal operation is classified PA/EL. One that chooses consistency in both regimes is PC/EC. A linearizable write to a three-node Raft cluster needs at least one round-trip to a quorum before it is acknowledged, however healthy the network is. Representative system classifications, by default configuration:</p>
+<table><thead><tr><th style="text-align: left">System</th><th style="text-align: left">Partition Behavior</th><th style="text-align: left">Normal Behavior</th><th style="text-align: left">Classification</th></tr></thead><tbody>
+<tr><td style="text-align: left">Cassandra</td><td style="text-align: left">Availability</td><td style="text-align: left">Latency</td><td style="text-align: left">PA/EL</td></tr>
+<tr><td style="text-align: left">DynamoDB</td><td style="text-align: left">Availability</td><td style="text-align: left">Latency</td><td style="text-align: left">PA/EL</td></tr>
+<tr><td style="text-align: left">Riak</td><td style="text-align: left">Availability</td><td style="text-align: left">Latency</td><td style="text-align: left">PA/EL</td></tr>
+<tr><td style="text-align: left">MongoDB &lt; 5.0 (default: single-node acknowledgment)</td><td style="text-align: left">Availability</td><td style="text-align: left">Latency</td><td style="text-align: left">PA/EL</td></tr>
+<tr><td style="text-align: left">MongoDB 5.0 and later (default: majority-quorum acknowledgment)</td><td style="text-align: left">Consistency</td><td style="text-align: left">Consistency (writes) / Latency (reads)</td><td style="text-align: left">PC/EC (writes) / PC/EL (reads)(*)</td></tr>
+<tr><td style="text-align: left">VoltDB</td><td style="text-align: left">Consistency</td><td style="text-align: left">Consistency</td><td style="text-align: left">PC/EC</td></tr>
+<tr><td style="text-align: left">PostgreSQL (sync replication)</td><td style="text-align: left">Consistency</td><td style="text-align: left">Consistency</td><td style="text-align: left">PC/EC</td></tr>
+<tr><td style="text-align: left">CockroachDB</td><td style="text-align: left">Consistency</td><td style="text-align: left">Consistency</td><td style="text-align: left">PC/EC</td></tr>
+<tr><td style="text-align: left">Spanner</td><td style="text-align: left">Consistency</td><td style="text-align: left">Consistency</td><td style="text-align: left">PC/EC</td></tr>
+</tbody></table>
+<p>(*) MongoDB 5.0 and later cannot be placed in a single PACELC cell. The partition behavior is PC: a primary that cannot reach a quorum majority steps down and stops acknowledging writes. The normal-operation behavior splits by operation type: writes require quorum acknowledgment (EC), but reads default to local consistency, returning the local replica’s value without waiting for majority acknowledgment (EL). Both cells are right, because they describe different default operations on the same system. Before 5.0 the primary alone acknowledged a write by default, so no write waited for a replica, which places that default at EL. Abadi’s paper classifies the MongoDB of 2012 as PA/EC, because reads went to the primary and saw its latest write. The two cells answer different questions: whether a read is current, and whether a write waits for its copies.</p>
+<p><strong>Engineering Translation:</strong> The normal-operation column decides the latency users see almost all of the time, which usually makes it the more consequential of the two choices. Record both cells, and name the configuration they describe.</p>
+</details>
+<p>PACELC assigns one cell to a system, and several databases expose the choice per operation: Cassandra through <code>ONE</code> and <code>QUORUM</code>, DynamoDB through eventually and strongly consistent reads, MongoDB through read and write concerns. For those systems the useful question is what the default operating point is and what moving the knob costs in latency. That question is about a position on a frontier, and it is the one this series keeps asking.</p>
+<hr />
+<h2 id="flp-why-consensus-is-impossible">FLP: Why Consensus Is Impossible</h2>
+<p>CAP and PACELC bound the trade-off between consistency, availability and latency. The next result bounds what a distributed system can decide at all. The FLP theorem <a href="#ref-7" class="cite-ref" data-def="Fischer, Lynch & Paterson (1985). Impossibility of Distributed Consensus with One Faulty Process" aria-label="Fischer, Lynch & Paterson (1985). Impossibility of Distributed Consensus with One Faulty Process">[7]</a>, whose paper received the Dijkstra Prize in 2001, proves that no deterministic protocol solves consensus in an asynchronous system if even one process can fail.</p>
+<p>The difficulty is easy to see in a Raft group. The leader has been silent for a while, and a follower has to decide whether the leader crashed or its heartbeat is still in transit. Both explanations fit everything the follower has observed. Seen from the whole group, the next decision, such as which entry the next term commits, is not yet fixed, and either outcome can still be reached. FLP calls such a configuration <em>bivalent</em>. The follower’s doubt is what keeps it there. An adversary that controls message timing can always delay the next message just long enough to keep the configuration bivalent for one more step.</p>
+<p><span id="prop-3"></span></p>
+<p><strong>Proposition 2</strong> (<a href="https://dl.acm.org/doi/10.1145/3149.214121" class="defined-term" data-def="Fischer-Lynch-Paterson: the impossibility result proving no deterministic consensus protocol can guarantee termination in a purely asynchronous model" aria-label="Fischer-Lynch-Paterson: the impossibility result proving no deterministic consensus protocol can guarantee termination in a purely asynchronous model">FLP</a> Bivalence Lemma, Fischer, Lynch, Paterson 1985). <em>In an asynchronous distributed system (messages are eventually delivered but with unbounded delay), no deterministic protocol solves binary consensus if even one process may crash-fail. Formally: every such protocol has an admissible execution that never terminates.</em></p>
+<p>The argument proceeds through the concept of bivalence:</p>
+<ul>
+<li>A configuration is <em>bivalent</em> if both outcomes (0 and 1) are still reachable from it through some admissible execution</li>
+<li>A configuration is <em>univalent</em> if only one outcome is reachable, so the decision is forced</li>
+</ul>
+<details>
+<summary>Proof sketch. FLP bivalence (Fischer-Lynch-Paterson 1985): deterministic consensus impossible in async systems</summary>
+<p><strong>Axiom:</strong> Proposition 2: FLP Bivalence Lemma (Fischer-Lynch-Paterson 1985)</p>
+<p><strong>Formal Constraint:</strong> Three steps establish impossibility. (1) Some initial configuration is bivalent. Otherwise two initial configurations that differ in the input of a single process would have to lead to different decisions, and they look the same to everyone else if that process crashes before sending anything. (2) From a bivalent configuration, and for any pending message <script type="math/tex">e</script>
+, some sequence of events ending with the delivery of <script type="math/tex">e</script>
+ leads to another bivalent configuration. (3) A scheduler that repeats step 2 delivers every message eventually and never lets the protocol decide. <a href="#ref-7" class="cite-ref" data-def="Fischer, Lynch & Paterson (1985). Impossibility of Distributed Consensus with One Faulty Process" aria-label="Fischer, Lynch & Paterson (1985). Impossibility of Distributed Consensus with One Faulty Process">[7]</a></p>
+<p><strong>Engineering Translation:</strong> Deterministic consensus is impossible in the asynchronous model because a slow process and a crashed one are indistinguishable without timing bounds. Real protocols add a timing assumption. When the assumption fails, they stop making progress and keep their state correct.</p>
+</details>
+<p>FLP applies to <em>deterministic</em> protocols. Randomized consensus, starting with Ben-Or in 1983, terminates with probability 1 in the asynchronous model, because the adversary cannot predict the coin. Most deployed systems take the other exit and change the timing model.</p>
+<p><strong>The partial synchrony assumption.</strong> Dwork, Lynch and Stockmeyer <a href="#ref-8" class="cite-ref" data-def="Dwork, Lynch & Stockmeyer (1988). Consensus in the Presence of Partial Synchrony" aria-label="Dwork, Lynch & Stockmeyer (1988). Consensus in the Presence of Partial Synchrony">[8]</a> described a network that is asynchronous for an unknown period and then settles. After some Global Stabilization Time (GST), every message arrives within a bound <script type="math/tex">\delta</script>
+. Neither GST nor <script type="math/tex">\delta</script>
+ is known in advance. Under this model the two halves of consensus separate:</p>
+<table><thead><tr><th style="text-align: left">Property</th><th style="text-align: left">Asynchronous model</th><th style="text-align: left">Partial synchrony (after GST)</th></tr></thead><tbody>
+<tr><td style="text-align: left"><strong>Safety</strong>: no two nodes commit conflicting values</td><td style="text-align: left">Holds unconditionally</td><td style="text-align: left">Holds unconditionally</td></tr>
+<tr><td style="text-align: left"><strong>Liveness</strong>: progress is eventually made</td><td style="text-align: left">Impossible (FLP)</td><td style="text-align: left">Holds when the election timeout exceeds <script type="math/tex">2\delta</script>
+</td></tr>
+</tbody></table>
+<p>Safety in Raft rests on quorum arithmetic: each node votes once per term, any two majorities overlap, and a new leader must hold every committed entry. None of these rules refers to time, so a partition, a crashed leader or a slow network cannot produce two conflicting committed values. Liveness does depend on time. A candidate has to send its request for votes and collect the answers before its own timer expires, which is one round trip, <script type="math/tex">2\delta</script>
+.</p>
+<p><strong>The timeout is an assertion.</strong> Setting <script type="math/tex">T_{\text{election}} = 500</script>
+ms states that, once the network is stable, messages arrive within 250ms. If that holds, a leader is elected and entries commit. If a brownout or a long garbage collection pause breaks it, the group stops committing until the delays come back down. The stop is the protocol doing its job.</p>
+<p>Every value of the timeout is also a position on a two-dimensional frontier, with detection speed on one axis and false elections on the other:</p>
+<table><thead><tr><th style="text-align: left"><script type="math/tex">T_{\text{election}}</script>
+</th><th style="text-align: left"><script type="math/tex">\delta</script>
+ assertion</th><th style="text-align: left">Protected against</th><th style="text-align: left">Vulnerable to</th><th style="text-align: left">Unavailability on real failure</th></tr></thead><tbody>
+<tr><td style="text-align: left">50ms</td><td style="text-align: left"><script type="math/tex">\delta < 25</script>
+ms</td><td style="text-align: left">Hard crashes only</td><td style="text-align: left">Any garbage collection pause, P99.9 spike</td><td style="text-align: left">50ms + election round-trip</td></tr>
+<tr><td style="text-align: left">150ms</td><td style="text-align: left"><script type="math/tex">\delta < 75</script>
+ms</td><td style="text-align: left">Pauses under 75ms</td><td style="text-align: left">Cloud brownouts</td><td style="text-align: left">150ms + election round-trip</td></tr>
+<tr><td style="text-align: left">500ms</td><td style="text-align: left"><script type="math/tex">\delta < 250</script>
+ms</td><td style="text-align: left">Most cloud brownouts</td><td style="text-align: left">Extended partitions</td><td style="text-align: left">500ms + election round-trip</td></tr>
+<tr><td style="text-align: left">2,000ms</td><td style="text-align: left"><script type="math/tex">\delta < 1{,}000</script>
+ms</td><td style="text-align: left">Nearly all transient delays</td><td style="text-align: left">Slow leader failure detection</td><td style="text-align: left">2s + election round-trip</td></tr>
+</tbody></table>
+<p>A cluster inside one datacenter can afford 150ms and recovers quickly. A cluster that spans regions, or runs on a JVM with long pauses, needs 500ms or more. Real networks rarely settle once and stay settled. They cross the <script type="math/tex">\delta</script>
+ bound again and again, and each crossing can start an election that no failure caused. The rate of elections without a failed leader is therefore a direct measurement of how well the timing assumption fits the deployed network.</p>
+<p><strong>The rate limiter’s consensus counter.</strong> After the billing incident, the team put every admission through one Raft group with two replicas in each region. A majority of four is three, so every commit needs a replica on the other side of the Atlantic. Each admission was one log entry, “add one if the count is below 1,000”, and the team’s client sent one entry at a time and waited for its commit. The counter was now exact, with <script type="math/tex">d = 0</script>
+ by construction, and every increment paid at least one 100ms round trip against the original 50ms target, which the team set aside. The election timeout was set to 3 seconds, which asserts that one-way delay stays below 1.5 seconds.</p>
+<p>Then a cloud brownout raised the trans-Atlantic round trip from 100ms to 3,200ms for 45 seconds. Every increment waited at least 3.2 seconds for its quorum, so with one entry in flight the counter admitted about 14 requests in 45 seconds that could have brought 750. Any election that began during the brownout failed as well, because collecting the votes took longer than the timeout. The counter over-admitted nothing and admitted almost nothing. Safety was kept and liveness was lost, as the protocol specifies. Nobody had decided in advance that 45 seconds of refused traffic was better than a bounded overrun, so the brownout made that decision.</p>
+<h3 id="leases-a-distinct-safety-condition">Leases: A Distinct Safety Condition</h3>
+<p>Consensus keeps its safety without clocks. <strong>Lease-based coordination</strong> does not. A lease gives one node exclusive rights for a fixed time, and its safety claim, that no two nodes hold the lease at once, depends on the clocks of the holder and the grantor. The holder must stop before the grantor considers the lease expired, so the safety margin has to exceed the largest clock error between them. A virtual machine pause, a suspended process or a clock stepped backward can leave a holder serving requests after a new lease was granted elsewhere, and then two leaders answer at the same time.</p>
+<p>Spanner’s TrueTime bounds clock uncertainty to an interval <script type="math/tex">\epsilon</script>
+ with GPS and atomic clocks, and holds each commit until that interval has passed. Systems without such hardware, including etcd, CockroachDB range leases and Chubby, use conservative margins and grace periods. A system that uses leases for leader exclusion, range ownership or locks should record its maximum clock error as a safety precondition, next to the election timeout, which is only a liveness one.</p>
+<hr />
+<h2 id="transaction-impossibility-boundaries">Transaction Impossibility Boundaries</h2>
+<p>The results so far concern single operations: a read, a write, one decision. Transactions touch several shards at once, and two more theorems bound them. Both need a scale of guarantees to refer to.</p>
+<p><span id="def-6"></span></p>
+<details>
+<summary>Definition 6. Consistency Level: position in the formal partial order from strict serializability to eventual consistency, where each step down trades a coordination round for reduced latency or metadata overhead</summary>
+<p><strong>Axiom:</strong> Definition 6: Consistency Level</p>
+<p><strong>Formal Constraint:</strong> The <a href="#def-6" class="defined-term" data-def="Formal partial order from strict serializability to eventual consistency, where each step down reduces coordination requirements and increases metadata or semantic cost" aria-label="Formal partial order from strict serializability to eventual consistency, where each step down reduces coordination requirements and increases metadata or semantic cost">consistency level</a> of a distributed storage system is its position in a partial order of guarantees, from strict serializability (strongest, most coordination) to eventual consistency (weakest, least coordination). Viotti and Vukolic <a href="#ref-9" class="cite-ref" data-def="Viotti & Vukolic (2016). Consistency in Non-Transactional Distributed Storage Systems" aria-label="Viotti & Vukolic (2016). Consistency in Non-Transactional Distributed Storage Systems">[9]</a> survey the order for single operations, and Bailis et al. <a href="#ref-10" class="cite-ref" data-def="Bailis et al. (2014). Highly Available Transactions: Virtues and Limitations" aria-label="Bailis et al. (2014). Highly Available Transactions: Virtues and Limitations">[10]</a> extend it to transactions. This series uses six levels of it, numbered from 6 at the top of the table to 1 at the bottom.</p>
+<table><thead><tr><th style="text-align: left">Level</th><th style="text-align: left">Guarantee</th><th style="text-align: left">Coordination cost</th><th style="text-align: left">Representative systems</th></tr></thead><tbody>
+<tr><td style="text-align: left">Strict serializability</td><td style="text-align: left">Linearizable ops + real-time transaction order</td><td style="text-align: left">Highest: quorum on every op</td><td style="text-align: left">Spanner, FoundationDB</td></tr>
+<tr><td style="text-align: left">Serializability</td><td style="text-align: left">Transactions appear serial (no real-time bound)</td><td style="text-align: left">High: distributed locking or <a href="https://en.wikipedia.org/wiki/Optimistic_concurrency_control" class="defined-term" data-def="Optimistic Concurrency Control: a transaction strategy that runs without locks and validates conflicts at commit time" aria-label="Optimistic Concurrency Control: a transaction strategy that runs without locks and validates conflicts at commit time">OCC</a></td><td style="text-align: left">CockroachDB, PostgreSQL (Serializable)</td></tr>
+<tr><td style="text-align: left">Snapshot isolation</td><td style="text-align: left">Reads see consistent snapshot. Write-write conflicts abort</td><td style="text-align: left">Medium: version tracking</td><td style="text-align: left">PostgreSQL (Repeatable Read), SQL Server (Snapshot)</td></tr>
+<tr><td style="text-align: left">Causal consistency</td><td style="text-align: left">Causally related ops seen in order by all</td><td style="text-align: left">Low: vector clocks or DAG tracking</td><td style="text-align: left">MongoDB causal sessions, COPS</td></tr>
+<tr><td style="text-align: left">Read-your-writes</td><td style="text-align: left">A writer sees its own writes immediately</td><td style="text-align: left">Very low: client session affinity</td><td style="text-align: left">Most databases with sticky routing</td></tr>
+<tr><td style="text-align: left">Eventual consistency</td><td style="text-align: left">Replicas converge. No ordering guarantee</td><td style="text-align: left">None: async replication</td><td style="text-align: left">Cassandra (ONE), DynamoDB (default)</td></tr>
+</tbody></table>
+<p>CockroachDB misses the top level by one anomaly. Two transactions that touch different keys can appear in an order that contradicts real time.</p>
+<p><strong>Engineering Translation:</strong> Choose the level per operation, from what the operation must never get wrong. The most important line is the one between snapshot isolation and causal consistency, because everything above it needs coordination (Proposition 4).</p>
+</details>
+<h3 id="snow-four-properties-three-at-a-time">SNOW: Four Properties, Three at a Time</h3>
+<p><span id="prop-4"></span></p>
+<p><strong>Proposition 3</strong> (SNOW Impossibility, Lu et al. 2016). <em>No read-only transaction algorithm can simultaneously achieve all four of the following properties <a href="#ref-11" class="cite-ref" data-def="Lu et al. (2016). The SNOW Theorem and Latency-Optimal Read-Only Transactions" aria-label="Lu et al. (2016). The SNOW Theorem and Latency-Optimal Read-Only Transactions">[11]</a>:</em></p>
+<p><em>(S) Strict serializability: transactions appear to execute in some serial order consistent with real time</em></p>
+<p><em>(N) Non-blocking: each shard answers at once, without waiting for another transaction</em></p>
+<p><em>(O) One round-trip: each shard is contacted once and returns one version</em></p>
+<p><em>(W) Write-compatibility: the algorithm works correctly in the presence of concurrent write transactions</em></p>
+<p><em>Any three of the four are achievable, but never all four together.</em></p>
+<details>
+<summary>Proof sketch. SNOW impossibility (Lu et al. 2016): why a read-only transaction cannot be strictly serializable, non-blocking and one-round while writes continue</summary>
+<p><strong>Axiom:</strong> Proposition 3: SNOW Impossibility (Lu et al. 2016)</p>
+<p><strong>Formal Constraint:</strong> A read <script type="math/tex">R</script>
+ contacts shards A and B in one round. Shard A answers. Then a write <script type="math/tex">w_1</script>
+ completes on A, and after it a write <script type="math/tex">w_2</script>
+ completes on B. Only now does <script type="math/tex">R</script>
+ reach B. Shard B cannot tell <script type="math/tex">R</script>
+ from a read that began after <script type="math/tex">w_2</script>
+ finished, and such a read must see <script type="math/tex">w_2</script>
+. If B waits, N is lost. If it returns several versions or asks for another round, O is lost. If it answers with <script type="math/tex">w_2</script>
+, then <script type="math/tex">R</script>
+ has seen the later write and missed the earlier one, and no serial order consistent with real time allows that. Lu et al. give the general proof. <a href="#ref-11" class="cite-ref" data-def="Lu et al. (2016). The SNOW Theorem and Latency-Optimal Read-Only Transactions" aria-label="Lu et al. (2016). The SNOW Theorem and Latency-Optimal Read-Only Transactions">[11]</a></p>
+<p><strong>Engineering Translation:</strong> Every read-only transaction protocol drops one of the four. Name the one yours drops. The failure is quiet when nobody has: the read succeeds, returns on time, and contains a combination of values that never existed.</p>
+</details>
+<p><strong>The rate limiter’s quota check.</strong> With one entry in flight and a 100ms round trip, the consensus counter admitted at most ten requests a second, and a busy minute needs seventeen. The team split the counter into two shards with the same replica layout, one led from each region, and admitted a request only if the sum of the two was below 1,000. The check is a read-only transaction across two shards. Its specification asked for all four properties: an exact sum, no waiting behind increments, one round, and increments arriving throughout.</p>
+<p>In a minute when demand ran at 1,400 requests, the sum was sometimes wrong. Near the end of the minute, the check read the US-East shard just before a batch client landed 80 increments there in one entry. It read the EU-West shard a moment later and saw increments that had arrived after the batch. The sum missed the 80 and included the later ones. It showed 920 when the true count had reached 1,000, and the counter admitted requests past the quota. Neither shard had a bug, and no log recorded an error.</p>
+<p>The fix gave up O, and it had to cover the increment as well as the read. A second read that confirms both counts is not enough by itself, because two regions can both confirm a count of 999 and both commit, which makes 1,001. The team made the increment conditional. The check reads both counts with their versions, and a two-phase commit then adds the increment only if both shards still hold those versions. Admission went from one 100ms round trip to three: one to read, one to prepare and one to commit. The counter was exact again. Two admissions that overlap cannot both pass the version check, so admissions took turns, at most about three a second, and in busy minutes the counter refused requests the quota still allowed. Giving up O bought exactness at an operating point that exists. Whether it was the best point available is a question for the frontier section below.</p>
+<h3 id="hat-the-coordination-boundary">HAT: The Coordination Boundary</h3>
+<p>Some operations survive a partition without harm. If US-East and EU-West briefly disagree about a shopping cart, the two versions merge and no item is lost. Two passengers who both reserve seat 14A do not merge. The next result says where the line between the two kinds falls.</p>
+<p><span id="prop-5"></span></p>
+<p><strong>Proposition 4</strong> (<a href="https://www.vldb.org/pvldb/vol7/p181-bailis.pdf" class="defined-term" data-def="Highly Available Transactions: a class of transactions that provide availability guarantees while sacrificing strict isolation" aria-label="Highly Available Transactions: a class of transactions that provide availability guarantees while sacrificing strict isolation">HAT</a> Coordination Boundary, Bailis et al. 2014). <em>Every consistency level above causal consistency requires coordination between replicas across a partition for transactions that write. No partition-available protocol can guarantee snapshot isolation or above, and causal consistency is the strongest level achievable without coordination <a href="#ref-10" class="cite-ref" data-def="Bailis et al. (2014). Highly Available Transactions: Virtues and Limitations" aria-label="Bailis et al. (2014). Highly Available Transactions: Virtues and Limitations">[10]</a>.</em></p>
+<details>
+<summary>Proof sketch. HAT boundary (Bailis et al. 2014): why snapshot isolation cannot be provided on both sides of a partition</summary>
+<p><strong>Axiom:</strong> Proposition 4: HAT Coordination Boundary (Bailis et al. 2014)</p>
+<p><strong>Formal Constraint:</strong> Snapshot isolation forbids lost updates: of two concurrent transactions that write the same item, only one may commit. Place two clients on opposite sides of a partition. Both read <script type="math/tex">x = 100</script>
+. One writes <script type="math/tex">x = 120</script>
+ and the other writes <script type="math/tex">x = 130</script>
+. Availability requires both to commit, and after the partition heals one of the two updates is gone. Preventing that takes a message across the partition. Repeatable read and both forms of serializability also forbid lost updates, so the same schedule excludes them. <a href="#ref-10" class="cite-ref" data-def="Bailis et al. (2014). Highly Available Transactions: Virtues and Limitations" aria-label="Bailis et al. (2014). Highly Available Transactions: Virtues and Limitations">[10]</a></p>
+<p><strong>Engineering Translation:</strong> Operations that commute, such as adding to a cart, incrementing a counter or appending to a log, stay below the boundary. Operations that must see the latest global state before they write, such as debiting an exact balance or reserving a specific seat, sit above it. A product that claims both snapshot isolation and availability during a partition is wrong about one of them.</p>
+</details>
+<p>Bailis et al. sort the levels as follows:</p>
+<p><strong>Achievable without coordination:</strong> Read Committed, Monotonic Atomic View, Read-Your-Writes, Causal Consistency</p>
+<p><strong>Requires coordination:</strong> Snapshot Isolation, Repeatable Read, One-Copy Serializability, Strict Serializability</p>
+<p>Read-your-writes and causal consistency carry a condition. They are available only to a client that keeps talking to the same replicas, which the paper calls sticky availability. A client that fails over to another region in the middle of a session can lose both.</p>
+<p><strong>The rate limiter’s reconciliation job.</strong> Billing and the support dashboard needed a total that could always be read. The third fix was a background job: every 5 seconds the regions exchange their counts and publish one global view. The job had to run during a partition and had to show both counters as of a single instant. A view that current needs news from the far side of the partition. It is a recency guarantee, which CAP excludes during a partition, and so does the recency result in the HAT paper. During the first partition the job blocked.</p>
+<p>Lowering the goal to causal consistency let it run. While the regions can talk, each sees the other’s increments in order and at most one interval late. At a steady quota rate that is about 83 increments, and a burst can make it more. During a partition the view stops advancing, and its age grows for as long as the outage lasts. The dashboard now shows that age next to the total.</p>
+<p>Increments commute, so they sit below the boundary. The quota, “the sum never exceeds 1,000”, is a condition on both regions at once, so no mechanism makes the limiter exact and available, however cheaply it counts.</p>
+<p><strong>Scope of the four theorems.</strong> All of them assume that nodes fail by stopping. Nodes that send wrong or conflicting messages (Byzantine faults) shrink the region further: consensus then needs <script type="math/tex">3f+1</script>
+ nodes to tolerate <script type="math/tex">f</script>
+ failures where crash faults need <script type="math/tex">2f+1</script>
+. This series assumes crash faults. A system that depends on third-party APIs or on AI inference sits between the two, because those components can return plausible wrong answers, and it needs extra redundancy or validation at its boundary.</p>
+<hr />
+<h2 id="gray-failures-and-the-continuous-achievable-region">Gray Failures and the Continuous Achievable Region</h2>
+<p>The results above treat a node as reachable or unreachable. Production failures are often neither. A network path drops 5% of its packets, a disk answers at ten times its normal latency, or a replica pauses for 1.8 seconds out of every 12. Huang et al. call these <em>gray failures</em> <a href="#ref-12" class="cite-ref" data-def="Huang et al. (2017). Gray Failure: The Achilles' Heel of Cloud-Scale Systems" aria-label="Huang et al. (2017). Gray Failure: The Achilles' Heel of Cloud-Scale Systems">[12]</a>: the component degrades without crossing the threshold that would make a detector fire.</p>
+<p><span id="def-7"></span></p>
+<details>
+<summary>Definition 7. Gray Failure Reachability: the continuous link-reliability signal that replaces binary up/down with a probability of message delivery</summary>
+<p><strong>Axiom:</strong> Definition 7: Gray Failure Reachability</p>
+<p><strong>Formal Constraint:</strong> Extend the binary network model by replacing <script type="math/tex">r(i,j) \in \{0,1\}</script>
+ with a continuous reachability function:</p>
+<script type="math/tex;mode=display">r: V \times V \times \mathcal{T} \to [0,1]</script>
+<p>where <script type="math/tex">r(i,j,t)</script>
+ is the probability a message from node <script type="math/tex">i</script>
+ reaches node <script type="math/tex">j</script>
+ during interval <script type="math/tex">t</script>
+, independently across attempts. <script type="math/tex">r = 1</script>
+: fully reliable. <script type="math/tex">r = 0</script>
+: classical partition. <script type="math/tex">r \in (0,1)</script>
+: partially degraded. The achievable region under gray failure is <script type="math/tex">\Omega(\Sigma, \mathcal{N}(r))</script>
+, reducing to the classical region at <script type="math/tex">r = 1</script>
+.</p>
+<p><strong>Engineering Translation:</strong> Measure <script type="math/tex">r</script>
+ for each pair of nodes over a window of heartbeats, and alert on its decline. Independence between attempts is the optimistic case. A pause or a saturated link delays consecutive messages together, and then an immediate retry helps less than the formula says.</p>
+</details>
+<p><span id="prop-6"></span></p>
+<p><strong>Proposition 5</strong> (Frontier Contraction under Partial Reachability). <em>Let a write need <script type="math/tex">k</script>
+ of <script type="math/tex">N</script>
+, with <script type="math/tex">1 \le k \le N</script>
+, acknowledgments within a timeout <script type="math/tex">T</script>
+, and let each arrive independently with probability <script type="math/tex">r</script>
+. The probability that one attempt completes is</em></p>
+<script type="math/tex;mode=display">Q(r) = \sum_{j=k}^{N} \binom{N}{j} r^j (1-r)^{N-j}</script>
+<p><em>and it increases strictly with <script type="math/tex">r</script>
+, up to <script type="math/tex">Q(1) = 1</script>
+. For a fixed k-of-N quorum, every operating point that promises availability above <script type="math/tex">Q(r)</script>
+ within one timeout leaves the achievable region. A point that promises <script type="math/tex">a_0 < 1</script>
+ leaves it once <script type="math/tex">Q(r)</script>
+ falls below <script type="math/tex">a_0</script>
+, and the frontier as a whole shrinks for every <script type="math/tex">r < 1</script>
+, with no threshold at which that loss begins.</em></p>
+<details>
+<summary>Proof sketch. Frontier contraction (Proposition 5): how probabilistic link failure continuously shrinks the achievable region even when all nodes appear up</summary>
+<p><strong>Axiom:</strong> Proposition 5: Frontier Contraction under Partial Reachability</p>
+<p><strong>Formal Constraint:</strong> The number of acknowledgments is binomial, so <script type="math/tex">Q(r)</script>
+ is its upper tail. Differentiating term by term, the sum telescopes to</p>
+<script type="math/tex;mode=display">Q'(r) = N \binom{N-1}{k-1}\, r^{k-1} (1-r)^{N-k} > 0 \quad \text{for } r \in (0,1)</script>
+<p>A write that misses its quorum is never acknowledged, so the consistency guarantee holds and the loss falls on availability. Retrying recovers it at the cost of latency: <script type="math/tex">m</script>
+ attempts succeed with probability <script type="math/tex">1 - (1 - Q)^m</script>
+, and the last of them starts after <script type="math/tex">(m-1)\,T</script>
+.</p>
+<p><strong>Engineering Translation:</strong> Larger quorum margins buy tolerance to bad links. A write that waits for all three of three replicas fails far more often at the same <script type="math/tex">r</script>
+ than one that waits for three of five.</p>
+</details>
+<table><thead><tr><th style="text-align: left">Reachability <script type="math/tex">r</script>
+</th><th style="text-align: left">3 of 3 replicas: attempts that miss</th><th style="text-align: left">3 of 5 replicas: attempts that miss</th></tr></thead><tbody>
+<tr><td style="text-align: left">0.95</td><td style="text-align: left">14.3%</td><td style="text-align: left">0.12%</td></tr>
+<tr><td style="text-align: left">0.90</td><td style="text-align: left">27.1%</td><td style="text-align: left">0.86%</td></tr>
+<tr><td style="text-align: left">0.85</td><td style="text-align: left">38.6%</td><td style="text-align: left">2.7%</td></tr>
+</tbody></table>
+<p>All the nodes in this table are up, and every health endpoint returns 200. CAP, FLP, SNOW and HAT remove fixed corners, and those corners stay where they are. What moves here is the frontier, and it moves back when <script type="math/tex">r</script>
+ recovers. An operating point recorded on a healthy network describes a frontier that is temporarily somewhere else.</p>
+<p><strong>A garbage collection storm.</strong> One replica of a Raft group runs on a JVM that stops for 1.8 seconds every 12 seconds. Between pauses it behaves normally. About 15% of the messages sent to it arrive during a pause, so <script type="math/tex">r \approx 0.85</script>
+ on its links. The failure detector waits 2 seconds before it declares a node dead, so a 1.8-second pause never triggers it. One day a pause lasts 2.1 seconds. If the paused node is the leader, or if a second replica pauses at the same time, the group loses its quorum contact and elects. After the election comes log reconciliation, a stretch of normal work, and the next long pause. Throughput collapses while every node is still up, and the detector sees a series of unrelated short outages where there was one condition that had lasted for hours.</p>
+<h3 id="differential-observability">Differential Observability</h3>
+<p>A health check asks one question of each node: up or down? Seeing a gray failure takes several channels compared with one another, because what gives it away is their disagreement.</p>
+<p><span id="def-8"></span></p>
+<details>
+<summary>Definition 8. Differential Observability: the five-channel signal vector that detects gray failures invisible to binary health checks</summary>
+<p><strong>Axiom:</strong> Definition 8: Differential Observability</p>
+<p><strong>Formal Constraint:</strong> For a node <script type="math/tex">i</script>
+ at time <script type="math/tex">t</script>
+, the differential observability signal is a 5-component vector:</p>
+<script type="math/tex;mode=display">\mathbf{O}(i,t) = \bigl(h_i(t),\;\delta_{\mathrm{RTT}}(i,t),\;\delta_{\mathrm{lag}}(i,t),\;\delta_{\sigma\text{-hb}}(i,t),\;\delta_{\mathrm{gc}}(i,t)\bigr)</script>
+<p>where <script type="math/tex">h_i(t) \in \{0,1\}</script>
+ is the health endpoint, <script type="math/tex">\delta_{\mathrm{RTT}}</script>
+ is the median RTT deviation from the P50 baseline over the prior hour, <script type="math/tex">\delta_{\mathrm{lag}}</script>
+ is the replication lag delta versus the peer median, <script type="math/tex">\delta_{\sigma\text{-hb}}</script>
+ is the heartbeat inter-arrival standard deviation over 100 samples, and <script type="math/tex">\delta_{\mathrm{gc}}</script>
+ is the GC pause rate per minute. Each channel has its own threshold, and a node is anomalous when any channel exceeds it.</p>
+<p><strong>Engineering Translation:</strong> In the storm above, the health endpoint returns 200 throughout. Heartbeat gaps fall into two groups, the normal interval and the normal interval plus 1.8 seconds, and replication lag opens and closes every 12 seconds. A clean partition looks different: all the timing channels go silent at once.</p>
+</details>
+<p><span id="def-9"></span></p>
+<details>
+<summary>Definition 9. Gray Failure Classification: three-state node health taxonomy (Healthy, Gray-failing, Partitioned) derived from the five-channel observability signal, enabling protocol responses calibrated to failure severity</summary>
+<p><strong>Axiom:</strong> Definition 9: Gray Failure Classification</p>
+<p><strong>Formal Constraint:</strong> A node <script type="math/tex">i</script>
+ at time <script type="math/tex">t</script>
+ is classified by its observability signal <script type="math/tex">\mathbf{O}(i,t)</script>
+ as:</p>
+<ul>
+<li><strong>Healthy:</strong> <script type="math/tex">\|\mathbf{O}(i,t) - \mathbf{O}_{\text{baseline}}\|_\infty < \theta</script>
+, with each channel scaled by its own threshold: all five channels are within bounds.</li>
+<li><strong>Gray-failing:</strong> every node that is neither healthy nor partitioned. The usual case is <script type="math/tex">h_i(t) = 1</script>
+ with at least one timing channel off its baseline by more than its threshold, so the binary health check passes while the timing signal diverges.</li>
+<li><strong>Partitioned:</strong> <script type="math/tex">h_i(t) = 0</script>
+ AND all timing channels are silent: the node is unreachable.</li>
+</ul>
+<p><strong>Engineering Translation:</strong> Gray-failing and partitioned nodes require categorically different protocol responses. Route traffic away from a gray-failing node and diagnose it. If it is the leader, transfer leadership once, deliberately. An automatic election is the right response to a partition and the wrong one to a pause storm, where it repeats with every long pause.</p>
+</details>
+<p>Gray failures are common enough in large systems to count as a normal operating condition, so the record of an operating point should include the reachability it was measured at.</p>
+<hr />
+<h2 id="the-pareto-frontier-as-unifying-object">The Pareto Frontier as Unifying Object</h2>
+<p>The diagram collects what each theorem removes from the region around the ideal point.</p>
+<pre class="mermaid">
+    
+    flowchart TD
+    ORIGIN["Ideal corner: l=0, c=max, a=1, t=inf<br/>excluded by all impossibility results"]:::warn
+    CAP_C["CAP: no c=max with a=1 during a partition"]:::leaf
+    SNOW_C["SNOW: no c=max with non-blocking one-round reads while writes continue"]:::leaf
+    FLP_C["FLP: no guaranteed deterministic decision without timing bounds"]:::leaf
+    HAT_C["HAT: no a=1 with c above causal"]:::leaf
+    FRONTIER["Pareto frontier<br/>every gain costs something else"]:::root
+    INTERIOR["Interior: l and t suboptimal<br/>free gains available"]:::ok
+    FRONTIER_NEW["Expanded frontier after protocol change<br/>EPaxos: no single leader, t ceiling rises"]:::ok
+
+    ORIGIN -->|"excluded by CAP"| CAP_C
+    ORIGIN -->|"excluded by SNOW"| SNOW_C
+    ORIGIN -->|"excluded by FLP"| FLP_C
+    ORIGIN -->|"excluded by HAT"| HAT_C
+    INTERIOR -->|"remove unnecessary coordination"| FRONTIER
+    FRONTIER -->|"change architecture or protocol"| FRONTIER_NEW
+
+    classDef root fill:#f8f6f4,stroke:#6b7280,stroke-width:1px;
+    classDef leaf fill:#f8f6f4,stroke:#6b7280,stroke-width:1px;
+    classDef ok fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px;
+    classDef warn fill:#ddd6fe,stroke:#7c3aed,stroke-width:2px,stroke-dasharray: 4 4;
+</pre>
+<p>The shapes differ. CAP and SNOW remove combinations of extreme values. HAT is a threshold across the consistency axis. FLP removes a guarantee and depends entirely on the timing model. What the four have in common is that they act on the same region, so one map can carry them all. The lower half of the diagram shows two of the three ways a system can move on that map. The third, along the frontier, keeps the system on the frontier node.</p>
+<p><strong>Toward the frontier.</strong> A system in the interior can improve one objective while the others stay where they are. The difference between its position and the frontier is <strong>interior waste</strong>: coordination that buys no correctness, latency that buys no consistency, replication that buys no durability. It accumulates through defaults nobody examined, such as a replication factor chosen after one incident or an election timeout copied from a tutorial. A service that keeps five Raft replicas for user preferences, where read-your-writes would do, carries interior waste. So does one that runs a two-phase commit over a row only one session ever touches. Removing the waste costs no guarantee, so it comes before any compromise.</p>
+<p><strong>Along the frontier.</strong> Here every gain has a matching loss. Raising consistency from causal to linearizable adds latency, and lowering the replication factor reduces durability.</p>
+<p><strong>Where the rate limiter sits.</strong> After three fixes it is exact, and admitting one request takes a read round and a two-round conditional commit, about 300ms against the original 50ms. The consensus counter of the FLP section, one Raft group that applies each admission as a single conditional entry, was exact too, and it has no cross-shard read for SNOW to govern. It answers a US-East request in one quorum round, 100ms, and an EU-West request in 200ms, forwarded to the leader and back. Raft pipelines entries, so that group was never held to ten a second. The sharded design is therefore interior, and its extra 100 to 200ms is waste. What remains, 100 to 200ms against a 50ms target, is the price of exactness at this distance. Allowing a small documented overrun would bring back most of that time. Whether the trade is good depends on what an extra request costs the business, and the requirement never said.</p>
+<p><strong>Expanding the frontier.</strong> Changing the architecture from <script type="math/tex">\Sigma</script>
+ to <script type="math/tex">\Sigma'</script>
+ can enlarge the region itself, <script type="math/tex">\Omega(\Sigma', \mathcal{N}) \supsetneq \Omega(\Sigma, \mathcal{N})</script>
+. Points that no setting could reach become reachable. Four patterns account for most expansions in practice:</p>
+<ul>
+<li><em>Protocol substitution</em> keeps the guarantee and drops a coupling constraint. Moving from Raft to EPaxos removes the single leader at the same consistency level. Moving from quorum-confirmed reads to lease reads removes a round trip per read, provided clock error is bounded.</li>
+<li><em>Workload decomposition</em> gives each class of operation its own coordination path. A shop that needs linearizable payments stops charging the same latency to catalog reads once the two are separated.</li>
+<li><em>Axis elimination</em> takes a class of operations out of coordination altogether. Conflict-free merge structures do this for writes that commute. The cost moves elsewhere, to merging on the read path and to collecting tombstones.</li>
+<li><em>Infrastructure investment</em> changes a physical input. Lowering clock uncertainty from 7ms to 1ms shortens every commit that waits for it, and faster networking lowers the round trip under every protocol at once.</li>
+</ul>
+<p><strong>Choosing between the last two.</strong> If no setting of the current architecture reaches the point the product needs, the options are expansion or a changed goal, and for a point that a theorem excludes only the second works. If the point is reachable at a cost, compare the two bills over the life of the system. Expansion is cheaper when</p>
+<script type="math/tex;mode=display">\text{migration cost} + \Delta C_{\text{ops}} \times \text{lifetime} \;<\; \text{trade-off cost per operation} \times \text{operation rate} \times \text{lifetime}</script>
+<p>where <script type="math/tex">\Delta C_{\text{ops}}</script>
+ is the extra cost per unit of time of operating and debugging the new protocol. A faster protocol that doubles the time to diagnose an incident can lose this comparison.</p>
+<h3 id="protocols-as-points-on-the-map">Protocols as Points on the Map</h3>
+<p>A protocol with a specific configuration is one point in the region. The set of best points across all its configurations is that protocol’s frontier. The latencies below are typical ranges within one region unless stated otherwise.</p>
+<div class="illustrative">
+<table><thead><tr><th style="text-align: left">Protocol and mode</th><th style="text-align: left"><script type="math/tex">c</script>
+</th><th style="text-align: left">During a partition</th><th style="text-align: left">Write latency</th><th style="text-align: left">Position</th></tr></thead><tbody>
+<tr><td style="text-align: left">Raft, one datacenter, three replicas</td><td style="text-align: left">6 within one group</td><td style="text-align: left">The majority side keeps serving</td><td style="text-align: left">1–5ms: one quorum round trip</td><td style="text-align: left">Near the frontier for <script type="math/tex">c = 6</script>
+</td></tr>
+<tr><td style="text-align: left">Spanner</td><td style="text-align: left">6</td><td style="text-align: left">The majority side keeps serving</td><td style="text-align: left">10–50ms across regions, commit wait included</td><td style="text-align: left">On the frontier, with the highest latency in the table</td></tr>
+<tr><td style="text-align: left">CockroachDB, default</td><td style="text-align: left">5, plus no stale reads</td><td style="text-align: left">The majority side keeps serving</td><td style="text-align: left">5–15ms when a transaction spans ranges</td><td style="text-align: left">On the frontier. Multi-range transactions add a round</td></tr>
+<tr><td style="text-align: left">Cassandra, <code>QUORUM</code> reads and writes</td><td style="text-align: left">No named level: single keys only, conflicts resolved by timestamp</td><td style="text-align: left">The majority side keeps serving</td><td style="text-align: left">2–10ms: one quorum round trip</td><td style="text-align: left">Interior if Raft’s single leader is acceptable</td></tr>
+<tr><td style="text-align: left">Cassandra, <code>ONE</code></td><td style="text-align: left">1</td><td style="text-align: left">Every reachable replica answers</td><td style="text-align: left">Under 1ms: one local replica</td><td style="text-align: left">Near the frontier for <script type="math/tex">c = 1</script>
+</td></tr>
+</tbody></table>
+</div>
+<p>The <code>QUORUM</code> row waits for a majority as Raft does and gives a weaker guarantee, so for many workloads Raft dominates it. What it offers in return is the absence of a leader, so no write waits for an election. A team that does not need that property is paying for it anyway.</p>
+<h3 id="locating-your-system">Locating Your System</h3>
+<p>One experiment, the <strong>interior diagnostic</strong>, tells a team which of the three movements is open to it. In staging, with production-shaped load and the partition and delay tests running, reduce coordination by a single step. Drop one operation from linearizable to causal, remove one replica from a write quorum, or make one cross-region write asynchronous. Then measure throughput, latency and consistency violations for 15 minutes at production load.</p>
+<ul>
+<li>Performance improves and no violation appears: the system was probably in the interior, and the improvement looks free. A finite run cannot prove that no violation will ever appear, so keep the consistency checks running after the change.</li>
+<li>Violations appear: the system was on the frontier, and going further costs correctness.</li>
+<li>Nothing changes: coordination is not the bottleneck.</li>
+</ul>
+<p>Run it in staging only. In production, the second outcome is an incident.</p>
+<h3 id="when-the-map-moves">When the Map Moves</h3>
+<p>The curve in the animation below is drawn for one value of <script type="math/tex">\beta</script>
+, the coordination cost a protocol adds for each pair of nodes. A system whose only tax is <script type="math/tex">\beta</script>
+ reaches its highest throughput at about <script type="math/tex">1/\sqrt{\beta}</script>
+ nodes.</p>
+<div style="margin:1.5em 0;">
+<canvas id="chart-pareto-frontier-shift" aria-label="Animation showing the Pareto frontier contracting as the coherency coefficient beta increases. Shows a probabilistic degradation zone bleeding inward from the frontier." style="width:100%; aspect-ratio: 700 / 440; border:1px solid #e0e0e0; border-radius:4px; background:#fff; display:block;"></canvas>
+<script>
+(function(){
+  const canvas = document.getElementById('chart-pareto-frontier-shift');
+  const ctx = canvas.getContext('2d');
+  let W, H, pw, ph;
+  const L = 70, R = 40, T = 40, B = 60;
+  let bMin = 0.001, bMax = 0.01, b = bMin, dir = 1;
+  const px = (v) => L + v * pw;
+  const py = (v) => T + (1 - v) * ph;
+  const fy = (x, beta) => Math.pow(1 - x, 0.5 + beta * 200);
+  function setupCanvas() {
+    const rect = canvas.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = rect.width * dpr;
+    canvas.height = rect.height * dpr;
+    ctx.scale(dpr, dpr);
+    W = rect.width; H = rect.height;
+    pw = W - L - R; ph = H - T - B;
+  }
+  function drawAxes(){
+    ctx.strokeStyle = '#555'; ctx.lineWidth = 1.5; ctx.beginPath();
+    ctx.moveTo(px(0), py(1)); ctx.lineTo(px(0), py(0)); ctx.lineTo(px(1), py(0)); ctx.stroke();
+    ctx.fillStyle = '#444'; ctx.font = '13px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('Throughput', px(0.5), H - 8);
+    ctx.save(); ctx.translate(16, py(0.5)); ctx.rotate(-Math.PI / 2);
+    ctx.fillText('Consistency', 0, 0); ctx.restore();
+  }
+  function fillRegion(beta, color){
+    ctx.fillStyle = color; ctx.beginPath(); ctx.moveTo(px(0), py(0));
+    for(let i = 0; i <= 100; i++){ const x = i / 100; ctx.lineTo(px(x), py(fy(x, beta))); }
+    ctx.lineTo(px(1), py(0)); ctx.closePath(); ctx.fill();
+  }
+  function drawFuzzyBand(beta, color) {
+    ctx.strokeStyle = color; ctx.globalAlpha = 0.25; ctx.lineWidth = 18; ctx.beginPath();
+    for(let i = 0; i <= 100; i++){
+      const x = i / 100;
+      let yShift = fy(x, beta) - 0.02;
+      if(yShift < 0) yShift = 0;
+      if(i === 0) ctx.moveTo(px(x), py(yShift)); else ctx.lineTo(px(x), py(yShift));
+    }
+    ctx.stroke(); ctx.globalAlpha = 1.0;
+  }
+  function drawCurve(beta, color, dash){
+    ctx.strokeStyle = color; ctx.lineWidth = 2.5; ctx.setLineDash(dash ? [6, 3] : []); ctx.beginPath();
+    for(let i = 0; i <= 100; i++){
+      const x = i / 100;
+      if(i === 0) ctx.moveTo(px(x), py(fy(x, beta))); else ctx.lineTo(px(x), py(fy(x, beta)));
+    }
+    ctx.stroke(); ctx.setLineDash([]);
+  }
+  function draw(){
+    ctx.clearRect(0, 0, W, H);
+    fillRegion(bMin, 'rgba(39,174,96,0.12)'); fillRegion(b, 'rgba(41,128,185,0.20)');
+    drawAxes();
+    drawFuzzyBand(bMin, '#27ae60'); drawFuzzyBand(b, '#2980b9');
+    drawCurve(bMin, '#27ae60', true); drawCurve(b, '#2980b9', false);
+    ctx.fillStyle = '#c0392b'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('EXCLUDED', px(0.82), py(0.80)); ctx.fillText('(perfect corner)', px(0.82), py(0.80) + 14);
+    ctx.fillStyle = '#e67e22'; ctx.font = 'italic 10px sans-serif'; ctx.textAlign = 'right';
+    ctx.fillText('Probabilistic', px(0.45), py(fy(0.45, b)) + 25);
+    ctx.fillText('Degradation Zone', px(0.45), py(fy(0.45, b)) + 37);
+    ctx.font = '11px sans-serif'; ctx.textAlign = 'left';
+    ctx.fillStyle = '#27ae60'; ctx.fillText('low \u03B2 (0.001)', px(0.06), py(fy(0.06, bMin)) - 6);
+    ctx.fillStyle = '#2980b9'; ctx.fillText('\u03B2 = ' + b.toFixed(4), px(0.06), py(fy(0.06, b)) + 14);
+    b += dir * 0.000015;
+    if(b >= bMax){ b = bMax; dir = -1; } if(b <= bMin){ b = bMin; dir = 1; }
+    requestAnimationFrame(draw);
+  }
+  let isRunning = false;
+  if('IntersectionObserver' in window){
+    new IntersectionObserver((entries, observer) => {
+      if(entries[0].isIntersecting){
+        observer.disconnect(); setupCanvas();
+        if(!isRunning){ isRunning = true; requestAnimationFrame(draw); }
+      }
+    }, {threshold: 0.2}).observe(canvas);
+  } else { setupCanvas(); isRunning = true; requestAnimationFrame(draw); }
+  window.addEventListener('resize', () => { setupCanvas(); if(!isRunning){ draw(); } });
+})();
+</script>
+</div>
+<blockquote>
+<p>In the animation, the dashed green curve is the frontier at low coordination cost, <script type="math/tex">\beta = 0.001</script>
+, where throughput peaks at about 32 nodes. The blue curve moves as <script type="math/tex">\beta</script>
+ rises to 0.01, where the peak is at 10 nodes, and the region under it shrinks. The soft band under each curve represents gray failure and jitter: the real edge has width. The “excluded” label marks the ideal corner, which lies outside every achievable region, and no value of <script type="math/tex">\beta</script>
+ reaches it.</p>
+</blockquote>
+<p>The map has one blind spot. It describes steady states and says nothing about stability. Two points on the same frontier can differ completely in what happens after a disturbance, as the two directions in the harvest section do. Besides the zone excluded by proof there is a second zone that no design aims for and systems fall into: the metastable states held in place by retries, election storms and backoff timers. Gray failure brings that zone closer, because every missed quorum adds a retry. At <script type="math/tex">r = 0.90</script>
+ a 3-of-5 write misses on 0.86% of attempts, too few for a circuit breaker tuned to outages and enough to add steady load. The distance to that zone has to be measured separately, by pushing a staging cluster into overload and checking whether it recovers when the load goes away.</p>
+<hr />
+<h2 id="writing-the-decision-down">Writing the Decision Down</h2>
+<p>Each of the rate limiter’s failures traces back to a choice nobody had stated. “We chose eventual consistency for performance” records what was done. The following records what was decided: “During a partition both regions stop admitting requests, because the counter chose exactness over availability. The choice is reviewed when the business accepts a documented overrun or the median cross-region round trip rises by more than 50%.” The second version names the theorem it lives with, says what it costs, and says when to look again.</p>
+<p>The minimum viable ADR header for any distributed systems decision:</p>
+<table><thead><tr><th style="text-align: left">Field</th><th style="text-align: left">Content</th></tr></thead><tbody>
+<tr><td style="text-align: left"><strong>Theorem paid</strong></td><td style="text-align: left">Which impossibility result bounds this decision (<a href="https://en.wikipedia.org/wiki/CAP_theorem" class="defined-term" data-def="CAP Theorem: while a network partition lasts, a replicated read-write register cannot be both linearizable and available" aria-label="CAP Theorem: while a network partition lasts, a replicated read-write register cannot be both linearizable and available">CAP</a>, <a href="https://dl.acm.org/doi/10.1145/3149.214121" class="defined-term" data-def="Fischer-Lynch-Paterson: the impossibility result proving no deterministic consensus protocol can guarantee termination in a purely asynchronous model" aria-label="Fischer-Lynch-Paterson: the impossibility result proving no deterministic consensus protocol can guarantee termination in a purely asynchronous model">FLP</a>, SNOW, <a href="https://www.vldb.org/pvldb/vol7/p181-bailis.pdf" class="defined-term" data-def="Highly Available Transactions: a class of transactions that provide availability guarantees while sacrificing strict isolation" aria-label="Highly Available Transactions: a class of transactions that provide availability guarantees while sacrificing strict isolation">HAT</a>, or combination)</td></tr>
+<tr><td style="text-align: left"><strong>Exclusion zone</strong></td><td style="text-align: left">Which combination of properties is out of reach, and therefore not a goal</td></tr>
+<tr><td style="text-align: left"><strong>Operating point</strong></td><td style="text-align: left">Specific <script type="math/tex">(l, c, a, t, O_{\text{protocol}})</script>
+ coordinates: latency budget, consistency level, availability under partition, throughput target, and protocol operability score (failure-mode states times concurrent transitions, a dimensionless count of how much an operator must hold in mind during an incident)</td></tr>
+<tr><td style="text-align: left"><strong>Revision trigger</strong></td><td style="text-align: left">The specific metric threshold (a number, never a general hope) that moves this decision to “Under Review”</td></tr>
+</tbody></table>
+<p>A team that cannot fill in the first two rows has not yet found out what it decided.</p>
+<h3 id="pareto-ledger-impossibility-boundaries">Pareto Ledger: Impossibility Boundaries</h3>
+<p>The ledger holds one row for each theorem the design lives with: what was given up and what would reopen the question. The last column, the <strong>Drift Trigger</strong>, names the measured threshold that reopens it. These are the rows for the rate limiter after its three fixes.</p>
+<div class="illustrative">
+<table><thead><tr><th style="text-align: left">Tax Type</th><th style="text-align: left">Metric / Notation</th><th style="text-align: left">Price Paid: Rate Limiter Case Study</th><th style="text-align: left">Drift Trigger</th></tr></thead><tbody>
+<tr><td style="text-align: left">Impossibility: CAP</td><td style="text-align: left">Consistency or availability during a partition</td><td style="text-align: left">Chose consistency: every commit needs a replica on the other side, so during a partition both regions stop admitting requests</td><td style="text-align: left">The business accepts a documented overrun: reopen the choice</td></tr>
+<tr><td style="text-align: left">Impossibility: FLP</td><td style="text-align: left"><script type="math/tex">T_{\text{election}}</script>
+, the liveness assumption</td><td style="text-align: left"><script type="math/tex">T_{\text{election}} = 3</script>
+s across the Atlantic. Liveness holds while one-way delay stays below 1.5s</td><td style="text-align: left">An election starts with no failed leader, or the P99.9 round trip passes 1.5s, half the timeout: review <script type="math/tex">T_{\text{election}}</script>
+</td></tr>
+<tr><td style="text-align: left">Impossibility: SNOW</td><td style="text-align: left">The property dropped by read-only transactions</td><td style="text-align: left">Admission dropped the single round: a read and a two-round conditional commit, 300ms where one round would take 100ms</td><td style="text-align: left">Staleness becomes acceptable for the check: return to one round</td></tr>
+<tr><td style="text-align: left">Impossibility: HAT</td><td style="text-align: left">The strongest level available without coordination</td><td style="text-align: left">The reconciled total is causal: one 5-second interval old while the regions can talk, and older for as long as a partition lasts</td><td style="text-align: left">The total is used for financial settlement: it then needs coordination</td></tr>
+</tbody></table>
+</div>
+<p>Every row is now deliberate, and the design is still six times slower than the original target, part of it interior waste. The theorems are satisfied. What remains is a question of cost, and costs can be measured.</p>
+<hr />
+<h2 id="references">References</h2>
+<ol>
+<li>
+<p>E. Brewer. “<a href="https://en.wikipedia.org/wiki/CAP_theorem" class="defined-term" data-def="CAP Theorem: while a network partition lasts, a replicated read-write register cannot be both linearizable and available" aria-label="CAP Theorem: while a network partition lasts, a replicated read-write register cannot be both linearizable and available">CAP</a> Twelve Years Later: How the ‘Rules’ Have Changed.” <em>IEEE Computer</em>, 45(2), 2012.</p>
+</li>
+<li>
+<p>S. Gilbert, N. Lynch. “Brewer’s Conjecture and the Feasibility of Consistent, Available, Partition-Tolerant Web Services.” <em>ACM SIGACT News</em>, 33(2), 2002.</p>
+</li>
+<li>
+<p>A. Fox, E. Brewer. “Harvest, Yield, and Scalable Tolerant Systems.” <em>HotOS VII</em>, 1999.</p>
+</li>
+<li>
+<p>N. Bronson, A. Aghayev, A. Charapko, T. Zhu. “Metastable Failures in Distributed Systems.” <em>HotOS XVIII</em>, 2021.</p>
+</li>
+<li>
+<p>P. Gill, N. Jain, N. Nagappan. “Understanding Network Failures in Data Centers: Measurement, Analysis, and Implications.” <em>SIGCOMM</em>, 2011.</p>
+</li>
+<li>
+<p>D. Abadi. “Consistency Tradeoffs in Modern Distributed Database System Design.” <em>IEEE Computer</em>, 45(2), 2012.</p>
+</li>
+<li>
+<p>M. Fischer, N. Lynch, M. Paterson. “Impossibility of Distributed Consensus with One Faulty Process.” <em>Journal of the ACM</em>, 32(2):374-382, 1985.</p>
+</li>
+<li>
+<p>C. Dwork, N. Lynch, L. Stockmeyer. “Consensus in the Presence of Partial Synchrony.” <em>Journal of the ACM</em>, 35(2):288-323, 1988.</p>
+</li>
+<li>
+<p>P. Viotti, M. Vukolic. “Consistency in Non-Transactional Distributed Storage Systems.” <em>ACM Computing Surveys</em>, 49(1), 2016.</p>
+</li>
+<li>
+<p>P. Bailis, A. Davidson, A. Fekete, A. Ghodsi, J. Hellerstein, I. Stoica. “Highly Available Transactions: Virtues and Limitations.” <em>VLDB</em>, 7(3), 2014.</p>
+</li>
+<li>
+<p>H. Lu, K. Hodsdon, K. Ngo, S. Mu, W. Lloyd. “The SNOW Theorem and Latency-Optimal Read-Only Transactions.” <em>OSDI</em>, 2016.</p>
+</li>
+<li>
+<p>P. Huang, C. Guo, L. Zhou, J. R. Lorch, Y. Dang, M. Chintalapati, R. Yao. “Gray Failure: The Achilles’ Heel of Cloud-Scale Systems.” <em>HotOS XVI</em>, 2017.</p>
+</li>
+</ol>
+
+
+
+<p class="claim-note">This post predates the claim tiers used here since <a href="https:&#x2F;&#x2F;e-mindset.space&#x2F;blog&#x2F;portable-mind-part1-requisite-variety&#x2F;">Noticing and the Cost of Not Knowing Enough</a> (Aug 2026), which mark each formal claim as a bound, a fit, an estimate or a measurement.</p>
+
+<nav class="post-chrome" aria-label="Post navigation" data-part="1" data-parts="6" data-prev="https://e-mindset.space/blog/autonomic-edge-part1-contested-connectivity/" data-next="https://e-mindset.space/blog/architecture-compromise-part2-distributed-systems-tax/">
+  <div class="dim-head">
+    <span class="pc-lbl">Series</span>
+    <a class="dim-series" href="https://e-mindset.space/series/architecture-of-compromise/">The Architecture of Compromise</a>
+    <span class="pc-lbl">Part 1 / 6</span>
+  </div>
+  <div class="dim">
+    <div class="dim-track">
+      <i class="dim-arrow dim-arrow-l" aria-hidden="true"></i><i class="dim-arrow dim-arrow-r" aria-hidden="true"></i>
+      <span class="dim-seg is-here" title="Part 1 · The Impossibility Tax — How Formal Proofs Clear the Design Space Before You Start" aria-current="page"><span class="dim-num">1</span><span class="dim-bar"></span></span>
+      <a class="dim-seg" href="https://e-mindset.space/blog/architecture-compromise-part2-distributed-systems-tax/" title="Part 2 · The Physics Tax — The Coherency Bill Your Hardware Runs Before the Protocol Speaks" aria-label="Part 2: The Physics Tax — The Coherency Bill Your Hardware Runs Before the Protocol Speaks"><span class="dim-num">2</span><span class="dim-bar"></span></a>
+      <a class="dim-seg" href="https://e-mindset.space/blog/architecture-compromise-part3-logic-of-coordination/" title="Part 3 · The Logical Tax — Consistency is a Loan You Repay in Round Trips" aria-label="Part 3: The Logical Tax — Consistency is a Loan You Repay in Round Trips"><span class="dim-num">3</span><span class="dim-bar"></span></a>
+      <a class="dim-seg" href="https://e-mindset.space/blog/architecture-compromise-part4-ai-changes-map/" title="Part 4 · The Stochastic Tax — AI Doesn&#x27;t Escape the Frontier: It Just Navigates It Differently" aria-label="Part 4: The Stochastic Tax — AI Doesn&#x27;t Escape the Frontier: It Just Navigates It Differently"><span class="dim-num">4</span><span class="dim-bar"></span></a>
+      <a class="dim-seg" href="https://e-mindset.space/blog/architecture-compromise-part5-reality-tax/" title="Part 5 · The Reality Tax — Survival in a Non-Deterministic World" aria-label="Part 5: The Reality Tax — Survival in a Non-Deterministic World"><span class="dim-num">5</span><span class="dim-bar"></span></a>
+      <a class="dim-seg" href="https://e-mindset.space/blog/architecture-compromise-part6-deciding-deliberately/" title="Part 6 · The Governance Tax — Four Gates Between Your Trade-off and Your Next Production Incident" aria-label="Part 6: The Governance Tax — Four Gates Between Your Trade-off and Your Next Production Incident"><span class="dim-num">6</span><span class="dim-bar"></span></a>
+    </div>
+  </div>
+  <div class="nb">
+    <a class="nb-prev unit-prev nb-cross" href="https://e-mindset.space/blog/autonomic-edge-part1-contested-connectivity/"><span class="pc-flag">Previous series</span><span class="nb-title">← Autonomic Edge Architectures</span><span class="nb-sub">Part 1 · Why Edge Is Not Cloud Minus Bandwidth</span></a>
+    <a class="nb-next" href="https://e-mindset.space/blog/architecture-compromise-part2-distributed-systems-tax/"><span class="pc-lbl">Part 2 →</span><span class="nb-title">The Physics Tax — The Coherency Bill Your Hardware Runs Before the Protocol Speaks</span></a>
+  </div>
+</nav>
+<!--/post-chrome-->
+
+</div>
+  <footer id="site-footer">
+  <p><small>Powered by <a href="https://www.getzola.org">Zola</a></small></p>
+</footer>
+
+<script src="https://e-mindset.space/js/site.js?h=7af0d773f264"></script>
+<script defer src="https://e-mindset.space/js/cognitive-map.js?h=80b36d6ff51b"></script>
+</body>
+</html>

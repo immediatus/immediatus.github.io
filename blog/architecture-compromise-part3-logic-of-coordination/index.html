@@ -1,0 +1,1143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <!-- Generic Description Meta Tag -->
+  <meta name="description" content="Every consistency guarantee is a loan taken against latency: you borrow ordering and pay back in round trips. The spectrum from strict serializability to eventual consistency is a price list denominated in round trips. Every consensus protocol sets a coherency coefficient that decides where throughput peaks. Right-sizing the loan means choosing the weakest guarantee the application requires, from the protocol that delivers it at the lowest cost the team can operate. Conflict-free merge structures move their bill from writes to reads." />
+
+  <!-- Open Graph -->
+  <meta property="og:site_name" content="Mindset Footprint" />
+  <meta property="og:title" content="The Logical Tax — Consistency is a Loan You Repay in Round Trips - Mindset Footprint" />
+  <meta property="og:url" content="https:&#x2F;&#x2F;e-mindset.space&#x2F;blog&#x2F;architecture-compromise-part3-logic-of-coordination&#x2F;" />
+  <meta property="og:description" content="Every consistency guarantee is a loan taken against latency: you borrow ordering and pay back in round trips. The spectrum from strict serializability to eventual consistency is a price list denominated in round trips. Every consensus protocol sets a coherency coefficient that decides where throughput peaks. Right-sizing the loan means choosing the weakest guarantee the application requires, from the protocol that delivers it at the lowest cost the team can operate. Conflict-free merge structures move their bill from writes to reads." />
+  <meta name="author" content="Yuriy Polyulya" />
+  <meta property="og:type" content="article" />
+
+  <title>The Logical Tax — Consistency is a Loan You Repay in Round Trips - Mindset Footprint</title>
+
+  <link rel="canonical" href="https:&#x2F;&#x2F;e-mindset.space&#x2F;blog&#x2F;architecture-compromise-part3-logic-of-coordination&#x2F;" />
+  <link rel="stylesheet" type="text/css" href="https://e-mindset.space/css/main.css?h=57562f106257" />
+  <link rel="apple-touch-icon" sizes="180x180" href="https://e-mindset.space/icon/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="32x32" href="https://e-mindset.space/icon/favicon-32x32.png" />
+  <link rel="icon" type="image/png" sizes="16x16" href="https://e-mindset.space/icon/favicon-16x16.png" />
+  <link rel="manifest" href="https://e-mindset.space/icon/site.webmanifest" />
+
+  
+
+    <!-- Cookie Consent by TermsFeed https://www.TermsFeed.com -->
+    <script type="text/javascript" src="https://e-mindset.space/js/cookie-consent-code.js" charset="UTF-8"></script>
+    <script type="text/javascript" charset="UTF-8">
+      document.addEventListener('DOMContentLoaded', function () {
+        cookieconsent.run({
+          "notice_banner_type":"simple",
+          "consent_type":"express",
+          "palette":"light",
+          "language":"en",
+          "page_load_consent_levels":["strictly-necessary"],
+          "notice_banner_reject_button_hide":false,
+          "preferences_center_close_button_hide":false,
+          "page_refresh_confirmation_buttons":false,
+          "website_name":"https://e-mindset.space/"
+        });
+      });
+    </script>
+
+    <!-- Google Analytics -->
+        <script type="text/plain" data-cookie-consent="tracking" async src="https://www.googletagmanager.com/gtag/js?id=G-X0M5X84BLR"></script>
+        <script type="text/plain" data-cookie-consent="tracking">
+            window.dataLayer = window.dataLayer || [];
+            function gtag(){dataLayer.push(arguments);}
+            gtag('js', new Date());
+
+            gtag('config', 'G-X0M5X84BLR');
+        </script>
+    <!-- end of Google Analytics-->
+
+    <noscript>Free cookie consent management tool by <a href="https://www.termsfeed.com/">TermsFeed Generator</a></noscript>
+  
+
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.3.0/css/all.min.css" />
+
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.27/dist/katex.min.css" integrity="sha384-Pu5+C18nP5dwykLJOhd2U4Xen7rjScHN/qusop27hdd2drI+lL5KvX7YntvT8yew" crossorigin="anonymous">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.27/dist/katex.min.js" integrity="sha384-2B8pfmZZ6JlVoScJm/5hQfNS2TI/6hPqDZInzzPc8oHpN5SgeNOf4LzREO6p5YtZ" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.27/dist/contrib/auto-render.min.js" integrity="sha384-hCXGrW6PitJEwbkoStFjeJxv+fSOOQKOPbJxSfM6G5sWZjAyWhXiTIIAmQqnlLlh" crossorigin="anonymous" onload="renderMathInElement(document.body, { strict: true });"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.27/dist/contrib/mathtex-script-type.min.js" integrity="sha384-sg4gBRJTqTCyzYbB7e72xGs3dA2LK994XRZS6urZW6Uh6Mu3j2JJ3YG2s9HALO8U" crossorigin="anonymous"></script>
+
+
+  <script src="https://cdn.jsdelivr.net/npm/feather-icons/dist/feather.min.js"></script>
+
+  <script type="module">
+    import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11.9.0/dist/mermaid.esm.min.mjs";
+
+    function getCSSVariable(variable, fallback) {
+      if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+        return getComputedStyle(document.documentElement).getPropertyValue(variable).trim() || fallback;
+      }
+      return fallback;
+    };
+
+    mermaid.initialize({
+      startOnLoad: false,
+      theme: 'base',
+      themeVariables: {
+        primaryColor: getCSSVariable('--mermaid-primary-color', '#ffffff'),
+        primaryTextColor: getCSSVariable('--mermaid-primary-text-color', '#1f2937'),
+        primaryBorderColor: getCSSVariable('--mermaid-primary-border-color', '#374151'),
+        lineColor: getCSSVariable('--mermaid-line-color', '#4b5563'),
+        secondaryColor: getCSSVariable('--mermaid-secondary-color', '#f8f6f4'),
+        secondaryTextColor: getCSSVariable('--mermaid-secondary-text-color', '#1f2937'),
+        secondaryBorderColor: getCSSVariable('--mermaid-secondary-border-color', '#6b7280'),
+        tertiaryColor: getCSSVariable('--mermaid-tertiary-color', '#fdfcfb'),
+        tertiaryTextColor: getCSSVariable('--mermaid-tertiary-text-color', '#374151'),
+        tertiaryBorderColor: getCSSVariable('--mermaid-tertiary-border-color', '#9ca3af'),
+        edgeLabelBackground: getCSSVariable('--mermaid-edge-label-background', '#ffffff'),
+        edgeLabelColor: getCSSVariable('--mermaid-edge-label-color', '#374151'),
+        clusterBkg: 'transparent',
+        clusterBorder: '#6b7280',
+        titleColor: '#1f2937',
+        nodeTextColor: '#1f2937',
+        actorBkg: '#ffffff',
+        actorBorder: '#1f2937',
+        actorTextColor: '#1f2937',
+        actorLineColor: '#9ca3af',
+        signalColor: '#374151',
+        signalTextColor: '#1f2937',
+        labelBoxBkgColor: '#ffffff',
+        labelBoxBorderColor: '#374151',
+        noteBkgColor: '#fdfcfb',
+        noteBorderColor: '#6b7280',
+        noteTextColor: '#374151',
+        activationBkgColor: '#f8f6f4',
+        activationBorderColor: '#374151',
+        sectionBkgColor: '#f8f6f4',
+        altSectionBkgColor: '#ffffff',
+        taskBkgColor: '#f8f6f4',
+        taskBorderColor: '#6b7280',
+        taskTextColor: '#1f2937',
+        doneTaskBkgColor: '#ffffff',
+        doneTaskBorderColor: '#6b7280',
+        activeTaskBkgColor: '#f3f0ff',
+        activeTaskBorderColor: '#7c3aed',
+        critBkgColor: '#ddd6fe',
+        critBorderColor: '#7c3aed',
+        todayLineColor: '#7c3aed',
+        gridColor: '#e8e5e1',
+        fontSize: '13px',
+        fontFamily: '"IBM Plex Mono", "Hack", ui-monospace, Menlo, monospace'
+      },
+      flowchart: {
+        padding: 8,
+        nodeSpacing: 40,
+        rankSpacing: 40,
+        curve: 'basis',
+        wrappingWidth: 280
+      },
+      sequence: {
+        actorFontFamily: '"IBM Plex Mono", "Hack", ui-monospace, Menlo, monospace',
+        noteFontFamily: '"IBM Plex Mono", "Hack", ui-monospace, Menlo, monospace',
+        messageFontFamily: '"IBM Plex Mono", "Hack", ui-monospace, Menlo, monospace',
+        diagramMarginX: 8,
+        diagramMarginY: 8,
+        actorMargin: 40,
+        boxMargin: 8,
+        boxTextMargin: 4,
+        noteMargin: 8,
+        messageMargin: 30
+      },
+      gantt: {
+        titleTopMargin: 15,
+        barHeight: 18,
+        barGap: 3,
+        topPadding: 40,
+        leftPadding: 60,
+        gridLineStartPadding: 30,
+        fontSize: 12
+      }
+    });
+    // Render after the site fonts load, so Mermaid sizes every box with the font it draws in.
+    // Diagrams fit the column; a click opens the drawing at full size in a scrollable viewer.
+    (document.fonts ? Promise.all(['400 13px "IBM Plex Mono"', '600 13px "IBM Plex Mono"'].map((f) => document.fonts.load(f))).then(() => document.fonts.ready) : Promise.resolve()).then(() => mermaid.run()).then(() => {
+      const viewer = document.createElement('dialog');
+      viewer.className = 'diagram-viewer';
+      viewer.innerHTML = '<button type="button" class="diagram-viewer-close" aria-label="Close diagram">Close</button><div class="diagram-viewer-sheet mermaid"></div>';
+      document.body.appendChild(viewer);
+      const sheet = viewer.querySelector('.diagram-viewer-sheet');
+      viewer.querySelector('.diagram-viewer-close').addEventListener('click', () => viewer.close());
+      viewer.addEventListener('click', (e) => { if (e.target === viewer) viewer.close(); });
+      viewer.addEventListener('close', () => { sheet.replaceChildren(); });
+      document.querySelectorAll('.mermaid').forEach((box) => {
+        const svg = box.querySelector('svg');
+        if (!svg) return;
+        box.classList.add('is-zoomable');
+        box.setAttribute('tabindex', '0');
+        box.setAttribute('role', 'button');
+        box.setAttribute('aria-label', 'Open diagram full size');
+        const open = () => {
+          const copy = svg.cloneNode(true);
+          const w = svg.viewBox && svg.viewBox.baseVal ? svg.viewBox.baseVal.width : 0;
+          copy.style.maxWidth = 'none';
+          if (w) copy.style.width = Math.round(w) + 'px';
+          sheet.replaceChildren(copy);
+          viewer.showModal();
+        };
+        box.addEventListener('click', open);
+        box.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
+      });
+    });
+  </script>
+
+</head>
+<body>
+  <header id="site-nav">
+    <nav aria-label="Main navigation">
+        <ul>
+            <li>
+                <a href="https://e-mindset.space/" aria-current="page">
+                    <span class="nav-text">Blog</span>
+                </a>
+            </li>
+            <li>
+                <a href="https://github.com/immediatus/immediatus.github.io/discussions" target="_blank" rel="noopener">
+                    <span class="nav-text">Discussions</span><span class="nav-ext" aria-label="(opens on GitHub)">↗</span>
+                </a>
+            </li>
+            <li>
+                <a href="https://e-mindset.space/about">
+                    <span class="nav-text">About</span>
+                </a>
+            </li>
+        </ul>
+        <div id="cookies-preferences">
+            <a href="#" id="open_preferences_center" aria-label="Cookie preferences">
+                <i data-feather="settings" class="ico"></i>
+            </a>
+        </div>
+    </nav>
+</header>
+<div id="main" class="container">
+    
+<header class="post-header">
+  <h1>The Logical Tax — Consistency is a Loan You Repay in Round Trips</h1>
+
+  <div class="post-meta"><time class="post-issued" datetime="2026-03-27" pubdate>27 Mar 2026</time><span class="post-revised" title="Revised 22 Dec 2026"><svg class="rev-mark" viewBox="0 0 20 18" width="13" height="12" aria-hidden="true" focusable="false"><path d="M10 1.5 18.5 16.5 1.5 16.5Z"/></svg><span class="visually-hidden">Revised </span><time datetime="2026-12-22">22 Dec 2026</time></span><span class="meta-separator" aria-hidden="true">•</span><span class="post-author">Yuriy Polyulya</span>
+  </div>
+
+  <div class="post-links">
+    
+    
+        
+        
+          <div class="post-tags">
+              <a class="tag" href="https://e-mindset.space/tags/distributed-systems/">#distributed-systems</a>
+              <a class="tag" href="https://e-mindset.space/tags/trade-offs/">#trade-offs</a>
+              <a class="tag" href="https://e-mindset.space/tags/consistency/">#consistency</a>
+          </div>
+        
+
+  </div>
+</header>
+
+
+
+
+
+
+
+
+
+
+<h2 id="the-logical-taxes">The Logical Taxes</h2>
+<p>The rate limiter from <a href="https://e-mindset.space/blog/architecture-compromise-part1-inescapable-tradeoff/">The Impossibility Tax</a> is finally exact, and it is slow. It enforces 1,000 requests per minute across US-East and EU-West. Admitting one request takes three round trips between the regions, one to read both counts and two to commit the increment only if neither count has changed: 300ms, against a target of 50ms. The network is healthy, the hardware is idle, and no amount of tuning helps, because the time is spent on agreement.</p>
+<p>Consistency is a loan taken against latency. The guarantee is the principal, and the interest is a number of round trips paid on every operation, whether or not that operation needed the guarantee. A team that borrows more consistency than the application requires pays interest on nothing. A team that borrows less gets its bill later, as stale reads that carry no warning or as two regions that disagree about the same account.</p>
+<p>This post writes out the price list. Its unit is <script type="math/tex">L</script>
+, the P99 round-trip time between the nodes that have to agree: 1–5ms inside a datacenter, and 100ms between the rate limiter’s two regions. Three taxes follow from the choice of what “agreement” means:</p>
+<table><thead><tr><th style="text-align: left">Logical tax</th><th style="text-align: left">What you pay</th><th style="text-align: left">What it decides</th></tr></thead><tbody>
+<tr><td style="text-align: left"><strong>Consistency</strong></td><td style="text-align: left">Round trips per operation, or metadata per message</td><td style="text-align: left">The latency floor, in multiples of <script type="math/tex">L</script>
+</td></tr>
+<tr><td style="text-align: left"><strong>Consensus protocol</strong></td><td style="text-align: left">Coordination per pair of nodes, <script type="math/tex">\beta</script>
+</td><td style="text-align: left">The node count <script type="math/tex">N_{\max}</script>
+ where throughput peaks</td></tr>
+<tr><td style="text-align: left"><strong>Cognitive load</strong></td><td style="text-align: left">States an engineer has to tell apart during an incident, <script type="math/tex">O_{\text{protocol}}</script>
+</td><td style="text-align: left">Which protocols the team can operate</td></tr>
+</tbody></table>
+<p><a href="https://e-mindset.space/blog/architecture-compromise-part2-distributed-systems-tax/">The Physics Tax</a> measured the cost of coordination as one number from a load test. Part of that number belongs to the hardware, and part belongs to the protocol. This post is about the second part, which a design can change.</p>
+<details>
+<summary>Cross-series numbering reference: Definitions and Propositions from prior posts</summary>
+<p>The series numbers its definitions and propositions continuously. Definitions 1–9 and Propositions 1–5 are in <a href="https://e-mindset.space/blog/architecture-compromise-part1-inescapable-tradeoff/">The Impossibility Tax</a>. Definitions 10–13 and Propositions 6 and 7 are in <a href="https://e-mindset.space/blog/architecture-compromise-part2-distributed-systems-tax/">The Physics Tax</a>. This post adds Definitions 14–16 and Propositions 8 and 8a.</p>
+</details>
+<hr />
+<h2 id="the-consistency-tax-what-each-level-costs">The Consistency Tax: What Each Level Costs</h2>
+<p><span id="def-14"></span></p>
+<details>
+<summary>Definition 14. Consistency Tax Function: the pair of added write latency and metadata overhead at each consistency level, relative to eventual consistency as baseline</summary>
+<p><strong>Axiom:</strong> Definition 14: Consistency Tax Function</p>
+<p><strong>Formal Constraint:</strong> For a consistency level <script type="math/tex">\ell</script>
+ in the Viotti-Vukolic partial order, the consistency tax at level <script type="math/tex">\ell</script>
+ is the pair <script type="math/tex">(\Delta T_{\text{write}}(\ell),\; \Delta M(\ell))</script>
+ where <script type="math/tex">\Delta T_{\text{write}}</script>
+ is the added write latency and <script type="math/tex">\Delta M</script>
+ is the added per-message metadata overhead, both relative to eventual consistency as baseline <script type="math/tex">(0, 0)</script>
+:</p>
+<script type="math/tex;mode=display">\tau(\ell) = \bigl(\Delta T_{\text{write}}(\ell),\; \Delta M(\ell)\bigr), \qquad \tau(\text{eventual}) = (0, 0)</script>
+<p><strong>Engineering Translation:</strong> Each level has a price in round trips, in bytes, or in both, and a load test can measure either one. Record the pair in the system’s birth certificate (the record of what was measured at commissioning, and under which assumptions). The assumptions, each listed with the value it held at commissioning, are the system’s <strong>Assumed Constraints</strong>.</p>
+</details>
+<p>The levels are the six of <a href="https://e-mindset.space/blog/architecture-compromise-part1-inescapable-tradeoff/#def-6" class="defined-term" data-def="Position in the formal partial order from strict serializability to eventual consistency, where each step down trades a coordination round for reduced latency or metadata overhead" aria-label="Position in the formal partial order from strict serializability to eventual consistency, where each step down trades a coordination round for reduced latency or metadata overhead">Definition 6</a> in <a href="https://e-mindset.space/blog/architecture-compromise-part1-inescapable-tradeoff/">The Impossibility Tax</a>, with strict serializability split by the number of shards and sequential consistency added for single objects. The price changes character at one point on that scale.</p>
+<p><span id="prop-10"></span></p>
+<p><strong>Proposition 8</strong> (Consistency Ordering). <em>Snapshot isolation, the serializable levels and linearizability each exclude any implementation in which every replica commits writes without a synchronous exchange with other replicas. Causal consistency and the levels below it can be implemented with every write committed locally, and their cost appears as metadata and deferred work.</em></p>
+<details>
+<summary>Proof sketch. Consistency ordering (Viotti-Vukolic 2016): why the price switches from round trips to metadata at the causal level</summary>
+<p><strong>Axiom:</strong> Proposition 8: Consistency Ordering</p>
+<p><strong>Formal Constraint:</strong> Suppose a protocol provides snapshot isolation or a stronger transactional level, and every replica commits writes without waiting for any other replica. During a partition it would still commit on both sides, because it waits for nobody. It would then be available under partition at a level the <a href="https://www.vldb.org/pvldb/vol7/p181-bailis.pdf" class="defined-term" data-def="Highly Available Transactions: a class of transactions that provide availability guarantees while sacrificing strict isolation" aria-label="Highly Available Transactions: a class of transactions that provide availability guarantees while sacrificing strict isolation">HAT</a> result excludes <a href="#ref-1" class="cite-ref" data-def="Bailis et al. (2014). Highly Available Transactions: Virtues and Limitations" aria-label="Bailis et al. (2014). Highly Available Transactions: Virtues and Limitations">[1]</a>. For linearizability, CAP excludes the same behavior. The argument concerns every replica. A primary-copy design commits some writes locally, at the replica that owns the key, and the side of a partition without the owner refuses them, so not every replica commits without waiting. For causal consistency and below, a construction is enough. A replica commits locally, sends the write with a record of what it depends on, and the receiver holds the write until those dependencies have arrived. Sequential consistency sits outside this order: a write can return at once if every read waits out the network delay instead <a href="#ref-2" class="cite-ref" data-def="Attiya & Welch (1994). Sequential Consistency versus Linearizability" aria-label="Attiya & Welch (1994). Sequential Consistency versus Linearizability">[2]</a>. Viotti and Vukolic <a href="#ref-3" class="cite-ref" data-def="Viotti & Vukolic (2016). Consistency in Non-Transactional Distributed Storage Systems" aria-label="Viotti & Vukolic (2016). Consistency in Non-Transactional Distributed Storage Systems">[3]</a> catalog the non-transactional levels, and Bailis et al. the transactional ones.</p>
+<p><strong>Engineering Translation:</strong> Above the line, some writes always wait for another replica. The lever is how many operations sit above it.</p>
+</details>
+<p>The table prices each level. Four mechanisms appear in it. <em>Optimistic conflict checking</em> runs a transaction without locks and validates at commit that nothing it read has changed. <em>Pessimistic locking</em> takes the locks first and has to detect deadlocks. <em>Versioned snapshots</em> give each reader a fixed past state, so reads never block writes. <em>Conflict-free merge</em> uses data types whose replicas can be merged in any order with the same result.</p>
+<style>
+#tbl_consistency_tax + table th:first-of-type { width: 22%; }
+#tbl_consistency_tax + table th:nth-of-type(2) { width: 20%; }
+#tbl_consistency_tax + table th:nth-of-type(3) { width: 25%; }
+#tbl_consistency_tax + table th:nth-of-type(4) { width: 33%; }
+</style>
+<div id="tbl_consistency_tax"></div>
+<table><thead><tr><th style="text-align: left">Level</th><th style="text-align: left">Round trips per write</th><th style="text-align: left">Round trips per read</th><th style="text-align: left">Metadata, and what goes wrong first</th></tr></thead><tbody>
+<tr><td style="text-align: left">Strict serializability, one shard</td><td style="text-align: left">1</td><td style="text-align: left">1, or 0 with a lease</td><td style="text-align: left">None. Stops during a partition on the minority side</td></tr>
+<tr><td style="text-align: left">Strict serializability, across shards</td><td style="text-align: left">3 layered, 2 when the prepare is folded into replication, plus a clock wait</td><td style="text-align: left">1. A read at a past timestamp costs 0 and is serializable but stale</td><td style="text-align: left">A commit timestamp. Blocks if the coordinator fails</td></tr>
+<tr><td style="text-align: left">Serializability</td><td style="text-align: left">1 on one shard. Across shards 3 layered, 2 folded, 1 with parallel commits</td><td style="text-align: left">0 from a snapshot, validated at commit</td><td style="text-align: left">Versions per transaction. Aborts or deadlocks under contention</td></tr>
+<tr><td style="text-align: left">Snapshot isolation</td><td style="text-align: left">1</td><td style="text-align: left">0</td><td style="text-align: left">Version stamps per object. Write skew</td></tr>
+<tr><td style="text-align: left">Sequential consistency (single object)</td><td style="text-align: left">1 to the leader’s quorum</td><td style="text-align: left">0 from a replica that has caught up with the session’s last write</td><td style="text-align: left">A session token. Reads can lag behind real time</td></tr>
+<tr><td style="text-align: left">Causal consistency</td><td style="text-align: left">0</td><td style="text-align: left">0</td><td style="text-align: left">One counter per replica that accepts writes. Delivery waits for missing dependencies</td></tr>
+<tr><td style="text-align: left">Read-your-writes</td><td style="text-align: left">0</td><td style="text-align: left">0 while the session stays on its replica</td><td style="text-align: left">A session token. Breaks on failover</td></tr>
+<tr><td style="text-align: left">Eventual consistency</td><td style="text-align: left">0</td><td style="text-align: left">0, plus merge work</td><td style="text-align: left">Deletion markers. Reads slow down as replicas diverge</td></tr>
+</tbody></table>
+<p>The numbers are floors, in units of <script type="math/tex">L</script>
+. Replica placement decides which <script type="math/tex">L</script>
+ applies. Five replicas split three and two keep a majority in one region and commit at local speed. Five split two, two and one across three regions have no local majority, so every write waits for another region.</p>
+<p>The order of the levels, and what each step down gives up:</p>
+<pre class="mermaid">
+    
+    flowchart TD
+    subgraph COORDINATED["Requires coordination"]
+        STRICT["Strict Serializability<br/>+1 RTT quorum per shard<br/>+2PC phases cross-shard"]:::branch
+        SERIAL["Serializability<br/>optimistic: conflict check at commit<br/>pessimistic: lock acquisition"]:::branch
+        SNAP["Snapshot Isolation<br/>version stamps, write-write conflicts abort"]:::branch
+        SEQ["Sequential Consistency<br/>single-leader total order, stale reads OK"]:::branch
+    end
+    subgraph HAT["Coordination-free: HAT-compatible"]
+        CAUSAL["Causal Consistency<br/>vector clock per msg<br/>+8KB naive, 24-40 bytes compact<br/>(compact degrades to naive in active-active)"]:::leaf
+        RYW["Read-Your-Writes<br/>session token routing"]:::leaf
+        EVENTUAL["Eventual Consistency<br/>conflict-free merge, tombstone growth"]:::leaf
+    end
+
+    STRICT -->|"drop real-time bound"| SERIAL
+    SERIAL -->|"allow write skew, versioned"| SNAP
+    SNAP -->|"drop snapshot, single leader"| SEQ
+    SEQ -->|"drop total order: HAT boundary"| CAUSAL
+    CAUSAL -->|"drop cross-session order"| RYW
+    RYW -->|"drop session guarantee, merge-based"| EVENTUAL
+
+    classDef branch fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px;
+    classDef leaf fill:#f8f6f4,stroke:#6b7280,stroke-width:1px;
+</pre><h3 id="crossing-shards">Crossing Shards</h3>
+<p>A transaction that writes to several shards has to commit on all of them or on none. Two-phase commit (<a href="https://en.wikipedia.org/wiki/Two-phase_commit_protocol" class="defined-term" data-def="Two-Phase Commit: a distributed atomic commitment protocol requiring a prepare phase followed by a commit or abort phase" aria-label="Two-Phase Commit: a distributed atomic commitment protocol requiring a prepare phase followed by a commit or abort phase">2PC</a>) does that in two rounds: prepare, then commit. When each round is layered on a replicated log, the client waits for the write’s quorum round and for both phases, three round trips in sequence, <script type="math/tex">3L</script>
+. Databases shorten this by folding the phases into replication. Sending the prepare message together with the replicated write brings the total to about <script type="math/tex">2L</script>
+. CockroachDB’s parallel commits reach one round of consensus for its serializable transactions, by writing the transaction record at the same time as the data <a href="#ref-4" class="cite-ref" data-def="Taft et al. (2020). CockroachDB: The Resilient Geo-Distributed SQL Database" aria-label="Taft et al. (2020). CockroachDB: The Resilient Geo-Distributed SQL Database">[4]</a>. Strict serializability also needs real-time order across shards, which is what Spanner’s clock wait adds. The rest of this post uses <script type="math/tex">3L</script>
+ as the conservative planning number.</p>
+<p>Two-phase commit also adds a failure mode. If the coordinator fails between the phases, the participants hold their locks until it comes back. Replicating the coordinator’s decision, as these databases do, shrinks that window to the time a failover takes.</p>
+<p>Deterministic databases such as Calvin <a href="#ref-5" class="cite-ref" data-def="Thomson et al. (2012). Calvin: Fast Distributed Transactions for Partitioned Database Systems" aria-label="Thomson et al. (2012). Calvin: Fast Distributed Transactions for Partitioned Database Systems">[5]</a> take a different route. They agree on the order of the transactions first, as a batch, and then every shard executes the same batch in the same order. The commit phases disappear, and one round to fix the order takes their place. The method needs to know what each transaction will read and write before it runs. A transaction that reads a value, decides, and then writes has to be split or sent down the ordinary path.</p>
+<h3 id="when-writers-collide">When Writers Collide</h3>
+<p>The price list assumes that writers rarely meet. Under optimistic checking, a transaction that loses a conflict retries, and each retry pays the full price again. If an attempt collides with probability <script type="math/tex">p_c</script>
+, the expected latency is</p>
+<script type="math/tex;mode=display">L_{\text{effective}} = \frac{L_{\text{quoted}}}{1 - p_c}</script>
+<p>At 2% collisions the correction is invisible. At 90%, which one popular product key can reach during a sale, a write takes ten times its quoted latency, and the queue of retries produces more collisions. Averages over an operation class hide this, so measure <script type="math/tex">p_c</script>
+ for the hottest keys. A staging run settles the limit: drive a single key with 1 to 50 concurrent writers from an open-loop load generator, and record the concurrency at which aborts pass 10–15%, the write concentration the level can carry on this storage.</p>
+<h3 id="the-levels-below-the-line">The Levels Below the Line</h3>
+<p><strong>Causal consistency</strong> promises that anyone who sees a reply also sees the comment it answers. Its metadata depends on how many replicas accept writes. One counter for each of 1,000 nodes is 8KB on every message. Practical systems count something smaller. Cure <a href="#ref-6" class="cite-ref" data-def="Akkoorath et al. (2016). Cure: Strong Semantics Meets High Availability and Low Latency" aria-label="Akkoorath et al. (2016). Cure: Strong Semantics Meets High Availability and Low Latency">[6]</a> keeps one entry per datacenter, and Saturn <a href="#ref-7" class="cite-ref" data-def="Bravo, Rodrigues & Van Roy (2017). Saturn: A Distributed Metadata Service for Causal Consistency" aria-label="Bravo, Rodrigues & Van Roy (2017). Saturn: A Distributed Metadata Service for Causal Consistency">[7]</a> passes labels of constant size along a tree of datacenters. With three to five entries of 8 bytes, the cost is 24–40 bytes. It grows back toward the naive figure only if many nodes accept writes for the same data.</p>
+<p><strong>Read-your-writes</strong> costs nothing while the client’s session stays on one replica. A failed health check, a rolling deployment or a region failover moves it to another, which may not have the session’s writes yet. The session then needs one of three remedies: a quorum read on the new replica (which helps only if writes also went to a quorum), a wait until replication catches up, or a token that says which writes the session has seen. Without one, every failover turns the guarantee off without reporting an error.</p>
+<p><strong>Sequential consistency</strong> sits just above the line. All replicas agree on one order, and a read may still return a value that was overwritten a moment ago. A protocol that assumes “I wrote it, so another process can read it now” needs linearizability.</p>
+<p><strong>A worked bill for checkout.</strong> A checkout service handles 100,000 payments and 100,000 catalog reads per second, on an order shard and an inventory shard. A payment debits the cart, reserves stock and creates the order, so it needs strict serializability across both shards. Catalog reads need only causal consistency.</p>
+<pre class="mermaid">
+    
+    flowchart TD
+    CHECKOUT["Checkout service<br/>200K ops/sec, 1000 nodes, 2 shards"]:::root
+    PAY["Payment writes: 100K/sec<br/>requires cross-shard strict serializability"]:::branch
+    CAT["Catalog reads: 100K/sec<br/>requires causal consistency"]:::branch
+    PAY_COST["Cost: strict serial<br/>2 parallel Raft quorum writes + 2 2PC phases<br/>3-7.5ms latency, 300-750 blocked threads"]:::work
+    CAT_COST["Cost: causal<br/>0 extra RTTs<br/>800 MB/sec with a counter per node<br/>4 MB/sec with a 40-byte compact vector"]:::work
+    BILL["Total consistency bill<br/>write: 3-7.5ms per txn with this data layout<br/>read: 4-800 MB/sec, set by the clock format"]:::entry
+
+    CHECKOUT --> PAY
+    CHECKOUT --> CAT
+    PAY --> PAY_COST
+    CAT --> CAT_COST
+    PAY_COST --> BILL
+    CAT_COST --> BILL
+
+    classDef root fill:#f8f6f4,stroke:#6b7280,stroke-width:1px;
+    classDef branch fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px;
+    classDef work fill:#f8f6f4,stroke:#6b7280,stroke-width:1px;
+    classDef entry fill:#f8f6f4,stroke:#6b7280,stroke-width:1px;
+</pre>
+<p>At <script type="math/tex">L</script>
+ = 1 to 2.5ms inside one datacenter, a payment takes 3 to 7.5ms, and 300 to 750 transactions are in flight at any moment, each holding a thread or a connection while it waits. The catalog side pays in bandwidth: 800MB per second with a counter per node, and about 4MB per second with a compact vector of 40 bytes. Reserving stock in a separate step, after the order commits on its own shard, removes two of the payment’s three round trips. That changes where the data lives, and it is usually the cheapest of the available improvements.</p>
+<h3 id="the-read-path-merge-tax">The Read-Path Merge Tax</h3>
+<p><span id="def-read-path-merge-tax"></span></p>
+<p>Conflict-free merge structures (<a href="https://crdt.tech" class="defined-term" data-def="Conflict-free merge data structure: replicated and merged without coordination, guaranteeing eventual consistency" aria-label="Conflict-free merge data structure: replicated and merged without coordination, guaranteeing eventual consistency">conflict-free merge</a>) <a href="#ref-8" class="cite-ref" data-def="Shapiro et al. (2011). Conflict-free Replicated Data Types" aria-label="Shapiro et al. (2011). Conflict-free Replicated Data Types">[8]</a> make writes free of coordination. Two regions that each add items to a cart during a partition can merge the carts afterwards in either order. The work that the writes skipped is still there, and it moves to the reads and to the background. A deletion shows why. Merging can only add information, so removing the bread from the cart has to be recorded as a marker, and the marker has to travel with every synchronization until all replicas have seen it. Libraries such as Automerge <a href="#ref-9" class="cite-ref" data-def="Kleppmann & Beresford (2017). A Conflict-Free Replicated JSON Datatype" aria-label="Kleppmann & Beresford (2017). A Conflict-Free Replicated JSON Datatype">[9]</a> and Yjs <a href="#ref-10" class="cite-ref" data-def="Nicolaescu and 3 coauthors (2016). Near Real-Time Peer-to-Peer Shared Editing on Extensible Data Types" aria-label="Nicolaescu and 3 coauthors (2016). Near Real-Time Peer-to-Peer Shared Editing on Extensible Data Types">[10]</a> store these markers compactly, and workloads with many deletions still need scheduled compaction.</p>
+<details>
+<summary>Formal definition. Read-Path Merge Tax: the throughput fraction consumed by conflict resolution on every read in conflict-free merge eventual consistency</summary>
+<p><strong>Axiom:</strong> Formal Definition: Read-Path Merge Tax</p>
+<p><strong>Formal Constraint:</strong> For a conflict-free merge deployment, the read-path merge tax is the pair <script type="math/tex">(\Delta T_{\text{merge}},\; \Delta X_{\text{GC}})</script>
+ extending the logical tax vector. The merge complexity depends on whether the conflict sets are sorted:</p>
+<script type="math/tex;mode=display">\Delta T_{\text{merge}}(d,\, K_{\text{scan}}) \;=\;
+\begin{cases}
+O\!\left(K_{\text{scan}} \log d\right) & \text{ordered merge: sorted conflict sets, LSM k-way} \\
+O\!\left(d \cdot K_{\text{scan}}\right) & \text{metadata reconciliation scan: unsorted conflict metadata}
+\end{cases}</script>
+<p>where <script type="math/tex">d</script>
+ is the divergence depth, the number of update sets written since the replicas last agreed, and <script type="math/tex">K_{\text{scan}}</script>
+ is the number of entries the read examines in its key range: live entries plus deletion markers. Storage engines that keep sorted runs merge them with a heap and pay the first form. Implementations that compare every update set with every entry pay the second. <script type="math/tex">\Delta X_{\text{GC}}</script>
+ is the background throughput spent on synchronization and on compacting markers, a share that grows with divergence. Protocols that pay on the write path avoid the merge, though their storage engines still collect old versions.</p>
+<p><strong>Engineering Translation:</strong> A 60-second partition at 50 writes and 5 deletions per second leaves <script type="math/tex">d = 3{,}000</script>
+ update sets and 300 deletion markers. A read that meets all 300 markers costs about <script type="math/tex">300 \times \log_2 3{,}000 \approx 3{,}500</script>
+ operations in the ordered form and <script type="math/tex">3{,}000 \times 300 = 900{,}000</script>
+ in the unordered one.</p>
+</details>
+<p><strong>The metastable read cliff.</strong> The unordered form has a second consequence. The first reads after the partition heals take longer than their timeout. The clients retry, and each retry starts the same merge again. The cluster is now doing its most expensive work under its heaviest load, and the backlog that makes reads slow never drains. The state diagram shows the loop, and the animation below it plots the queue.</p>
+<pre class="mermaid">
+    
+    graph TD
+    HEAL["Partition heals<br/>d = 3000, K_scan = 300"]:::warn
+    MERGE["First post-partition read<br/>O(d * K_scan) = 900k ops"]:::warn
+    TO["TIMEOUT<br/>backlog not drained"]:::cliff
+    RETRY["Retry re-enters cluster<br/>full merge re-triggered"]:::cliff
+    DRAIN["Backlog drains<br/>stable fixed point"]:::ok
+
+    HEAL --> MERGE
+    MERGE -->|"exceeds timeout budget"| TO
+    TO -->|"client retry fires"| RETRY
+    RETRY -.->|"loop gain above 1<br/>lambda_retry grows, mu_drain fixed"| TO
+    RETRY -->|"rate-limit retries<br/>lambda_retry below mu_drain"| DRAIN
+
+    classDef ok fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px
+    classDef warn fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px
+    classDef cliff fill:#ddd6fe,stroke:#7c3aed,stroke-width:2px,stroke-dasharray: 4 4
+</pre><div style="margin:1.5em 0;">
+<canvas id="chart-metastable-cliff" aria-label="Animated chart showing merge queue depth over time during a metastable read cliff. The queue spikes when the partition heals and the first read fires. It appears to recover across four retry cycles, then retry wave 5 flips loop gain above 1 and the queue diverges. A dashed green recovery curve shows the alternative outcome when retries are rate-limited at the cliff point." style="width:100%; aspect-ratio:700/440; border:1px solid #e0e0e0; border-radius:4px; background:#fff; display:block;"></canvas>
+<script>
+(function(){
+  const canvas = document.getElementById('chart-metastable-cliff');
+  const ctx = canvas.getContext('2d');
+  let W, H, pw, ph, frame = 0;
+  const L = 80, R = 80, T = 40, B = 68;
+  const totalFrames = 150;
+  const SIM = 170, T_OPEN = 25, T_HEAL = 80;
+  const mu = 12, spike = 200, ri = 10, rb = 28;
+  const T_CLIFF = T_HEAL + 5 * ri;
+  const maxQ = 420;
+  const qC = new Array(SIM).fill(0);
+  let _q = 0, _rc = 0;
+  for (let t = 0; t < SIM; t++) {
+    if (t < T_HEAL) { _q = 0; }
+    else if (t === T_HEAL) { _q = spike; }
+    else { _q = Math.max(0, _q - mu); if ((t - T_HEAL) % ri === 0) { _rc++; _q += _rc * rb; } }
+    qC[t] = Math.min(_q, maxQ);
+  }
+  const qR = new Array(SIM).fill(0);
+  let _q2 = 0, _rc2 = 0;
+  for (let t = 0; t < SIM; t++) {
+    if (t < T_HEAL) { _q2 = 0; }
+    else if (t === T_HEAL) { _q2 = spike; }
+    else {
+      _q2 = Math.max(0, _q2 - mu);
+      if ((t - T_HEAL) % ri === 0) {
+        if (t < T_CLIFF) { _rc2++; _q2 += _rc2 * rb; } else { _q2 += rb; }
+      }
+    }
+    qR[t] = Math.max(0, _q2);
+  }
+  const px = t => L + (t / (SIM - 1)) * pw;
+  const py = v => T + (1 - v / maxQ) * ph;
+  function setupCanvas() {
+    const rect = canvas.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = rect.width * dpr;
+    canvas.height = rect.height * dpr;
+    ctx.scale(dpr, dpr);
+    W = rect.width; H = rect.height;
+    pw = W - L - R; ph = H - T - B;
+  }
+  function drawAxes() {
+    ctx.strokeStyle = '#555'; ctx.lineWidth = 1.5; ctx.beginPath();
+    ctx.moveTo(px(0), T); ctx.lineTo(px(0), py(0)); ctx.lineTo(px(SIM-1), py(0)); ctx.stroke();
+    ctx.fillStyle = '#444'; ctx.font = '12px sans-serif'; ctx.textAlign = 'center';
+    ctx.save(); ctx.translate(18, T + ph / 2); ctx.rotate(-Math.PI / 2);
+    ctx.fillText('merge queue depth Q(t)', 0, 0); ctx.restore();
+    ctx.fillText('time', L + pw / 2, H - 10);
+    ctx.font = '11px sans-serif'; ctx.textAlign = 'right';
+    for (let v = 0; v <= maxQ; v += 100) {
+      const y = py(v);
+      ctx.strokeStyle = '#555'; ctx.lineWidth = 1; ctx.beginPath();
+      ctx.moveTo(px(0), y); ctx.lineTo(px(0) - 5, y); ctx.stroke();
+      ctx.fillStyle = '#444'; ctx.fillText(v, px(0) - 7, y + 4);
+    }
+    const dc = mu * ri;
+    ctx.setLineDash([5, 4]); ctx.strokeStyle = '#27ae60'; ctx.lineWidth = 1.2; ctx.beginPath();
+    ctx.moveTo(px(0), py(dc)); ctx.lineTo(px(SIM - 1), py(dc)); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#27ae60'; ctx.font = '10px sans-serif'; ctx.textAlign = 'left';
+    ctx.fillText('mu * dt = ' + dc + '  (drain per cycle)', px(T_OPEN) + 4, py(dc) - 4);
+    const phases = [
+      { t: T_OPEN,  color: '#bbb',     top: 'partition', bot: 'opens' },
+      { t: T_HEAL,  color: '#ca8a04',  top: 'partition heals', bot: 'merge fires' },
+      { t: T_CLIFF, color: '#b71c1c',  top: 'CLIFF', bot: 'lambda > mu' }
+    ];
+    phases.forEach(p => {
+      ctx.setLineDash([4, 4]); ctx.strokeStyle = p.color; ctx.lineWidth = 1; ctx.beginPath();
+      ctx.moveTo(px(p.t), T); ctx.lineTo(px(p.t), py(0)); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = p.color; ctx.font = '10px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(p.top, px(p.t), py(0) + 14);
+      ctx.fillText(p.bot, px(p.t), py(0) + 26);
+    });
+  }
+  function seg(arr, a, b, color, lw, dashed) {
+    if (a >= b) return;
+    if (dashed) ctx.setLineDash([5, 4]);
+    ctx.strokeStyle = color; ctx.lineWidth = lw; ctx.beginPath();
+    ctx.moveTo(px(a), py(arr[a]));
+    for (let t = a + 1; t <= b; t++) ctx.lineTo(px(t), py(arr[t]));
+    ctx.stroke();
+    if (dashed) ctx.setLineDash([]);
+  }
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+    drawAxes();
+    const progress = Math.min(frame / totalFrames, 1);
+    const ease = progress < 0.5 ? 2 * progress * progress : -1 + (4 - 2 * progress) * progress;
+    const ds = Math.min(Math.floor(ease * (SIM - 1)), SIM - 1);
+    seg(qC, 0, Math.min(ds, T_OPEN),  '#27ae60', 2.5, false);
+    seg(qC, T_OPEN, Math.min(ds, T_CLIFF), '#ca8a04', 2.5, false);
+    if (ds > T_CLIFF) seg(qC, T_CLIFF, ds, '#c0392b', 2.5, false);
+    if (ds > T_CLIFF) seg(qR, T_CLIFF, ds, '#27ae60', 1.5, true);
+    if (ds >= T_HEAL + 2) {
+      ctx.fillStyle = '#ca8a04'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'right';
+      ctx.fillText('900k ops', px(T_HEAL) - 4, py(spike) - 7);
+    }
+    if (ds >= T_CLIFF + 18) {
+      ctx.fillStyle = '#c0392b'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'left';
+      ctx.fillText('loop gain > 1', px(T_CLIFF + 4), py(qC[Math.min(T_CLIFF + 18, SIM-1)]) - 10);
+    }
+    if (ds >= T_CLIFF + 28) {
+      ctx.fillStyle = '#27ae60'; ctx.font = '11px sans-serif'; ctx.textAlign = 'left';
+      ctx.fillText('rate-limited: drains', px(T_CLIFF + 4), py(qR[Math.min(T_CLIFF + 28, SIM-1)]) + 14);
+    }
+    if (frame < totalFrames) { frame++; requestAnimationFrame(draw); }
+  }
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver((entries, observer) => {
+      if (entries[0].isIntersecting) { observer.disconnect(); setupCanvas(); requestAnimationFrame(draw); }
+    }, { threshold: 0.2 }).observe(canvas);
+  } else { setupCanvas(); requestAnimationFrame(draw); }
+  window.addEventListener('resize', () => { if (frame >= totalFrames) { setupCanvas(); draw(); } });
+})();
+</script>
+</div>
+<p>Two measures keep the system out of the loop, and both reintroduce some coordination. The first caps the divergence: after a set time without contact, writes become synchronous again, or stop. The second repairs replicas during reads, which adds a round trip to each of them. A conflict-free design therefore decides <em>when</em> to pay for coordination. It can be on each write, or during recovery.</p>
+<p><strong>Leaving the loop.</strong> Once retries sustain the overload, adding capacity does not end it quickly, and the incoming reads have to fall below what the cluster can merge:</p>
+<script type="math/tex;mode=display">R(t) < T_{\text{rec}}(d,\, K_{\text{scan}})</script>
+<p>where <script type="math/tex">R(t)</script>
+ is the rate of incoming reads, retries included, and <script type="math/tex">T_{\text{rec}}</script>
+ is the rate at which reads can be completed at the current divergence. The controlled way to get there is to reject a fraction of the reads at the edge:</p>
+<script type="math/tex;mode=display">p_{\text{shed}} = \max\left(0,\; 1 - \frac{T_{\text{rec}}(d,\, K_{\text{scan}})}{R(t)} \cdot \lambda_{\text{safety}}\right)</script>
+<p>with <script type="math/tex">\lambda_{\text{safety}} = 0.7</script>
+ as a margin. The maximum keeps the rate at zero when the replica already keeps up, so no reads are shed. Four details decide whether it works:</p>
+<ul>
+<li>Start shedding when read P99 has stayed above the timeout for several windows <em>and</em> the merge queue keeps growing. A queue that shrinks between retries is an ordinary spike.</li>
+<li>Shed new reads and retries alike. Retries are most of the load in this state, so exempting them leaves the loop closed.</li>
+<li>Never shed read repair. It is the work that ends the incident.</li>
+<li>Answer rejected reads at once with a <code>503</code> and a <code>Retry-After</code> header. A connection that hangs until it times out comes back immediately.</li>
+</ul>
+<p>Shedding can stop when a single read fits its timeout again. Markers and update sets both accumulate with the length of the partition, so the unordered merge cost grows as <script type="math/tex">c_{\text{merge}}\, d^2</script>
+, where <script type="math/tex">c_{\text{merge}}</script>
+ is the cost of one merge step times the ratio of markers to update sets. For a read timeout <script type="math/tex">T_{\text{timeout}}</script>
+ the threshold is <script type="math/tex">d_{\text{safe}} = \sqrt{T_{\text{timeout}} / c_{\text{merge}}}</script>
+.</p>
+<p><span id="prop-10a"></span></p>
+<details>
+<summary>Proposition 8a. Metastable Recovery Stability: load shedding drives R(t) below T_rec, establishing the stability condition for cluster exit from M</summary>
+<p><strong>Axiom:</strong> Proposition 8a: Metastable Recovery Stability</p>
+<p><strong>Formal Constraint:</strong> Let <script type="math/tex">\mathcal{M}</script>
+ be the state in which retries sustain the overload, and let <script type="math/tex">p_{\max} < 1</script>
+ be the largest fraction of reads the service may reject within its availability budget. Shedding alone takes the cluster out of <script type="math/tex">\mathcal{M}</script>
+ if some <script type="math/tex">p_{\text{shed}} \in [0, p_{\max}]</script>
+ satisfies</p>
+<script type="math/tex;mode=display">(1 - p_{\text{shed}}) \cdot R_0 < T_{\text{rec}}(d_0,\, K_{\text{scan},0})</script>
+<p>where <script type="math/tex">R_0</script>
+ is the read rate at the onset and <script type="math/tex">(d_0, K_{\text{scan},0})</script>
+ describe the divergence at that moment. Completed merges lower <script type="math/tex">d</script>
+, a lower <script type="math/tex">d</script>
+ makes every following merge cheaper, and so <script type="math/tex">T_{\text{rec}}</script>
+ only rises from its starting value. A condition that holds at the onset keeps holding until the backlog is gone. If even <script type="math/tex">p_{\max}</script>
+ does not satisfy it, shedding cannot end the incident, and the writes have to become synchronous to stop <script type="math/tex">d</script>
+ from growing.</p>
+<p><strong>Engineering Translation:</strong> Measure <script type="math/tex">T_{\text{rec}}</script>
+ in staging at a realistic divergence depth. A service that may reject at most 77% of its reads survives an overload of <script type="math/tex">1 / (1 - 0.77) \approx 4.3</script>
+ times <script type="math/tex">T_{\text{rec}}</script>
+, and about 3 times with the safety margin. If a plausible partition produces more than that, cap the divergence earlier.</p>
+</details>
+<h3 id="linearizable-reads">Linearizable Reads</h3>
+<p>A linearizable read has to return every write that completed before the read began. A single replica cannot promise that. A write may have committed on a quorum that does not include it, and it has no way to know. The replica has to hear from enough others to rule that out, or it has to rely on a promise made earlier. Raft <a href="#ref-11" class="cite-ref" data-def="Ongaro & Ousterhout (2014). In Search of an Understandable Consensus Algorithm (Raft)" aria-label="Ongaro & Ousterhout (2014). In Search of an Understandable Consensus Algorithm (Raft)">[11]</a> offers three ways to serve a read without adding an entry to the log:</p>
+<pre class="mermaid">
+    
+    flowchart TD
+    subgraph RI["ReadIndex: 1 RTT per batch, always linearizable"]
+        RI1["Client read arrives at leader"]:::entry
+        RI2["Leader records commit index R_idx"]:::work
+        RI3["Leader sends heartbeat to majority"]:::work
+        RI4["Majority ACK: still the leader"]:::ok
+        RI5["Leader serves read at R_idx"]:::work
+        RI1 --> RI2 --> RI3 --> RI4 --> RI5
+    end
+    subgraph LR_["Lease read: 0 RTT, linearizable if clocks bounded"]
+        LR1["Client read arrives at leader"]:::entry
+        LR2{"now less than t0 + T_lease?"}:::decide
+        LR3["Leader serves read, no network"]:::ok
+        LR4["Lease renewal via write heartbeat"]:::work
+        LR1 --> LR2 --> LR3
+        LR4 -.->|"amortized"| LR2
+    end
+    subgraph FR["Follower stale read: 0 RTT, sequential or causal"]
+        FR1["Client read arrives at follower"]:::entry
+        FR2["Follower serves from local state<br/>stale by up to replication lag"]:::warn
+        FR1 --> FR2
+    end
+
+    classDef entry fill:#f8f6f4,stroke:#6b7280,stroke-width:1px;
+    classDef decide fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px;
+    classDef work fill:#f8f6f4,stroke:#6b7280,stroke-width:1px;
+    classDef ok fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px;
+    classDef warn fill:#ddd6fe,stroke:#7c3aed,stroke-width:2px,stroke-dasharray: 4 4;
+</pre><table><thead><tr><th style="text-align: left">Method</th><th style="text-align: left">Cost in <script type="math/tex">L</script>
+</th><th style="text-align: left">Linearizable?</th><th style="text-align: left">Throughput limit</th><th style="text-align: left">Condition</th></tr></thead><tbody>
+<tr><td style="text-align: left">Log append</td><td style="text-align: left">1 per read</td><td style="text-align: left">Yes</td><td style="text-align: left">The log, shared with writes</td><td style="text-align: left">None. Every read takes a log slot</td></tr>
+<tr><td style="text-align: left">ReadIndex</td><td style="text-align: left">1 per batch</td><td style="text-align: left">Yes</td><td style="text-align: left">The leader</td><td style="text-align: left">The leader has committed an entry in its own term</td></tr>
+<tr><td style="text-align: left">Lease read</td><td style="text-align: left">0</td><td style="text-align: left">Yes, if clocks hold</td><td style="text-align: left">The leader’s CPU</td><td style="text-align: left">Clock error stays below the lease margin</td></tr>
+<tr><td style="text-align: left">Follower read</td><td style="text-align: left">0</td><td style="text-align: left">No. Sequential only with a session token that the replica waits on</td><td style="text-align: left">All replicas</td><td style="text-align: left">Readers accept data up to the replication lag old</td></tr>
+</tbody></table>
+<p>ReadIndex confirms with a heartbeat round that the leader is still the leader, and then serves every read that arrived in the meantime. At 10,000 reads per second and <script type="math/tex">L = 1</script>
+ms, one round serves about ten of them.</p>
+<p>A lease read skips the round because no other leader can be elected before the lease ends. Its window must satisfy <script type="math/tex">T_{\text{lease}} \leq T_{\text{election}} - \delta_{\text{clock}}</script>
+. With a 300ms election timeout and clocks that may disagree by 250ms, the safe lease is 50ms. A team that sets the lease equal to the timeout has built a system in which an old leader can answer with stale data while a new one accepts writes. In a Raft system, this is where a clock error can break a guarantee.</p>
+<h3 id="what-a-clock-bound-buys">What a Clock Bound Buys</h3>
+<p>Systems that order transactions by timestamp depend on a bound on clock error, and they differ in who pays for it.</p>
+<ul>
+<li><strong>TrueTime</strong> (Spanner <a href="#ref-12" class="cite-ref" data-def="Corbett et al. (2013). Spanner: Google's Globally-Distributed Database" aria-label="Corbett et al. (2013). Spanner: Google's Globally-Distributed Database">[12]</a>) gives each reading as an interval of half-width <script type="math/tex">\epsilon</script>
+. A commit takes its timestamp at the top of the interval and becomes visible only after the bottom has passed it, a wait of about <script type="math/tex">2\epsilon</script>
+. The 2013 paper reported <script type="math/tex">\epsilon</script>
+ between about 1 and 7ms. Much of the wait overlaps with replication. Writes pay.</li>
+<li><strong>Hybrid logical clocks</strong> (CockroachDB <a href="#ref-13" class="cite-ref" data-def="Kulkarni et al. (2014). Logical Physical Clocks and Consistent Snapshots in Globally Distributed Databases" aria-label="Kulkarni et al. (2014). Logical Physical Clocks and Consistent Snapshots in Globally Distributed Databases">[13]</a>) need no special hardware and no wait at commit. A read that finds a value stamped inside the maximum clock offset, 500ms by default, cannot tell whether the value is from its past or its future, and it restarts with a later timestamp. Reads of recently written keys pay.</li>
+<li><strong>NTP alone</strong> usually keeps servers within tens of milliseconds and guarantees nothing. A service that orders events by local timestamps will eventually log an effect before its cause.</li>
+</ul>
+<pre class="mermaid">
+    
+    flowchart TD
+    NTP_NODE["NTP alone<br/>no guaranteed bound on drift<br/>not a causal ordering mechanism"]:::warn
+    DRIFT["Drift: Server B lags 500ms behind A<br/>A writes at t=1,000ms by its clock<br/>B reads 100ms later, at t=600ms by its clock<br/>causal order violated"]:::warn
+    ILLUSION["Out-of-order events in logs<br/>B appears before A<br/>no error thrown: silent failure"]:::warn
+    HLC_FIX["Fix: HLC (CockroachDB, YugabyteDB)<br/>max_offset=500ms, restarts on hot reads<br/>restarts rise with contention"]:::ok
+    TT_FIX["Fix: TrueTime (Spanner)<br/>epsilon=1-7ms, GPS + atomic clocks<br/>commit-wait blocks write for about 2 epsilon"]:::ok
+
+    NTP_NODE -->|"allows drift-induced reordering"| DRIFT
+    DRIFT --> ILLUSION
+    ILLUSION -.->|"replace NTP with"| HLC_FIX
+    ILLUSION -.->|"replace NTP with"| TT_FIX
+
+    classDef ok fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px;
+    classDef warn fill:#ddd6fe,stroke:#7c3aed,stroke-width:2px,stroke-dasharray: 4 4;
+</pre>
+<p>The bound is a purchasable input. In the worst case, when the wait does not overlap with replication, a write costs <script type="math/tex">L + 2\epsilon</script>
+. A 10ms write target with a 5ms quorum round leaves 5ms for the wait, so <script type="math/tex">\epsilon</script>
+ can be at most 2.5ms. A 7ms uncertainty, a 14ms wait, makes external consistency unreachable at that target, and 1ms, for 7ms in total, fits. Better clocks enlarge the achievable region in the same way as a better protocol.</p>
+<h3 id="the-latency-budget">The Latency Budget</h3>
+<p>Consistency and latency targets are often written by different people. Three numbers show whether they are compatible: the round trip <script type="math/tex">L</script>
+, the write target <script type="math/tex">W</script>
+ and the read target <script type="math/tex">R</script>
+.</p>
+<script type="math/tex;mode=display">\text{Max write consistency} = \begin{cases}
+\text{Strict Serial (cross-shard)} & \text{if } W \geq 3L \\
+\text{Strict Serial (single-shard) or Snap. Iso.} & \text{if } L \leq W < 3L \\
+\text{Causal or Eventual} & \text{if } W < L
+\end{cases}</script>
+<script type="math/tex;mode=display">\text{Max read consistency} = \begin{cases}
+\text{Linearizable (ReadIndex)} & \text{if } R \geq L \\
+\text{Linearizable (Lease, clock-bounded)} & \text{if } R < L \text{ and } \delta_{\text{clock}} < T_{\text{election}} - T_{\text{lease}} \\
+\text{Sequential or Causal (follower)} & \text{otherwise}
+\end{cases}</script>
+<p>For databases that fold two-phase commit into replication, the cross-shard line moves to <script type="math/tex">2L</script>
+ or lower.</p>
+<div class="illustrative">
+<table><thead><tr><th style="text-align: left">Deployment</th><th style="text-align: left"><script type="math/tex">L</script>
+</th><th style="text-align: left">Write <a href="https://en.wikipedia.org/wiki/Service-level_agreement" class="defined-term" data-def="Service-Level Agreement: a contractual commitment specifying availability, latency, and error-rate thresholds" aria-label="Service-Level Agreement: a contractual commitment specifying availability, latency, and error-rate thresholds">SLA</a></th><th style="text-align: left">Read SLA</th><th style="text-align: left">Max write</th><th style="text-align: left">Max read</th></tr></thead><tbody>
+<tr><td style="text-align: left">Same-rack, single-DC</td><td style="text-align: left">0.5ms</td><td style="text-align: left">2ms</td><td style="text-align: left">1ms</td><td style="text-align: left">Strict Serial cross-shard (<script type="math/tex">3 \times 0.5 = 1.5\,\text{ms}</script>
+)</td><td style="text-align: left">ReadIndex (0.5ms)</td></tr>
+<tr><td style="text-align: left">Cross-rack, single-DC</td><td style="text-align: left">3ms</td><td style="text-align: left">3ms</td><td style="text-align: left">1ms</td><td style="text-align: left">Strict Serial single-shard (3ms): barely</td><td style="text-align: left">Lease only (ReadIndex needs 3ms)</td></tr>
+<tr><td style="text-align: left">Cross-rack, single-DC</td><td style="text-align: left">3ms</td><td style="text-align: left">10ms</td><td style="text-align: left">5ms</td><td style="text-align: left">Strict Serial cross-shard (9ms)</td><td style="text-align: left">ReadIndex (3ms)</td></tr>
+<tr><td style="text-align: left">US-East to EU</td><td style="text-align: left">100ms</td><td style="text-align: left">50ms</td><td style="text-align: left">50ms</td><td style="text-align: left">Strict serial within a region only</td><td style="text-align: left">ReadIndex within a region only</td></tr>
+<tr><td style="text-align: left">US-East to EU</td><td style="text-align: left">100ms</td><td style="text-align: left">400ms</td><td style="text-align: left">200ms</td><td style="text-align: left">Global serializable (300ms+)</td><td style="text-align: left">Global ReadIndex (100ms)</td></tr>
+<tr><td style="text-align: left">Global, regional quorums</td><td style="text-align: left">1ms intra</td><td style="text-align: left">5ms</td><td style="text-align: left">5ms</td><td style="text-align: left">Per-region strict serial</td><td style="text-align: left">Lease intra, stale cross-region</td></tr>
+</tbody></table>
+</div>
+<p>The fourth row is the rate limiter. A 50ms target and a 100ms round trip leave no room for a globally coordinated guarantee, which means anything above causal consistency. The target has to move, the guarantee has to weaken, or the write quorum has to fit inside one region.</p>
+<hr />
+<h2 id="the-consensus-protocol-tax">The Consensus Protocol Tax</h2>
+<p>The level fixes how many round trips a write needs. The protocol that implements it fixes how the cost grows with the number of nodes.</p>
+<p><span id="def-15"></span></p>
+<details>
+<summary>Definition 15. Logical Coherency beta: the protocol-level coordination overhead above the hardware floor, which compounds with kappa to set the true scalability ceiling</summary>
+<p><strong>Axiom:</strong> Definition 15: Logical Coherency <script type="math/tex">\beta</script>
+</p>
+<p><strong>Formal Constraint:</strong> The logical coherency coefficient <script type="math/tex">\beta</script>
+ is the per-node-pair overhead imposed by a consensus protocol’s agreement mechanics (quorum sizes, message rounds, dependency resolution) above the physical hardware floor <script type="math/tex">\kappa</script>
+, which <a href="https://e-mindset.space/blog/architecture-compromise-part2-distributed-systems-tax/">The Physics Tax</a> writes as <script type="math/tex">\kappa_{\text{phys}}</script>
+. A load test of the running system measures the sum of the two, and the node count at which throughput peaks (<a href="https://e-mindset.space/blog/architecture-compromise-part2-distributed-systems-tax/#prop-7" class="defined-term" data-def="Throughput under the Universal Scalability Law peaks at N_max and declines beyond it due to coherency overhead growing as N squared" aria-label="Throughput under the Universal Scalability Law peaks at N_max and declines beyond it due to coherency overhead growing as N squared">Proposition 6</a>) becomes:</p>
+<script type="math/tex;mode=display">\kappa_{\text{total}} \approx \kappa + \beta \qquad \Longrightarrow \qquad N_{\max} = \sqrt{\frac{1-\alpha}{\kappa + \beta}}</script>
+<p>Choosing another protocol lowers <script type="math/tex">\beta</script>
+. The hardware floor <script type="math/tex">\kappa</script>
+ stays, and it caps what any protocol can achieve.</p>
+<p><strong>Topology note:</strong> How <script type="math/tex">\beta</script>
+ distributes between the USL terms depends on the consensus topology. The <script type="math/tex">N(N-1)</script>
+ term in the Universal Scalability Law describes every node talking to every other. Gossip and dependency tracking in leaderless protocols fit that description. In Raft, all writes pass through one leader, which exchanges <script type="math/tex">N-1</script>
+ messages per round. A fit of a Raft cluster therefore shows a large contention term <script type="math/tex">\alpha</script>
+ and a small <script type="math/tex">\beta</script>
+, and the leader’s CPU is the first thing to saturate. The values below are effective coefficients fitted with <script type="math/tex">\alpha</script>
+ held at 0.02, which moves the leader’s cost into <script type="math/tex">\beta</script>
+ and puts the protocols on one scale.</p>
+<p><strong>Composition note:</strong> The sum describes the system at the moment of measurement. In production, load and neighbors change both parts, and the ceiling moves with them.</p>
+<p><strong>Engineering Translation:</strong> Raft: <script type="math/tex">\beta \approx 0.002\text{--}0.005</script>
+ (<script type="math/tex">N_{\max} \approx 14\text{--}22</script>
+). <a href="https://dl.acm.org/doi/10.1145/2517349.2517350" class="defined-term" data-def="Egalitarian Paxos: a leaderless consensus protocol achieving optimal commit latency for non-conflicting commands via fast-path quorums" aria-label="Egalitarian Paxos: a leaderless consensus protocol achieving optimal commit latency for non-conflicting commands via fast-path quorums">EPaxos</a> fast path: <script type="math/tex">\beta \approx 0.0005</script>
+ (<script type="math/tex">N_{\max} \approx 44</script>
+ at 0% conflict rate, approaching Raft’s ceiling as conflicts approach 100%, with <script type="math/tex">N_{\max} \approx 20</script>
+ at 80%). Conflict-free merge structures: <script type="math/tex">\beta \approx 0</script>
+ on writes, but the merge cost relocates to the read path as <script type="math/tex">\Delta T_{\text{merge}}</script>
+. The values take <script type="math/tex">\alpha = 0.02</script>
+ and a negligible <script type="math/tex">\kappa</script>
+. They are estimates for comparing protocols, since the papers publish throughput curves and no <script type="math/tex">\beta</script>
+. Fit your own.</p>
+</details>
+<p>The resulting maximum is the system’s <strong>Protocol Ceiling</strong>. The sections below follow <script type="math/tex">\beta</script>
+ from protocol to protocol, with <script type="math/tex">\beta = 0.003</script>
+ and <script type="math/tex">N_{\max} = 18</script>
+ as the reference point for Raft.</p>
+<h3 id="raft-inside-and-across-regions">Raft, Inside and Across Regions</h3>
+<p>Inside a datacenter, Raft commits a write in one quorum round, 1–5ms. All writes pass through a single log, and a failed leader costs 300ms to 2 seconds of unavailability, two or three election timeouts.</p>
+<p>Across regions the same round takes 100ms, and that is a floor on latency. It limits throughput only for a client that sends one write at a time, to about 10 per second. A leader can commit a thousand concurrent requests in a single round. Sustaining <script type="math/tex">n</script>
+ writes per second then requires about <script type="math/tex">n \times 0.1</script>
+ requests in flight, and the thread pools and connection limits have to be sized for that.</p>
+<h3 id="epaxos-and-the-conflict-rate">EPaxos and the Conflict Rate</h3>
+<p>EPaxos <a href="#ref-14" class="cite-ref" data-def="Moraru, Andersen & Kaminsky (2013). There Is More Consensus in Egalitarian Parliaments" aria-label="Moraru, Andersen & Kaminsky (2013). There Is More Consensus in Egalitarian Parliaments">[14]</a> has no leader. Any replica can commit an operation in one round if no concurrent operation conflicts with it, and a conflict costs a second round to agree on the order. With no leader to saturate, the fast path has <script type="math/tex">\beta \approx 0.0005</script>
+ and <script type="math/tex">N_{\max} \approx 44</script>
+. Clients can also use the replica nearest to them.</p>
+<p>The gain depends on <script type="math/tex">p</script>
+, the fraction of operations that conflict. Across a mixed workload,</p>
+<script type="math/tex;mode=display">\beta_{\text{eff}}(p) = (1-p)\,\beta_{\text{fast}} + p\,\beta_{\text{slow}} = (1-p) \times 0.0005 + p \times 0.003</script>
+<div class="illustrative">
+<table><thead><tr><th style="text-align: left"><script type="math/tex">p</script>
+ (non-commuting)</th><th style="text-align: left"><script type="math/tex">\beta_{\text{eff}}</script>
+</th><th style="text-align: left"><script type="math/tex">N_{\max}</script>
+</th><th style="text-align: left">Throughput ceiling</th><th style="text-align: left">vs. Raft</th></tr></thead><tbody>
+<tr><td style="text-align: left">0%</td><td style="text-align: left">0.0005</td><td style="text-align: left">44</td><td style="text-align: left"><script type="math/tex">15.68\gamma</script>
+</td><td style="text-align: left">+97%</td></tr>
+<tr><td style="text-align: left">10%</td><td style="text-align: left">0.00075</td><td style="text-align: left">36</td><td style="text-align: left"><script type="math/tex">13.61\gamma</script>
+</td><td style="text-align: left">+71%</td></tr>
+<tr><td style="text-align: left">30%</td><td style="text-align: left">0.00125</td><td style="text-align: left">28</td><td style="text-align: left"><script type="math/tex">11.27\gamma</script>
+</td><td style="text-align: left">+41%</td></tr>
+<tr><td style="text-align: left">50%</td><td style="text-align: left">0.00175</td><td style="text-align: left">24</td><td style="text-align: left"><script type="math/tex">9.89\gamma</script>
+</td><td style="text-align: left">+24%</td></tr>
+<tr><td style="text-align: left">80%</td><td style="text-align: left">0.0025</td><td style="text-align: left">20</td><td style="text-align: left"><script type="math/tex">8.58\gamma</script>
+</td><td style="text-align: left">+8%</td></tr>
+<tr><td style="text-align: left">100% (Raft’s coefficient)</td><td style="text-align: left">0.003</td><td style="text-align: left">18</td><td style="text-align: left"><script type="math/tex">7.97\gamma</script>
+</td><td style="text-align: left">0%</td></tr>
+</tbody></table>
+</div>
+<p>At <script type="math/tex">N_{\max}</script>
+ the throughput advantage falls under 10% at <script type="math/tex">p \approx 0.75</script>
+ and is gone at <script type="math/tex">p = 1</script>
+. Tail latency suffers much earlier. As soon as more than 1% of operations take the slow path, the P99 commit is a slow-path commit, at <script type="math/tex">2L</script>
+ where Raft stays at <script type="math/tex">L</script>
+.</p>
+<p>The conflict rate is a property of the workload. Keys are rarely used evenly, and in payments, inventory and social feeds a small share of the keys takes a large share of the writes. Conflicts also rise together with load: a flash sale concentrates writes on the same few items. The extra headroom shrinks in the hour it was bought for. Measure <script type="math/tex">p</script>
+ from a production trace of concurrent writes to the same key before estimating any gain.</p>
+<p>Atlas <a href="#ref-15" class="cite-ref" data-def="Enes et al. (2020). State-Machine Replication for Planet-Scale Systems" aria-label="Enes et al. (2020). State-Machine Replication for Planet-Scale Systems">[15]</a> improves the slow side of this trade. Its fast quorum has <script type="math/tex">\lfloor n/2 \rfloor + f</script>
+ replicas, and a system that tolerates one failure (<script type="math/tex">f = 1</script>
+) always takes the fast path with a plain majority. Dependencies between conflicting operations still have to be tracked and executed in order.</p>
+<h3 id="lowering-coordination-without-a-new-protocol">Lowering Coordination Without a New Protocol</h3>
+<p>Three changes to a Raft or Paxos system lower the cost and keep the protocol the team already knows.</p>
+<ul>
+<li><strong>Uneven quorums.</strong> Flexible Paxos <a href="#ref-16" class="cite-ref" data-def="Howard, Malkhi & Spiegelman (2016). Flexible Paxos: Quorum Intersection Revisited" aria-label="Howard, Malkhi & Spiegelman (2016). Flexible Paxos: Quorum Intersection Revisited">[16]</a> shows that the quorum that replicates writes and the quorum that elects a leader only have to overlap, <script type="math/tex">|Q_w| + |Q_e| > N</script>
+. With five nodes, two acknowledgments per write are enough if elections wait for four nodes. Writes get faster, and the group can elect a leader with only one node down.</li>
+<li><strong>Reads from followers, with bounded staleness.</strong> If reads may be a few seconds old, they can leave the leader entirely. For a workload that is mostly reads, this raises the ceiling further than a new write protocol would.</li>
+<li><strong>Many small groups.</strong> Three replicas per group and a partitioned key space keep every group far below its ceiling. CockroachDB and TiKV are built this way. The cost moves to transactions that cross groups, so it works while those are a small part of the traffic.</li>
+</ul>
+<h3 id="protocols-for-other-corners">Protocols for Other Corners</h3>
+<p><strong>Fast Paxos</strong> <a href="#ref-17" class="cite-ref" data-def="Lamport (2006). Fast Paxos" aria-label="Lamport (2006). Fast Paxos">[17]</a> lets clients send proposals straight to the acceptors and saves one message delay per commit, about 50ms across the Atlantic. Its fast quorum is larger, <script type="math/tex">\lfloor 3N/4 \rfloor + 1</script>
+: four nodes of five, or seven of nine. When two clients propose at once, resolving the collision costs extra rounds, and the commit takes about <script type="math/tex">3L</script>
+. It suits wide-area groups with one writer at a time.</p>
+<p><strong>HotStuff</strong> <a href="#ref-18" class="cite-ref" data-def="Yin and 4 coauthors (2019). HotStuff: BFT Consensus with Linearity and Responsiveness" aria-label="Yin and 4 coauthors (2019). HotStuff: BFT Consensus with Linearity and Responsiveness">[18]</a> tolerates Byzantine nodes, which Raft does not attempt. In the classic protocol (<a href="https://dl.acm.org/doi/10.1145/571637.571640" class="defined-term" data-def="Practical Byzantine Fault Tolerance: BFT consensus algorithm with O(N^2) message complexity per round, a quadratic bottleneck that makes it impractical beyond ~20 replicas" aria-label="Practical Byzantine Fault Tolerance: BFT consensus algorithm with O(N^2) message complexity per round, a quadratic bottleneck that makes it impractical beyond ~20 replicas">PBFT</a>), all replicas broadcast to all others in each phase, about 10,000 messages per phase among 100 replicas, and each of them has to be authenticated. HotStuff routes the votes through a rotating leader that combines the signatures into one, so messages grow with <script type="math/tex">N</script>
+ where they used to grow with <script type="math/tex">N^2</script>
+. A commit takes three rounds, and pipelining lets consecutive commits overlap.</p>
+<p><strong>Conflict-free merges and HATs</strong> <a href="#ref-1" class="cite-ref" data-def="Bailis et al. (2014). Highly Available Transactions: Virtues and Limitations" aria-label="Bailis et al. (2014). Highly Available Transactions: Virtues and Limitations">[1]</a> leave consensus out. With <script type="math/tex">\beta \approx 0</script>
+ on writes, node count is no longer limited by coordination. In return, they offer causal consistency at most and charge the read-path merge tax.</p>
+<div class="illustrative">
+<table><thead><tr><th style="text-align: left">Protocol</th><th style="text-align: left">Fast-path commit</th><th style="text-align: left"><script type="math/tex">\beta</script>
+ / <script type="math/tex">N_{\max}</script>
+</th><th style="text-align: left">High-contention behavior</th><th style="text-align: left">Optimal topology and workload</th></tr></thead><tbody>
+<tr><td style="text-align: left">Raft / Multi-Paxos</td><td style="text-align: left">1 <a href="https://en.wikipedia.org/wiki/Round-trip_delay" class="defined-term" data-def="Round-Trip Time: P99 inter-node communication latency, the unit L that prices consistency guarantees in the consistency partial order" aria-label="Round-Trip Time: P99 inter-node communication latency, the unit L that prices consistency guarantees in the consistency partial order">RTT</a></td><td style="text-align: left">0.002–0.005 / 14–22</td><td style="text-align: left">Stable. Leader serializes all writes</td><td style="text-align: left">Intra-DC. All workloads. Production default</td></tr>
+<tr><td style="text-align: left">Fast Paxos</td><td style="text-align: left">1 RTT client to fast quorum (common case, one message delay fewer than leader-based Paxos)</td><td style="text-align: left">~0.003 to 0.007 / 12 to 18</td><td style="text-align: left">Degrades to about 3 RTTs on collision, below Raft</td><td style="text-align: left">WAN, low-contention, single-proposer common case</td></tr>
+<tr><td style="text-align: left">EPaxos (fast path)</td><td style="text-align: left">1 RTT</td><td style="text-align: left">~0.0005 / ~44</td><td style="text-align: left">Holds for commuting operations</td><td style="text-align: left">High-throughput intra-DC. Commuting-dominant workloads</td></tr>
+<tr><td style="text-align: left">EPaxos (slow path)</td><td style="text-align: left">2 RTTs</td><td style="text-align: left">~0.003 / ~18</td><td style="text-align: left">Same <script type="math/tex">N_{\max}</script>
+ as Raft. Full complexity cost</td><td style="text-align: left">Fallback for conflicting operations</td></tr>
+<tr><td style="text-align: left">HotStuff (<a href="https://en.wikipedia.org/wiki/Byzantine_fault" class="defined-term" data-def="Byzantine Fault Tolerance: ability of a distributed system to continue operating correctly when some nodes fail arbitrarily" aria-label="Byzantine Fault Tolerance: ability of a distributed system to continue operating correctly when some nodes fail arbitrarily">BFT</a>, pipelined)</td><td style="text-align: left">3 RTTs per commit. Pipelining overlaps consecutive commits, and each commit still takes three</td><td style="text-align: left">~0.0001–0.0004 / 50–100</td><td style="text-align: left">Linear <script type="math/tex">O(N)</script>
+ messaging. Scales to ~100 replicas</td><td style="text-align: left">Byzantine-fault required: blockchain, large replica groups</td></tr>
+<tr><td style="text-align: left">HATs / conflict-free merges (zero-coord.)</td><td style="text-align: left">0 RTT (write)</td><td style="text-align: left">~0 / unbounded</td><td style="text-align: left">None on writes. Read merge cost grows with divergence</td><td style="text-align: left">WAN geo-distribution. Causal or weaker. Read-heavy workloads</td></tr>
+</tbody></table>
+</div>
+<pre class="mermaid">
+    
+    flowchart LR
+    CRDT["HATs / conflict-free merges<br/>l=0 write, c=causal, beta~0<br/>N_max=unbounded: zero-coordination frontier"]:::leaf
+    RAFT["Raft / Multi-Paxos<br/>l=5ms, c=strict, t=8*gamma, N_max=18<br/>beta=0.003: production default"]:::branch
+    FPAXOS["Fast Paxos<br/>l=3ms common case, c=strict, N_max=16<br/>collision path: l=15ms, N_max=13"]:::branch
+    EPAXOS_FAST["EPaxos (fast path)<br/>l=5ms, c=strict, t=15.7*gamma, N_max=44<br/>commuting ops: frontier expansion"]:::ok
+    EPAXOS_SLOW["EPaxos (slow path)<br/>l=10ms, c=strict, t=8*gamma, N_max=18<br/>same ceiling as Raft, full complexity"]:::warn
+    HOTSTUFF["HotStuff BFT pipelined<br/>l=15ms, c=strict BFT, N_max=50-100<br/>O(N) messaging: BFT-axis expansion"]:::branch
+
+    CRDT -->|"add consensus: cross to strict-serial"| RAFT
+    RAFT -->|"WAN latency opt, low-contention only"| FPAXOS
+    RAFT -->|"leaderless: 2x throughput ceiling"| EPAXOS_FAST
+    RAFT -->|"BFT-axis expansion, up to ~100 replicas"| HOTSTUFF
+    EPAXOS_FAST -->|"non-commuting path, no throughput benefit"| EPAXOS_SLOW
+
+    classDef leaf fill:#f8f6f4,stroke:#6b7280,stroke-width:1px;
+    classDef branch fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px;
+    classDef ok fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px;
+    classDef warn fill:#ddd6fe,stroke:#7c3aed,stroke-width:2px,stroke-dasharray: 4 4;
+</pre>
+<p>The latencies in the diagram assume a 5ms round inside one region. Each arrow is a trade on the same map. EPaxos raises the throughput ceiling and lowers predictability, Fast Paxos lowers latency and raises the cost of a collision, HotStuff adds a fault model and pays in rounds, and merging removes the coordination together with the guarantee.</p>
+<h3 id="the-multi-region-round-trip-tax">The Multi-Region Round-Trip Tax</h3>
+<p>Light in fiber covers about 200,000 km per second, so a round trip over <script type="math/tex">D</script>
+ kilometers of cable takes at least <script type="math/tex">D/100</script>
+ ms. The cable path between the US East coast and Europe is about 6,500 km, which gives 65ms. Routing, queuing and tail variance bring the measured P99 to about 100ms, and <script type="math/tex">D/60</script>
+ ms, 108ms for this path, is a usable planning estimate. No protocol commits a globally agreed write in less than the floor.</p>
+<div class="illustrative">
+<table><thead><tr><th style="text-align: left">Topology</th><th style="text-align: left">Distance</th><th style="text-align: left">RTT floor</th><th style="text-align: left">Strict serial write floor</th><th style="text-align: left">Achievable within 10ms write <a href="https://en.wikipedia.org/wiki/Service-level_agreement" class="defined-term" data-def="Service-Level Agreement: a contractual commitment specifying availability, latency, and error-rate thresholds" aria-label="Service-Level Agreement: a contractual commitment specifying availability, latency, and error-rate thresholds">SLA</a></th></tr></thead><tbody>
+<tr><td style="text-align: left">Same rack</td><td style="text-align: left">0.01 km</td><td style="text-align: left">less than 1ms</td><td style="text-align: left">0.5–2ms</td><td style="text-align: left">Strict serial (single or cross-shard)</td></tr>
+<tr><td style="text-align: left">Cross-rack, single DC</td><td style="text-align: left">0.5 km</td><td style="text-align: left">less than 1ms</td><td style="text-align: left">1–5ms</td><td style="text-align: left">Strict serial (single-shard within write SLA, cross-shard at limit)</td></tr>
+<tr><td style="text-align: left">Cross-AZ, single region</td><td style="text-align: left">30 km</td><td style="text-align: left">0.3ms</td><td style="text-align: left">3–10ms</td><td style="text-align: left">Strict serial for single-shard writes (cross-shard needs 9–30ms)</td></tr>
+<tr><td style="text-align: left">US-East to US-West</td><td style="text-align: left">4,500 km</td><td style="text-align: left">45ms</td><td style="text-align: left">45ms+</td><td style="text-align: left">Causal or weaker only</td></tr>
+<tr><td style="text-align: left">US-East to EU</td><td style="text-align: left">6,500 km</td><td style="text-align: left">65ms</td><td style="text-align: left">65ms+</td><td style="text-align: left">Causal or weaker only</td></tr>
+<tr><td style="text-align: left">US-East to APAC</td><td style="text-align: left">12,000 km</td><td style="text-align: left">120ms</td><td style="text-align: left">120ms+</td><td style="text-align: left">Causal or weaker only</td></tr>
+</tbody></table>
+</div>
+<p>Given a write target <script type="math/tex">W</script>
+ in milliseconds and a distance <script type="math/tex">D</script>
+ between continents:</p>
+<script type="math/tex;mode=display">c_{\max}(W, D) = \begin{cases}
+\text{Strict serial (global quorum)} & \text{if } W \geq D/100 + \epsilon_{\text{route}} \\
+\text{Regional strict serial only} & \text{if } W < D/100 + \epsilon_{\text{route}}
+\end{cases}</script>
+<p>where <script type="math/tex">\epsilon_{\text{route}} \approx 30\text{--}50\,\text{ms}</script>
+ covers routing above the propagation minimum. Causal consistency is available at any distance.</p>
+<p>The formula separates two problems that look alike on a dashboard. A single-datacenter service that runs two-phase commit for transactions on one shard has interior waste: the guarantee is right, the price is too high, and engineering can lower it. A specification that asks for strictly serializable writes in 10ms across the Atlantic describes an excluded corner. The system built from it will either serve stale reads between regions and not say so, or miss the latency target on every write. Compute the floor before the target is signed.</p>
+<h3 id="safety-liveness-and-the-timeout-misconception">Safety, Liveness, and the Timeout Misconception</h3>
+<p>A common reading of Raft’s election timeout is that it protects the cluster from two leaders. It does not. The timeout decides only how quickly the cluster makes progress. Safety can be stated without mentioning time, as an invariant that holds in every state (<script type="math/tex">\Box</script>
+):</p>
+<script type="math/tex;mode=display">\textit{ElectionSafety} \triangleq \Box\!\left(\forall t \in \textit{Terms}:\; \bigl|\{s \in \textit{Server} : \textit{role}[s] = \textit{Leader} \land \textit{term}[s] = t\}\bigr| \leq 1\right)</script>
+<script type="math/tex;mode=display">\textit{StateMachineSafety} \triangleq \Box\!\left(\forall s_1, s_2 \in \textit{Server},\, i \in \mathbb{N}:\; \textit{committed}(s_1, i) \land \textit{committed}(s_2, i) \implies \textit{log}[s_1][i] = \textit{log}[s_2][i]\right)</script>
+<p>Three mechanisms establish both invariants, and none of them uses a clock:</p>
+<ol>
+<li><strong>Vote uniqueness.</strong> A node writes its vote to durable storage and votes once per term.</li>
+<li><strong>Quorum intersection.</strong> Any two majorities of <script type="math/tex">N</script>
+ nodes share a member.</li>
+<li><strong>Log completeness.</strong> A node refuses its vote to a candidate whose log is behind its own, so a new leader already holds every committed entry.</li>
+</ol>
+<p>Liveness is a statement about the future (<script type="math/tex">\Diamond</script>
+), and it does need time:</p>
+<script type="math/tex;mode=display">\textit{EventualLeader} \triangleq \Diamond\!\left(\exists s \in \textit{Server}:\; \textit{role}[s] = \textit{Leader}\right)</script>
+<p>It holds once message delays stay below a bound <a href="#ref-19" class="cite-ref" data-def="Dwork, Lynch & Stockmeyer (1988). Consensus in the Presence of Partial Synchrony" aria-label="Dwork, Lynch & Stockmeyer (1988). Consensus in the Presence of Partial Synchrony">[19]</a>, which is the partial synchrony assumption from <a href="https://e-mindset.space/blog/architecture-compromise-part1-inescapable-tradeoff/">The Impossibility Tax</a>.</p>
+<pre class="mermaid">
+    
+    flowchart LR
+    subgraph ASYNC["Asynchronous model: no timing assumptions"]
+        SAF["Safety holds<br/>quorum intersection prevents split-brain<br/>vote uniqueness, log completeness"]:::ok
+    end
+    subgraph PARTIAL_SYNC["Partial synchrony: delays bounded after GST"]
+        LIV["Liveness holds<br/>leader eventually elected<br/>requires: election_timeout above 2 delta,<br/>one round trip"]:::ok
+    end
+    FLP["FLP impossibility<br/>no deterministic algorithm<br/>guarantees liveness in async alone"]:::warn
+
+    ASYNC -->|"add partial synchrony"| PARTIAL_SYNC
+    FLP -.->|"applies to liveness only"| ASYNC
+
+    classDef ok fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px;
+    classDef warn fill:#ddd6fe,stroke:#7c3aed,stroke-width:2px,stroke-dasharray: 4 4;
+</pre>
+<p>Misconfigurations sort cleanly into the two kinds:</p>
+<table><thead><tr><th style="text-align: left">Configuration</th><th style="text-align: left">What happens</th><th style="text-align: left">Kind of failure</th></tr></thead><tbody>
+<tr><td style="text-align: left">Election timeout of 150ms, round trips up to 200ms</td><td style="text-align: left">Elections start while the leader is healthy, and writes stall</td><td style="text-align: left">Liveness</td></tr>
+<tr><td style="text-align: left">Election timeout of 30 seconds, round trips of 5ms</td><td style="text-align: left">A failed leader blocks writes for 30 seconds</td><td style="text-align: left">Liveness</td></tr>
+<tr><td style="text-align: left">Four nodes, two votes accepted as a quorum</td><td style="text-align: left">Two halves elect two leaders and commit conflicting entries</td><td style="text-align: left"><strong>Safety</strong></td></tr>
+<tr><td style="text-align: left">Lease as long as the election timeout, with clock error</td><td style="text-align: left">An old leader serves stale reads</td><td style="text-align: left"><strong>Safety</strong></td></tr>
+</tbody></table>
+<p>The distance between the timeout and the network deserves a separate alert. Call it the GST margin, after the stabilization time in the model: <script type="math/tex">\text{GST margin} = T_{\text{election}} - \text{RTT}_{P99.9}</script>
+. With a 500ms timeout and a 2ms round trip the margin is 498ms. A brownout that raises the P99.9 round trip to 450ms leaves 50ms, and any further jitter starts elections. Short incidents make the cluster pause and recover. One that outlasts several timeouts stops writes until the network returns.</p>
+<p>A review of a consensus deployment can use the same split.</p>
+<p><em>Safety. Every answer must be yes:</em></p>
+<ol>
+<li>Is the quorum <script type="math/tex">\lceil (N+1)/2 \rceil</script>
+, including during membership changes?</li>
+<li>Does each node persist its vote before answering a vote request?</li>
+<li>Are votes refused to candidates whose log is behind?</li>
+<li>If leases are used, is <script type="math/tex">T_{\text{lease}} \leq T_{\text{election}} - \delta_{\text{clock}}</script>
+, with a measured <script type="math/tex">\delta_{\text{clock}}</script>
+?</li>
+<li>Do membership changes use single-server changes or joint consensus?</li>
+<li>Is every ordering decision made on term and index, and never on wall-clock time?</li>
+</ol>
+<p><em>Liveness. Every answer is a number to tune:</em></p>
+<ol start="7">
+<li>Is the heartbeat interval well under half the election timeout?</li>
+<li>Is the election timeout more than twice the largest round trip?</li>
+</ol>
+<hr />
+<h2 id="the-cognitive-tax-understanding-as-a-finite-resource">The Cognitive Tax: Understanding as a Finite Resource</h2>
+<p>Round trips and <script type="math/tex">\beta</script>
+ show up in a load test. The third cost appears during an incident, when an engineer has to work out which state the system is in and what can happen next. Some protocols make that much harder than others.</p>
+<p><span id="def-16"></span></p>
+<details>
+<summary>Definition 16. Protocol Operability Score O_protocol: the product of diagnostic state count and concurrent transition branching factor, which bounds incident diagnosability under production failure modes</summary>
+<p><strong>Axiom:</strong> Definition 16: Protocol Operability Score</p>
+<p><strong>Formal Constraint:</strong> For a protocol <script type="math/tex">\Pi</script>
+ under its most common production failure mode, enumerate: the observable states that require a different on-call action (<script type="math/tex">\mathcal{S}_{\text{diag}}</script>
+), and the maximum number of transitions that can occur simultaneously during that failure, the branching factor of the incident decision tree (<script type="math/tex">\mathcal{T}_{\text{concurrent}}</script>
+). The cognitive load estimate is their product:</p>
+<script type="math/tex;mode=display">O_{\text{protocol}} = |\mathcal{S}_{\text{diag}}| \times |\mathcal{T}_{\text{concurrent}}|</script>
+<p><strong>Unit:</strong> A dimensionless count. It becomes meaningful next to the team’s capacity <script type="math/tex">C_{\text{team}}</script>
+, the highest score the on-call rotation can handle. The ratio <script type="math/tex">C_{\text{cog}} = O_{\text{protocol}} / C_{\text{team}}</script>
+ is the share of that capacity the protocol uses.</p>
+<p><strong>Heuristic scope:</strong> This is a counting heuristic. Nobody has validated that the product predicts repair time, and two engineers will count differently. Use it to order protocols and to find out which failure modes the runbooks miss.</p>
+</details>
+<p>One defensible count for each design the rate limiter could use:</p>
+<div class="illustrative">
+<table><thead><tr><th style="text-align: left">Design and its common failure</th><th style="text-align: left">States that need a different action</th><th style="text-align: left">Transitions at once</th><th style="text-align: left"><script type="math/tex">O_{\text{protocol}}</script>
+</th></tr></thead><tbody>
+<tr><td style="text-align: left">One central counter in Redis, node failure</td><td style="text-align: left">Node down, network timeout, memory exhausted</td><td style="text-align: left">1</td><td style="text-align: left">3</td></tr>
+<tr><td style="text-align: left">Raft, leader failure</td><td style="text-align: left">Heartbeat missed, election running, new leader elected</td><td style="text-align: left">2</td><td style="text-align: left">6</td></tr>
+<tr><td style="text-align: left">EPaxos, partition with conflicting operations</td><td style="text-align: left">Fast commit, slow path, dependency repair, waiting for dependencies, recovery running, recovery complete</td><td style="text-align: left">3</td><td style="text-align: left">18</td></tr>
+<tr><td style="text-align: left">EPaxos running only increments, which commute</td><td style="text-align: left">Fast commit, recovery running, recovery complete, cleanup backlog</td><td style="text-align: left">2</td><td style="text-align: left">8</td></tr>
+<tr><td style="text-align: left">Append-only counter merged between nodes, partition</td><td style="text-align: left">Local increment not yet sent, sync running, merge on diverged counts, marker cleanup during the partition, regions over the quota together, cleanup backlog blocking sync</td><td style="text-align: left">3</td><td style="text-align: left">18</td></tr>
+</tbody></table>
+</div>
+<p>A team that has met split votes in production would count four states for Raft and get 8. A merged counter without background cleanup would score lower. The two EPaxos rows describe the same protocol on different workloads. Increments commute, so a counter built on EPaxos never takes the slow path or repairs dependencies, and only recovery and the cleanup backlog remain. The score of 18 belongs to a workload with conflicting operations.</p>
+<p>EPaxos carries an obligation that no incident title mentions. Raft can truncate its log at the committed index. The EPaxos dependency graph has no such point that one replica can determine alone, so its cleanup needs coordination, cannot run during a partition, and falls behind when load is highest. The merged counter surprises teams that adopt it to escape leader elections. It has no leader, and its failure states are harder to tell apart, because every replica looks healthy while the total is wrong.</p>
+<h3 id="the-complexity-safety-trade-off">The Complexity/Safety Trade-Off</h3>
+<p>A lower <script type="math/tex">\beta</script>
+ is visible in the next load test, and its cost in the first incident that exercises the new failure mode. Both can be put into one formula. Let <script type="math/tex">\Delta X</script>
+ be the throughput gained, <script type="math/tex">V</script>
+ the value of an additional operation, <script type="math/tex">f_{\text{inc}}</script>
+ the yearly rate of the incidents in question, <script type="math/tex">\Delta t_{\text{rep}}</script>
+ the extra repair time, and <script type="math/tex">C_{\text{inc}}</script>
+ the cost of an incident minute. Over a year,</p>
+<script type="math/tex;mode=display">\text{Net gain} = \Delta X \cdot V - f_{\text{inc}} \cdot \Delta t_{\text{rep}} \cdot C_{\text{inc}}</script>
+<p>with <script type="math/tex">\Delta X</script>
+ counted over the same year.</p>
+<p><strong>Raft to EPaxos, in numbers.</strong> At 18 nodes, moving from <script type="math/tex">\beta = 0.003</script>
+ to <script type="math/tex">0.0005</script>
+ adds about 51% throughput. For a service with <script type="math/tex">\gamma = 100{,}000</script>
+ ops/sec that is about 408,000 ops/sec more. Suppose the workload produces 1.5 conflict storms a year, and that repair takes 180 minutes where Raft took 45. The additional outage is <script type="math/tex">1.5 \times 135 \approx 200</script>
+ minutes a year. A service that is short of throughput may accept that gladly. One that runs at a third of its ceiling gains nothing it can use and still pays the minutes.</p>
+<div class="illustrative">
+<table><thead><tr><th style="text-align: left">Protocol change</th><th style="text-align: left">Throughput gain at <script type="math/tex">N = 18</script>
+</th><th style="text-align: left">Change in <script type="math/tex">O_{\text{protocol}}</script>
+</th><th style="text-align: left">Worth it when</th></tr></thead><tbody>
+<tr><td style="text-align: left">Raft to EPaxos</td><td style="text-align: left">About 51%, less with conflicts</td><td style="text-align: left">+12</td><td style="text-align: left">The ceiling binds and conflict storms are rare</td></tr>
+<tr><td style="text-align: left">Raft to conflict-free merge</td><td style="text-align: left">About 69% on writes</td><td style="text-align: left">+12, plus the merge tax</td><td style="text-align: left">Causal consistency is enough</td></tr>
+<tr><td style="text-align: left">Raft to several Raft groups</td><td style="text-align: left">Grows with the number of groups</td><td style="text-align: left">Rises with each group boundary a transaction crosses</td><td style="text-align: left">Transactions stay within a group</td></tr>
+</tbody></table>
+</div>
+<p>The ratio <script type="math/tex">C_{\text{cog}}</script>
+ tells the team which way it can move. Well below 1, there is room for a protocol with a lower <script type="math/tex">\beta</script>
+. Near 1, every new failure mode needs a runbook before it ships. Above 1, incidents end in escalations and blind restarts, and the remedies are a simpler protocol, better runbooks or a better-trained team. A runbook lowers the effective score, and writing it is cheapest before the incident.</p>
+<hr />
+<h2 id="synthesis-the-three-logical-taxes-on-the-achievable-region">Synthesis: The Three Logical Taxes on the Achievable Region</h2>
+<p>Each tax contracts the <a href="https://e-mindset.space/blog/architecture-compromise-part1-inescapable-tradeoff/#def-1" class="defined-term" data-def="The set of operating points a system can reach given its architecture, protocol choices, and network model" aria-label="The set of operating points a system can reach given its architecture, protocol choices, and network model">achievable region</a> along its own axis, and a choice that looks optimal on two of them can fail on the third.</p>
+<pre class="mermaid">
+    
+    flowchart TD
+    FULL["Achievable region<br/>carved by CAP, FLP, SNOW, HAT"]:::root
+    CONSISTENCY["Consistency spectrum tax<br/>each level adds RTTs or metadata<br/>prices denominated in L"]:::branch
+    CONSENSUS["Consensus protocol tax<br/>protocol sets beta and N_max<br/>cross-region bounded by D/100 ms"]:::branch
+    COGNITIVE["Cognitive tax<br/>protocol failure-mode complexity<br/>O_protocol = states x concurrent transitions"]:::branch
+    CONTRACTED["Contracted achievable region<br/>consistency-latency-operational axes narrowed<br/>RTT floor and MTTR floor at every point"]:::leaf
+
+    FULL -->|"consistency tax applied"| CONSISTENCY
+    FULL -->|"protocol tax applied"| CONSENSUS
+    FULL -->|"cognitive tax applied"| COGNITIVE
+    CONSISTENCY -->|"RTT pricing constrains latency"| CONTRACTED
+    CONSENSUS -->|"beta sets throughput ceiling"| CONTRACTED
+    COGNITIVE -->|"O_protocol bounds minimum-operable beta"| CONTRACTED
+
+    classDef root fill:#f8f6f4,stroke:#6b7280,stroke-width:1px;
+    classDef branch fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px;
+    classDef leaf fill:#f8f6f4,stroke:#6b7280,stroke-width:1px;
+</pre>
+<p><strong>Ledger Update: <script type="math/tex">\mathbf{T}_{\text{logic}}</script>
+.</strong> The second component of the cumulative tax vector is</p>
+<script type="math/tex;mode=display">\mathbf{T}_{\text{logic}} = (\beta,\; L \times n_{\text{RTT}},\; O_{\text{protocol}})</script>
+<p>where <script type="math/tex">n_{\text{RTT}}</script>
+ is the number of sequential round trips a write needs at the chosen level. A conflict-free merge deployment has <script type="math/tex">\beta \approx 0</script>
+ and needs two more entries, <script type="math/tex">\Delta T_{\text{merge}}</script>
+ and <script type="math/tex">\Delta X_{\text{GC}}</script>
+, for the cost that moved to the read path. An entry that records <script type="math/tex">\beta</script>
+ should name the protocol it was measured on and the consistency level that protocol enforced.</p>
+<h3 id="pareto-ledger-loan-servicing">Pareto Ledger: Loan Servicing</h3>
+<p>The audit that finds overpaid and underpaid loans has six steps. Here it runs on the rate limiter.</p>
+<p><strong>Step 1: List the operations and what each one borrows.</strong> The limiter has three. The quota check reads two counter shards in one round. The increment commits through a two-phase commit that validates the versions the check read, and each shard’s Raft quorum spans the Atlantic. A background job reconciles the totals. Most teams find at this step that nobody chose some of the levels, and a database default did.</p>
+<p><strong>Step 2: Price the interest.</strong> Multiply round trips by <script type="math/tex">L</script>
+. The check costs 100ms and the conditional commit <script type="math/tex">2 \times 100</script>
+ms, so each admitted request waits 300ms. Admissions that overlap fail the version check, so they take turns, about three a second against the seventeen a busy minute brings. Batching admissions would restore the rate but not the 300ms, because every request in a batch waits for the same light to cross the same ocean.</p>
+<p><strong>Step 3: State the weakest guarantee that still meets the requirement.</strong> The requirement says that the first 1,000 requests of each minute are admitted. Asked what one extra request costs, the product team answers that the quota protects a backend with ample headroom, and that an overrun of up to 5% of the quota, 50 requests a minute, is harmless. The limiter therefore needs a <em>bounded</em> overrun, and the design should stay far below that tolerance. Nobody had asked before.</p>
+<p><strong>Step 4: Compute the overpayment.</strong> Let each region count its own admissions and send its count to the other every <code>sync_interval</code>. A region’s view of the other’s count is then as old as one interval plus the one-way delay. With a 50ms interval and a 50ms one-way trip across the Atlantic, no view is older than 100ms. The quota runs out once a minute, and at that moment each region can admit what the other admitted in the last 100ms without knowing it. The overrun is therefore bounded by the demand rate at that moment times the age of the view. When demand runs exactly at the quota rate, that is <script type="math/tex">1{,}000 \times 0.1\,\text{s} / 60\,\text{s} \approx 1.7</script>
+ requests. A limiter binds only when demand is higher, and the bound grows with it: 17 requests at ten times the quota rate, 1.7% of the quota. It reaches the 5% tolerance at thirty times. The limiter was spending about 295ms on each request to avoid a few extra requests a minute.</p>
+<p><strong>Step 5: Choose the protocol with the lowest <script type="math/tex">\beta</script>
+ the team can operate.</strong> A Raft group inside each region admits a request in 1 to 5ms. During a partition the counts stop arriving, and the overrun would grow with the length of the outage, so the design needs a rule: after one second without news, twenty missed exchanges, each region admits at most half of the quota that remained by its own count. The timer has to span many intervals, or a healthy exchange that runs late would trip it. The other region’s last count was already up to 100ms old when the silence began, so the unseen window is about 1.1 seconds, and the overrun stays below what arrives in it: 18 requests at the quota rate, and proportionally more under heavier demand. A busy region may refuse traffic that the other would have had room for, which is the price of staying bounded.</p>
+<p><strong>Step 6: Price the incidents.</strong> An append-only counter merged between all nodes would be faster still, below 1ms, with no leader to lose. It scores 18 where Raft scores 6. It also makes the rule of step 5 hard to enforce. No single place in a region knows the region’s count, so during a partition every node admits against its own view. With 800 requests counted when the link fails, every node can admit the 200 that remain. Two such nodes already reach 20% over the quota, and each further node adds another 200.</p>
+<div class="illustrative">
+<table><thead><tr><th style="text-align: left">Design</th><th style="text-align: left">Time to admit</th><th style="text-align: left">Overrun, healthy network</th><th style="text-align: left">Overrun in a partition</th><th style="text-align: left"><script type="math/tex">O_{\text{protocol}}</script>
+</th></tr></thead><tbody>
+<tr><td style="text-align: left">Exact counter across the Atlantic</td><td style="text-align: left">300ms</td><td style="text-align: left">0</td><td style="text-align: left">0, and both regions refuse everything, since neither holds a majority</td><td style="text-align: left">6</td></tr>
+<tr><td style="text-align: left">Raft group per region, counts exchanged</td><td style="text-align: left">1 to 5ms</td><td style="text-align: left">Peak demand times 0.1s: 1.7 a minute at the quota rate</td><td style="text-align: left">Peak demand times 1.1s: 18 at the quota rate, with the one-second rule</td><td style="text-align: left">6</td></tr>
+<tr><td style="text-align: left">Counter merged between nodes</td><td style="text-align: left">Under 1ms</td><td style="text-align: left">Similar, and harder to bound</td><td style="text-align: left">The unused quota for every node that admits: 200 each in the example</td><td style="text-align: left">18</td></tr>
+</tbody></table>
+</div>
+<p>The middle row meets the 50ms target and the revised requirement. The <strong>Overage Rate</strong>, the requests admitted above the quota in one quota window (here a minute) as a fraction of the quota, is the interest on the smaller loan, and from here on the limiter reports it as a metric.</p>
+<h3 id="pareto-ledger-logical-taxes">Pareto Ledger: Logical Taxes</h3>
+<div class="illustrative">
+<table><thead><tr><th style="text-align: left">Tax Type</th><th style="text-align: left">Metric / Notation</th><th style="text-align: left">Price Paid: Rate Limiter Case Study</th><th style="text-align: left">Drift Trigger</th></tr></thead><tbody>
+<tr><td style="text-align: left">Logical: Consistency</td><td style="text-align: left"><script type="math/tex">L \times n_{\text{RTT}}</script>
+</td><td style="text-align: left">From 300ms across the Atlantic to <script type="math/tex">L_{\text{intra}} = 1\,\text{ms}</script>
+ in the region, with a computed Overage Rate of 0.17% when demand equals the quota rate and inside the 5% tolerance up to thirty times that rate. Counts cross the Atlantic at <script type="math/tex">L_{\text{cross}} = 100\,\text{ms}</script>
+</td><td style="text-align: left"><script type="math/tex">L_{\text{cross}} > 130\,\text{ms}</script>
+: recalculate <code>sync_interval</code> within 5 business days</td></tr>
+<tr><td style="text-align: left">Logical: Protocol</td><td style="text-align: left"><script type="math/tex">\beta \to N_{\max}</script>
+</td><td style="text-align: left"><script type="math/tex">\beta = 0.003</script>
+ (Raft), <script type="math/tex">N_{\max} = 18</script>
+</td><td style="text-align: left"><script type="math/tex">\beta > 0.004</script>
+: re-evaluate the protocol</td></tr>
+<tr><td style="text-align: left">Logical: Operability</td><td style="text-align: left"><script type="math/tex">O_{\text{protocol}}</script>
+</td><td style="text-align: left">6 for Raft. EPaxos scores 18 with conflicting operations and 8 on increments alone. The merged counter scores 18</td><td style="text-align: left"><script type="math/tex">O_{\text{protocol}} > 10</script>
+: audit the runbooks before any migration</td></tr>
+</tbody></table>
+</div>
+<p>The setting left to tune is <code>sync_interval</code>, how often the regions exchange their counts. A short interval keeps the views young and sends more messages. A long one sends fewer and lets the overrun grow, and an interval near one second would trip the partition rule on a healthy network. The <script type="math/tex">L_{\text{cross}} > 130\,\text{ms}</script>
+ trigger follows from the view age: at 130ms a view is 115ms old, and the overrun at the quota rate is still under 0.2%. Because the overrun scales with demand at the moment the quota runs out, the best interval changes with traffic over the day, and a constant written at commissioning is right for only part of it. The round trip to Europe is a property of the cable, and the interval is a setting the team can retune as traffic changes.</p>
+<hr />
+<h2 id="references">References</h2>
+<ol>
+<li>
+<p>P. Bailis, A. Davidson, A. Fekete, A. Ghodsi, J. Hellerstein, I. Stoica. “Highly Available Transactions: Virtues and Limitations.” <em>VLDB</em>, 7(3), 2014.</p>
+</li>
+<li>
+<p>H. Attiya, J. L. Welch. “Sequential Consistency versus Linearizability.” <em>ACM Transactions on Computer Systems</em> 12(2), 1994.</p>
+</li>
+<li>
+<p>P. Viotti, M. Vukolic. “Consistency in Non-Transactional Distributed Storage Systems.” <em>ACM Computing Surveys</em>, 49(1), 2016.</p>
+</li>
+<li>
+<p>R. Taft et al. “CockroachDB: The Resilient Geo-Distributed SQL Database.” <em>SIGMOD</em>, 2020.</p>
+</li>
+<li>
+<p>A. Thomson, T. Diamond, S. Weng, K. Ren, P. Shao, D. Abadi. “Calvin: Fast Distributed Transactions for Partitioned Database Systems.” <em>SIGMOD</em>, 2012.</p>
+</li>
+<li>
+<p>D. D. Akkoorath, A. Z. Tomsic, M. Bravo, Z. Li, T. Crain, A. Bieniusa, N. Preguiça, M. Shapiro. “Cure: Strong Semantics Meets High Availability and Low Latency.” <em>ICDCS</em>, 2016.</p>
+</li>
+<li>
+<p>M. Bravo, L. Rodrigues, P. Van Roy. “Saturn: A Distributed Metadata Service for Causal Consistency.” <em>EuroSys</em>, 2017.</p>
+</li>
+<li>
+<p>M. Shapiro, N. Preguica, C. Baquero, M. Zawirski. “Conflict-free Replicated Data Types.” <em>SSS</em>, 2011.</p>
+</li>
+<li>
+<p>M. Kleppmann, A. R. Beresford. “A Conflict-Free Replicated JSON Datatype.” <em>IEEE Transactions on Parallel and Distributed Systems</em>, 28(10):2733–2746, 2017.</p>
+</li>
+<li>
+<p>P. Nicolaescu, K. Jahns, M. Derntl, R. Klamma. “Near Real-Time Peer-to-Peer Shared Editing on Extensible Data Types.” <em>GROUP</em>, 2016.</p>
+</li>
+<li>
+<p>D. Ongaro, J. Ousterhout. “In Search of an Understandable Consensus Algorithm.” <em>USENIX ATC</em>, 2014.</p>
+</li>
+<li>
+<p>J. Corbett et al. “Spanner: Google’s Globally-Distributed Database.” <em>ACM Transactions on Computer Systems</em>, 31(3), 2013.</p>
+</li>
+<li>
+<p>S. Kulkarni, M. Demirbas, D. Madappa, B. Avva, M. Leone. “Logical Physical Clocks and Consistent Snapshots in Globally Distributed Databases.” <em>OPODIS</em>, 2014.</p>
+</li>
+<li>
+<p>I. Moraru, D. Andersen, M. Kaminsky. “There Is More Consensus in Egalitarian Parliaments.” <em>SOSP</em>, 2013.</p>
+</li>
+<li>
+<p>V. Enes, C. Baquero, T. Rezende, A. Gotsman, M. Perrin, P. Sutra. “State-Machine Replication for Planet-Scale Systems.” <em>EuroSys</em>, 2020.</p>
+</li>
+<li>
+<p>H. Howard, D. Malkhi, A. Spiegelman. “Flexible Paxos: Quorum Intersection Revisited.” <em>arXiv:1608.06696</em>, 2016.</p>
+</li>
+<li>
+<p>L. Lamport. “Fast Paxos.” <em>Distributed Computing</em>, 19(2):79–103, 2006.</p>
+</li>
+<li>
+<p>M. Yin, D. Malkhi, M. Reiter, G. Golan Gueta, I. Abraham. “HotStuff: BFT Consensus with Linearity and Responsiveness.” <em>PODC</em>, 2019.</p>
+</li>
+<li>
+<p>C. Dwork, N. Lynch, L. Stockmeyer. “Consensus in the Presence of Partial Synchrony.” <em>Journal of the ACM</em>, 35(2):288–323, 1988.</p>
+</li>
+</ol>
+
+
+
+<p class="claim-note">This post predates the claim tiers used here since <a href="https:&#x2F;&#x2F;e-mindset.space&#x2F;blog&#x2F;portable-mind-part1-requisite-variety&#x2F;">Noticing and the Cost of Not Knowing Enough</a> (Aug 2026), which mark each formal claim as a bound, a fit, an estimate or a measurement.</p>
+
+<nav class="post-chrome" aria-label="Post navigation" data-part="3" data-parts="6" data-prev="https://e-mindset.space/blog/architecture-compromise-part2-distributed-systems-tax/" data-next="https://e-mindset.space/blog/architecture-compromise-part4-ai-changes-map/">
+  <div class="dim-head">
+    <span class="pc-lbl">Series</span>
+    <a class="dim-series" href="https://e-mindset.space/series/architecture-of-compromise/">The Architecture of Compromise</a>
+    <span class="pc-lbl">Part 3 / 6</span>
+  </div>
+  <div class="dim">
+    <div class="dim-track">
+      <i class="dim-arrow dim-arrow-l" aria-hidden="true"></i><i class="dim-arrow dim-arrow-r" aria-hidden="true"></i>
+      <a class="dim-seg" href="https://e-mindset.space/blog/architecture-compromise-part1-inescapable-tradeoff/" title="Part 1 · The Impossibility Tax — How Formal Proofs Clear the Design Space Before You Start" aria-label="Part 1: The Impossibility Tax — How Formal Proofs Clear the Design Space Before You Start"><span class="dim-num">1</span><span class="dim-bar"></span></a>
+      <a class="dim-seg" href="https://e-mindset.space/blog/architecture-compromise-part2-distributed-systems-tax/" title="Part 2 · The Physics Tax — The Coherency Bill Your Hardware Runs Before the Protocol Speaks" aria-label="Part 2: The Physics Tax — The Coherency Bill Your Hardware Runs Before the Protocol Speaks"><span class="dim-num">2</span><span class="dim-bar"></span></a>
+      <span class="dim-seg is-here" title="Part 3 · The Logical Tax — Consistency is a Loan You Repay in Round Trips" aria-current="page"><span class="dim-num">3</span><span class="dim-bar"></span></span>
+      <a class="dim-seg" href="https://e-mindset.space/blog/architecture-compromise-part4-ai-changes-map/" title="Part 4 · The Stochastic Tax — AI Doesn&#x27;t Escape the Frontier: It Just Navigates It Differently" aria-label="Part 4: The Stochastic Tax — AI Doesn&#x27;t Escape the Frontier: It Just Navigates It Differently"><span class="dim-num">4</span><span class="dim-bar"></span></a>
+      <a class="dim-seg" href="https://e-mindset.space/blog/architecture-compromise-part5-reality-tax/" title="Part 5 · The Reality Tax — Survival in a Non-Deterministic World" aria-label="Part 5: The Reality Tax — Survival in a Non-Deterministic World"><span class="dim-num">5</span><span class="dim-bar"></span></a>
+      <a class="dim-seg" href="https://e-mindset.space/blog/architecture-compromise-part6-deciding-deliberately/" title="Part 6 · The Governance Tax — Four Gates Between Your Trade-off and Your Next Production Incident" aria-label="Part 6: The Governance Tax — Four Gates Between Your Trade-off and Your Next Production Incident"><span class="dim-num">6</span><span class="dim-bar"></span></a>
+    </div>
+  </div>
+  <div class="nb">
+    <a class="nb-prev" href="https://e-mindset.space/blog/architecture-compromise-part2-distributed-systems-tax/"><span class="pc-lbl">← Part 2</span><span class="nb-title">The Physics Tax — The Coherency Bill Your Hardware Runs Before the Protocol Speaks</span></a>
+    <a class="nb-next" href="https://e-mindset.space/blog/architecture-compromise-part4-ai-changes-map/"><span class="pc-lbl">Part 4 →</span><span class="nb-title">The Stochastic Tax — AI Doesn&#x27;t Escape the Frontier: It Just Navigates It Differently</span></a>
+  </div>
+</nav>
+<!--/post-chrome-->
+
+</div>
+  <footer id="site-footer">
+  <p><small>Powered by <a href="https://www.getzola.org">Zola</a></small></p>
+</footer>
+
+<script src="https://e-mindset.space/js/site.js?h=7af0d773f264"></script>
+<script defer src="https://e-mindset.space/js/cognitive-map.js?h=80b36d6ff51b"></script>
+</body>
+</html>

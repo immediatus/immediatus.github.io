@@ -1,0 +1,1270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <!-- Generic Description Meta Tag -->
+  <meta name="description" content="Hardware runs a coherency bill on every distributed system before any protocol is chosen. Cache invalidation, NIC saturation and memory bus contention add a cost that grows quadratically with node count under the Universal Scalability Law, and it sets a throughput ceiling no software optimization can move. Tail latency fans out geometrically through every microservice hop, invisible to average-latency dashboards. The Pareto Ledger records both as fitted coefficients, a measured throughput peak and a tail free of coordinated omission, before any architecture decision is made." />
+
+  <!-- Open Graph -->
+  <meta property="og:site_name" content="Mindset Footprint" />
+  <meta property="og:title" content="The Physics Tax — The Coherency Bill Your Hardware Runs Before the Protocol Speaks - Mindset Footprint" />
+  <meta property="og:url" content="https:&#x2F;&#x2F;e-mindset.space&#x2F;blog&#x2F;architecture-compromise-part2-distributed-systems-tax&#x2F;" />
+  <meta property="og:description" content="Hardware runs a coherency bill on every distributed system before any protocol is chosen. Cache invalidation, NIC saturation and memory bus contention add a cost that grows quadratically with node count under the Universal Scalability Law, and it sets a throughput ceiling no software optimization can move. Tail latency fans out geometrically through every microservice hop, invisible to average-latency dashboards. The Pareto Ledger records both as fitted coefficients, a measured throughput peak and a tail free of coordinated omission, before any architecture decision is made." />
+  <meta name="author" content="Yuriy Polyulya" />
+  <meta property="og:type" content="article" />
+
+  <title>The Physics Tax — The Coherency Bill Your Hardware Runs Before the Protocol Speaks - Mindset Footprint</title>
+
+  <link rel="canonical" href="https:&#x2F;&#x2F;e-mindset.space&#x2F;blog&#x2F;architecture-compromise-part2-distributed-systems-tax&#x2F;" />
+  <link rel="stylesheet" type="text/css" href="https://e-mindset.space/css/main.css?h=57562f106257" />
+  <link rel="apple-touch-icon" sizes="180x180" href="https://e-mindset.space/icon/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="32x32" href="https://e-mindset.space/icon/favicon-32x32.png" />
+  <link rel="icon" type="image/png" sizes="16x16" href="https://e-mindset.space/icon/favicon-16x16.png" />
+  <link rel="manifest" href="https://e-mindset.space/icon/site.webmanifest" />
+
+  
+
+    <!-- Cookie Consent by TermsFeed https://www.TermsFeed.com -->
+    <script type="text/javascript" src="https://e-mindset.space/js/cookie-consent-code.js" charset="UTF-8"></script>
+    <script type="text/javascript" charset="UTF-8">
+      document.addEventListener('DOMContentLoaded', function () {
+        cookieconsent.run({
+          "notice_banner_type":"simple",
+          "consent_type":"express",
+          "palette":"light",
+          "language":"en",
+          "page_load_consent_levels":["strictly-necessary"],
+          "notice_banner_reject_button_hide":false,
+          "preferences_center_close_button_hide":false,
+          "page_refresh_confirmation_buttons":false,
+          "website_name":"https://e-mindset.space/"
+        });
+      });
+    </script>
+
+    <!-- Google Analytics -->
+        <script type="text/plain" data-cookie-consent="tracking" async src="https://www.googletagmanager.com/gtag/js?id=G-X0M5X84BLR"></script>
+        <script type="text/plain" data-cookie-consent="tracking">
+            window.dataLayer = window.dataLayer || [];
+            function gtag(){dataLayer.push(arguments);}
+            gtag('js', new Date());
+
+            gtag('config', 'G-X0M5X84BLR');
+        </script>
+    <!-- end of Google Analytics-->
+
+    <noscript>Free cookie consent management tool by <a href="https://www.termsfeed.com/">TermsFeed Generator</a></noscript>
+  
+
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.3.0/css/all.min.css" />
+
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.27/dist/katex.min.css" integrity="sha384-Pu5+C18nP5dwykLJOhd2U4Xen7rjScHN/qusop27hdd2drI+lL5KvX7YntvT8yew" crossorigin="anonymous">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.27/dist/katex.min.js" integrity="sha384-2B8pfmZZ6JlVoScJm/5hQfNS2TI/6hPqDZInzzPc8oHpN5SgeNOf4LzREO6p5YtZ" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.27/dist/contrib/auto-render.min.js" integrity="sha384-hCXGrW6PitJEwbkoStFjeJxv+fSOOQKOPbJxSfM6G5sWZjAyWhXiTIIAmQqnlLlh" crossorigin="anonymous" onload="renderMathInElement(document.body, { strict: true });"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.27/dist/contrib/mathtex-script-type.min.js" integrity="sha384-sg4gBRJTqTCyzYbB7e72xGs3dA2LK994XRZS6urZW6Uh6Mu3j2JJ3YG2s9HALO8U" crossorigin="anonymous"></script>
+
+
+  <script src="https://cdn.jsdelivr.net/npm/feather-icons/dist/feather.min.js"></script>
+
+  <script type="module">
+    import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11.9.0/dist/mermaid.esm.min.mjs";
+
+    function getCSSVariable(variable, fallback) {
+      if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+        return getComputedStyle(document.documentElement).getPropertyValue(variable).trim() || fallback;
+      }
+      return fallback;
+    };
+
+    mermaid.initialize({
+      startOnLoad: false,
+      theme: 'base',
+      themeVariables: {
+        primaryColor: getCSSVariable('--mermaid-primary-color', '#ffffff'),
+        primaryTextColor: getCSSVariable('--mermaid-primary-text-color', '#1f2937'),
+        primaryBorderColor: getCSSVariable('--mermaid-primary-border-color', '#374151'),
+        lineColor: getCSSVariable('--mermaid-line-color', '#4b5563'),
+        secondaryColor: getCSSVariable('--mermaid-secondary-color', '#f8f6f4'),
+        secondaryTextColor: getCSSVariable('--mermaid-secondary-text-color', '#1f2937'),
+        secondaryBorderColor: getCSSVariable('--mermaid-secondary-border-color', '#6b7280'),
+        tertiaryColor: getCSSVariable('--mermaid-tertiary-color', '#fdfcfb'),
+        tertiaryTextColor: getCSSVariable('--mermaid-tertiary-text-color', '#374151'),
+        tertiaryBorderColor: getCSSVariable('--mermaid-tertiary-border-color', '#9ca3af'),
+        edgeLabelBackground: getCSSVariable('--mermaid-edge-label-background', '#ffffff'),
+        edgeLabelColor: getCSSVariable('--mermaid-edge-label-color', '#374151'),
+        clusterBkg: 'transparent',
+        clusterBorder: '#6b7280',
+        titleColor: '#1f2937',
+        nodeTextColor: '#1f2937',
+        actorBkg: '#ffffff',
+        actorBorder: '#1f2937',
+        actorTextColor: '#1f2937',
+        actorLineColor: '#9ca3af',
+        signalColor: '#374151',
+        signalTextColor: '#1f2937',
+        labelBoxBkgColor: '#ffffff',
+        labelBoxBorderColor: '#374151',
+        noteBkgColor: '#fdfcfb',
+        noteBorderColor: '#6b7280',
+        noteTextColor: '#374151',
+        activationBkgColor: '#f8f6f4',
+        activationBorderColor: '#374151',
+        sectionBkgColor: '#f8f6f4',
+        altSectionBkgColor: '#ffffff',
+        taskBkgColor: '#f8f6f4',
+        taskBorderColor: '#6b7280',
+        taskTextColor: '#1f2937',
+        doneTaskBkgColor: '#ffffff',
+        doneTaskBorderColor: '#6b7280',
+        activeTaskBkgColor: '#f3f0ff',
+        activeTaskBorderColor: '#7c3aed',
+        critBkgColor: '#ddd6fe',
+        critBorderColor: '#7c3aed',
+        todayLineColor: '#7c3aed',
+        gridColor: '#e8e5e1',
+        fontSize: '13px',
+        fontFamily: '"IBM Plex Mono", "Hack", ui-monospace, Menlo, monospace'
+      },
+      flowchart: {
+        padding: 8,
+        nodeSpacing: 40,
+        rankSpacing: 40,
+        curve: 'basis',
+        wrappingWidth: 280
+      },
+      sequence: {
+        actorFontFamily: '"IBM Plex Mono", "Hack", ui-monospace, Menlo, monospace',
+        noteFontFamily: '"IBM Plex Mono", "Hack", ui-monospace, Menlo, monospace',
+        messageFontFamily: '"IBM Plex Mono", "Hack", ui-monospace, Menlo, monospace',
+        diagramMarginX: 8,
+        diagramMarginY: 8,
+        actorMargin: 40,
+        boxMargin: 8,
+        boxTextMargin: 4,
+        noteMargin: 8,
+        messageMargin: 30
+      },
+      gantt: {
+        titleTopMargin: 15,
+        barHeight: 18,
+        barGap: 3,
+        topPadding: 40,
+        leftPadding: 60,
+        gridLineStartPadding: 30,
+        fontSize: 12
+      }
+    });
+    // Render after the site fonts load, so Mermaid sizes every box with the font it draws in.
+    // Diagrams fit the column; a click opens the drawing at full size in a scrollable viewer.
+    (document.fonts ? Promise.all(['400 13px "IBM Plex Mono"', '600 13px "IBM Plex Mono"'].map((f) => document.fonts.load(f))).then(() => document.fonts.ready) : Promise.resolve()).then(() => mermaid.run()).then(() => {
+      const viewer = document.createElement('dialog');
+      viewer.className = 'diagram-viewer';
+      viewer.innerHTML = '<button type="button" class="diagram-viewer-close" aria-label="Close diagram">Close</button><div class="diagram-viewer-sheet mermaid"></div>';
+      document.body.appendChild(viewer);
+      const sheet = viewer.querySelector('.diagram-viewer-sheet');
+      viewer.querySelector('.diagram-viewer-close').addEventListener('click', () => viewer.close());
+      viewer.addEventListener('click', (e) => { if (e.target === viewer) viewer.close(); });
+      viewer.addEventListener('close', () => { sheet.replaceChildren(); });
+      document.querySelectorAll('.mermaid').forEach((box) => {
+        const svg = box.querySelector('svg');
+        if (!svg) return;
+        box.classList.add('is-zoomable');
+        box.setAttribute('tabindex', '0');
+        box.setAttribute('role', 'button');
+        box.setAttribute('aria-label', 'Open diagram full size');
+        const open = () => {
+          const copy = svg.cloneNode(true);
+          const w = svg.viewBox && svg.viewBox.baseVal ? svg.viewBox.baseVal.width : 0;
+          copy.style.maxWidth = 'none';
+          if (w) copy.style.width = Math.round(w) + 'px';
+          sheet.replaceChildren(copy);
+          viewer.showModal();
+        };
+        box.addEventListener('click', open);
+        box.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
+      });
+    });
+  </script>
+
+</head>
+<body>
+  <header id="site-nav">
+    <nav aria-label="Main navigation">
+        <ul>
+            <li>
+                <a href="https://e-mindset.space/" aria-current="page">
+                    <span class="nav-text">Blog</span>
+                </a>
+            </li>
+            <li>
+                <a href="https://github.com/immediatus/immediatus.github.io/discussions" target="_blank" rel="noopener">
+                    <span class="nav-text">Discussions</span><span class="nav-ext" aria-label="(opens on GitHub)">↗</span>
+                </a>
+            </li>
+            <li>
+                <a href="https://e-mindset.space/about">
+                    <span class="nav-text">About</span>
+                </a>
+            </li>
+        </ul>
+        <div id="cookies-preferences">
+            <a href="#" id="open_preferences_center" aria-label="Cookie preferences">
+                <i data-feather="settings" class="ico"></i>
+            </a>
+        </div>
+    </nav>
+</header>
+<div id="main" class="container">
+    
+<header class="post-header">
+  <h1>The Physics Tax — The Coherency Bill Your Hardware Runs Before the Protocol Speaks</h1>
+
+  <div class="post-meta"><time class="post-issued" datetime="2026-03-20" pubdate>20 Mar 2026</time><span class="post-revised" title="Revised 22 Dec 2026"><svg class="rev-mark" viewBox="0 0 20 18" width="13" height="12" aria-hidden="true" focusable="false"><path d="M10 1.5 18.5 16.5 1.5 16.5Z"/></svg><span class="visually-hidden">Revised </span><time datetime="2026-12-22">22 Dec 2026</time></span><span class="meta-separator" aria-hidden="true">•</span><span class="post-author">Yuriy Polyulya</span>
+  </div>
+
+  <div class="post-links">
+    
+    
+        
+        
+          <div class="post-tags">
+              <a class="tag" href="https://e-mindset.space/tags/distributed-systems/">#distributed-systems</a>
+              <a class="tag" href="https://e-mindset.space/tags/trade-offs/">#trade-offs</a>
+              <a class="tag" href="https://e-mindset.space/tags/capacity-planning/">#capacity-planning</a>
+          </div>
+        
+
+  </div>
+</header>
+
+
+
+
+
+
+
+
+
+
+<h2 id="the-cost-of-distribution">The Cost of Distribution</h2>
+<p>The platform team added nodes to the rate limiter’s counter-shard service every time quota enforcement fell behind peak traffic. At 6 nodes the throughput curve had been climbing, and at 10 nodes it plateaued. They tripled the cluster to 30 nodes, and throughput dropped 38% within an hour of the rollout completing.</p>
+<p>A two-hour run in a performance lab before any of those rollouts would have predicted the drop. Drive a staging cluster at 1, 2, 4, 8, 16, 24 and 32 nodes, record the throughput at which each size saturates, and fit a curve to the points. The curve gives the node count where throughput peaks. Production cannot run this experiment cleanly, because neighbors, live traffic and deployments all move while the node count is changing. Its job is to show whether the running system still matches the curve the lab produced.</p>
+<p>The on-call engineer’s first instinct was to look for the broken node. CPU was healthy across the fleet, network utilization was nominal, error rates were flat, and the load balancer showed even distribution. No alert fired. Dashboards reported a healthy cluster that was, inexplicably, slower than it had been before the scale-out. The team reverted the last deployment, and nothing changed. They blamed the load balancer, filed a bug, and rolled the cluster back to 10 nodes, and throughput recovered. They concluded that 30 nodes was somehow “too many” and moved on.</p>
+<p>No dashboard showed them the number of node pairs. At 10 nodes there are 45 pairs. At 30 nodes there are 435: nearly ten times as many coordination channels for three times as many nodes. Every state-sharing event in the cluster (counter synchronization, quorum acknowledgment, invalidation broadcast) touches some fraction of those pairs. The cost grows with <script type="math/tex">N(N-1)</script>
+, quadratically in the node count. The throughput formula’s denominator gained a quadratic term faster than its numerator gained a linear one. At 10 nodes they were sitting at the peak of the scaling curve. At 30 nodes they were far past it.</p>
+<p>Nothing was misconfigured. The slowdown follows from shared state, and the Universal Scalability Law (USL) models it: throughput as a function of node count has a single maximum, <script type="math/tex">N_{\max}</script>
+, beyond which each additional node reduces total throughput. The team’s cluster had an <script type="math/tex">N_{\max}</script>
+ of approximately 10. Nobody had measured it, and the dashboards were built to detect failure, which is a different job from describing the shape of a scaling curve.</p>
+<p>Three physics taxes apply to every system that shares state: contention, coherency and fan-out. None of them depends on the cloud provider, the language runtime or the architecture diagram. Under them sits a fourth number, the single-node throughput <script type="math/tex">\gamma</script>
+, which storage usually sets and which the taxes then erode. The table lists what each one costs and how it is measured. The measuring itself has its own section, <a href="https://e-mindset.space/blog/architecture-compromise-part2-distributed-systems-tax/#measuring-the-taxes">Measuring the Taxes</a>, and everything before it uses the results.</p>
+<table><thead><tr><th style="text-align: left">Quantity</th><th style="text-align: left">What you pay</th><th style="text-align: left">Design consequence</th><th style="text-align: left">How it is measured</th></tr></thead><tbody>
+<tr><td style="text-align: left"><strong>Storage floor (<script type="math/tex">\gamma</script>
+)</strong>, the baseline the taxes erode</td><td style="text-align: left">Single-node throughput capped at <script type="math/tex">1/t_{\text{fsync}}</script>
+ per writer thread: 500 ops/sec at 2ms fsync P99</td><td style="text-align: left">Durable consensus (Raft, Paxos, Zab) sends every committed entry through storage before any node-to-node cost appears. Group commit is the usual way to recover <script type="math/tex">\gamma</script>
+</td><td style="text-align: left">A single-threaded synchronous write benchmark on the production disk class</td></tr>
+<tr><td style="text-align: left"><strong>Contention Tax (<script type="math/tex">\alpha</script>
+)</strong></td><td style="text-align: left">Throughput ceiling at <script type="math/tex">\gamma/\alpha</script>
+ regardless of node count</td><td style="text-align: left"><script type="math/tex">\alpha > 0</script>
+ whenever operations share a coordinator. Amdahl’s ceiling is hard</td><td style="text-align: left">The linear term of a <a href="https://e-mindset.space/blog/architecture-compromise-part2-distributed-systems-tax/" class="defined-term" data-def="Universal Scalability Law: a formal model relating throughput to node count via contention alpha and coherency kappa, with throughput ceiling N_max" aria-label="Universal Scalability Law: a formal model relating throughput to node count via contention alpha and coherency kappa, with throughput ceiling N_max">USL</a> fit, cross-checked with leader CPU and lock contention</td></tr>
+<tr><td style="text-align: left"><strong>Coherency Tax (<script type="math/tex">\kappa</script>
+)</strong></td><td style="text-align: left">Throughput peaks at <script type="math/tex">N_{\max}</script>
+ nodes, then declines</td><td style="text-align: left"><script type="math/tex">\kappa > 0</script>
+ is inevitable when nodes share state. The question is how large</td><td style="text-align: left">The quadratic term of the same fit</td></tr>
+<tr><td style="text-align: left"><strong>Geometric Tax (fan-out)</strong></td><td style="text-align: left">P99 of a composite request grows with fan-out width and depth</td><td style="text-align: left">Adding fan-out for coverage raises the tail latency floor</td><td style="text-align: left">P99 against fan-out width at a fixed load below saturation</td></tr>
+</tbody></table>
+<p>The three taxes contract the Pareto frontier inward, excluding operating points that a naive analysis would consider reachable. The impossibility results that define the frontier’s shape are the subject of <a href="https://e-mindset.space/blog/architecture-compromise-part1-inescapable-tradeoff/">The Impossibility Tax</a>.</p>
+<p>Measurement has to follow the order in which the limits bind. A consensus leader serializing writes to cloud-attached block storage hits 500–1,000 ops/sec per writer thread at 1–2ms fsync P99, before a single packet crosses the network. Fit the coordination costs on a system that is already storage-bound and the fit will be confident and wrong. Measure <script type="math/tex">\gamma</script>
+ first, recover it with group commit if it is the limit, and only then fit <script type="math/tex">\alpha</script>
+ and <script type="math/tex">\kappa</script>
+. Reducing <script type="math/tex">\kappa</script>
+ on a storage-bound system returns nothing.</p>
+<hr />
+<h2 id="the-coordination-tax-universal-scalability-law">The Coordination Tax: Universal Scalability Law</h2>
+<p>The Universal Scalability Law (<a href="https://e-mindset.space/blog/architecture-compromise-part2-distributed-systems-tax/" class="defined-term" data-def="Universal Scalability Law: a formal model relating throughput to node count via contention alpha and coherency kappa, with throughput ceiling N_max" aria-label="Universal Scalability Law: a formal model relating throughput to node count via contention alpha and coherency kappa, with throughput ceiling N_max">USL</a>) <a href="#ref-1" class="cite-ref" data-def="Gunther (2007). Guerrilla Capacity Planning" aria-label="Gunther (2007). Guerrilla Capacity Planning">[1]</a> gives the coordination tax a formula. Throughput peaks at a specific node count <script type="math/tex">N_{\max}</script>
+ and declines beyond it. Most capacity planning assumes the opposite: that N nodes deliver N times the single-node throughput. Every system that shares state pays a cost per pair of nodes, the number of pairs grows quadratically, and the size of that cost decides how much horizontal headroom the system has.</p>
+<p>Three numbers make this precise. <script type="math/tex">\alpha</script>
+ (contention) is the serial fraction. Think of it as friction: it slows progress from the first step, because some fraction of every workload cannot run in parallel however many nodes you add. <script type="math/tex">\kappa</script>
+ (coherency) is the synchronization overhead per pair of nodes. Think of it as gravity: weak at small node counts, growing quadratically as the cluster expands, pulling throughput back down past <script type="math/tex">N_{\max}</script>
+. <script type="math/tex">N_{\max}</script>
+ is the summit, where friction and gravity together peak throughput. All three hold only for the conditions they were measured under, so a recorded value has to name those conditions.</p>
+<p><strong>Three nodes, ten nodes: the connection pool version.</strong> A connection pool manager coordinates which worker holds which database connection. At three workers, there are three pairs: worker 1 and 2, worker 1 and 3, worker 2 and 3. When worker 1 checks out a connection, it broadcasts state to the other two: two messages, trivially fast. Scale to ten workers and there are 45 pairs. Every checkout coordinates across 45 potential contention points, because each worker must reconcile its view of available connections against nine others. The per-message cost is unchanged, but every checkout now sends 4.5 times as many coordination messages as at three workers, while adding only 3.3x as many workers. At some node count in this range, the coordination overhead overtakes the throughput benefit. Adding more workers past that point makes the pool slower. Connections have not run out. Knowing what everyone else is holding costs more than the marginal connection is worth. In the notation above, at 3 nodes the overhead is <script type="math/tex">\kappa \cdot 3 \cdot 2 = 6\kappa</script>
+. At 10 nodes it is <script type="math/tex">\kappa \cdot 10 \cdot 9 = 90\kappa</script>
+: fifteen times more overhead for 3.3 times more workers.</p>
+<p>The definitions below give the three numbers a form that can be measured and fitted.</p>
+<p><span id="def-10"></span></p>
+<details>
+<summary>Definition 10. Contention Tax alpha: the serial fraction that caps throughput gain regardless of node count, with two distinct physical sources</summary>
+<p><strong>Axiom:</strong> Definition 10: Contention Tax <script type="math/tex">\alpha</script>
+</p>
+<p><strong>Formal Constraint:</strong> The <a href="#def-10" class="defined-term" data-def="Fraction of operations that must serialize through a shared resource, bounding the Amdahl component of throughput degradation" aria-label="Fraction of operations that must serialize through a shared resource, bounding the Amdahl component of throughput degradation">contention coefficient</a> <script type="math/tex">\alpha \in [0,1]</script>
+ is the fraction of operations that must serialize through a shared resource: a lock, a leader node, a write coordinator. When <script type="math/tex">\alpha = 0</script>
+, operations are perfectly parallelizable. When <script type="math/tex">\alpha = 1</script>
+, all operations serialize and adding nodes provides no benefit. The USL treats <script type="math/tex">\alpha</script>
+ as uniform across all <script type="math/tex">N</script>
+ nodes (equipartition). Two physically distinct mechanisms contribute: <strong>logical contention</strong> (lock acquisition, write coordinator serialization, software can restructure it) and <strong>physical contention</strong> (WAL fsync serialization, cache-line ping-pong, NIC interrupt coalescing, bound by hardware). The USL formula does not distinguish them. The denominator grows identically regardless of cause.</p>
+<p><strong>Engineering Translation:</strong> A consensus leader on cloud-attached general-purpose block storage (~1–2ms fsync P99 on a provisioned network-attached volume) hits ~500–1,000 ops/sec per writer thread at <script type="math/tex">N = 1</script>
+ before <script type="math/tex">\alpha</script>
+ or <script type="math/tex">\kappa</script>
+ are relevant, because WAL fsync is the first serialization barrier. Logical contention yields to protocol redesign. Physical contention yields only to hardware topology changes or load reduction. Measure <script type="math/tex">\alpha</script>
+ by profiling lock contention and leader queue depth. Profile CPU cache miss rates and NIC interrupt affinity separately to distinguish the two sources.</p>
+</details>
+<p><span id="def-11"></span></p>
+<details>
+<summary>Definition 11. Physical Coherency Floor: the hardware-determined minimum coordination cost paid per node-pair for shared state, below which no protocol optimization can reach</summary>
+<p><strong>Axiom:</strong> Definition 11: Physical Coherency Floor <script type="math/tex">\kappa_{\text{phys}}</script>
+</p>
+<p><strong>Formal Constraint:</strong> The <a href="#def-11" class="defined-term" data-def="Per-node-pair hardware-determined coherency overhead: cache invalidation, NIC contention, memory bus synchronization, the physical floor below which no protocol optimization can descend" aria-label="Per-node-pair hardware-determined coherency overhead: cache invalidation, NIC contention, memory bus synchronization, the physical floor below which no protocol optimization can descend">physical coherency coefficient</a> <script type="math/tex">\kappa_{\text{phys}} \geq 0</script>
+ is the per-node-pair overhead of hardware-level state synchronization: cache invalidation, NIC contention, memory bus coordination. A load test measures the total observed coherency, the hardware floor plus a protocol-dependent component <script type="math/tex">\beta</script>
+:</p>
+<script type="math/tex;mode=display">\kappa_{\text{total}} = \kappa_{\text{phys}} + \beta</script>
+<p><script type="math/tex">\kappa</script>
+’s contribution grows quadratically: each of the <script type="math/tex">N(N-1)/2</script>
+ node pairs contributes <script type="math/tex">\kappa</script>
+ to total overhead. Sharding into <script type="math/tex">K</script>
+ domains reduces total coherency cost by <script type="math/tex">K</script>
+: a structural reset of <script type="math/tex">N</script>
+ in the quadratic term. The effective coefficient is <script type="math/tex">\kappa_{\text{eff}} = (1 - \chi)\,\kappa/K + \chi\,\kappa</script>
+ where <script type="math/tex">\chi</script>
+ is the fraction of cross-shard operations.</p>
+<p><strong>Engineering Translation:</strong> No protocol choice can reduce coherency below <script type="math/tex">\kappa_{\text{phys}}</script>
+. Sharding helps exactly as much as you can keep operations shard-local: a distributed transaction spanning all <script type="math/tex">K</script>
+ shards restores the full <script type="math/tex">\kappa N^2</script>
+ term for that operation. Measure <script type="math/tex">\kappa_{\text{total}}</script>
+ from a load test on each coherency domain separately, and run the measurement at the telemetry configuration that will be active in production. Observability pipelines (trace exporters, metrics scrapers, structured logging) are themselves contention sources and shift the measured <script type="math/tex">\kappa</script>
+ upward. The value your load test produces is the operationally relevant number for that telemetry footprint.</p>
+<p><strong>Topology note on <script type="math/tex">\beta</script>
+ decomposition:</strong> The additive form <script type="math/tex">\kappa_{\text{total}} = \kappa_{\text{phys}} + \beta</script>
+ models <script type="math/tex">\beta</script>
+ as a coherency-term penalty. This mapping is exact for leaderless protocols (EPaxos, Dynamo) whose all-to-all cross-talk scales as <script type="math/tex">O(N^2)</script>
+. For leader-based protocols (Raft, Multi-Paxos), the leader’s serialization queue acts as an Amdahl bottleneck: write overhead manifests primarily as an inflation of <script type="math/tex">\alpha</script>
+ (contention), with <script type="math/tex">\kappa</script>
+ picking up the follower fan-out component. Measuring <script type="math/tex">\kappa_{\text{total}}</script>
+ from a USL fit automatically captures both contributions in the fitted coefficients. The decomposition becomes decisive when choosing between leader-based and leaderless topologies.</p>
+</details>
+<p><strong>NUMA topology: two-level coherency.</strong> Definition 11 treats <script type="math/tex">\kappa_{\text{phys}}</script>
+ as uniform across all node pairs in the coherency domain. This holds when all processes share a CPU socket. Multi-socket servers and tiered datacenter topologies create two levels: <script type="math/tex">\kappa_{\text{intra}}</script>
+ inside a socket (shared L3 cache, sub-100ns invalidation latency) and <script type="math/tex">\kappa_{\text{inter}}</script>
+ between sockets (QPI, UPI or Infinity Fabric, typically <script type="math/tex">3\text{--}5\times</script>
+ <script type="math/tex">\kappa_{\text{intra}}</script>
+). A benchmark with all its threads pinned to one NUMA node measures <script type="math/tex">\kappa_{\text{intra}}</script>
+ and can put <script type="math/tex">N_{\max}</script>
+ up to about <script type="math/tex">2\times</script>
+ above what a workload that spans sockets will reach. Run the fit under production thread placement and record the <script type="math/tex">\kappa_{\text{eff}}</script>
+ it returns.</p>
+<p>The node-pair count is what makes <script type="math/tex">\kappa</script>
+ dangerous: 45 pairs at 10 nodes, 4,950 at 100 nodes, 499,500 at 1,000. The <script type="math/tex">N</script>
+ in that count is the size of the coherency domain, which can be far smaller than the cluster. Sharding works by shrinking that domain, so <script type="math/tex">\kappa</script>
+ has to be measured per domain.</p>
+<p><span id="def-12"></span></p>
+<details>
+<summary>Definition 12. Scalability Bound N_max: the node count at which throughput peaks and adding nodes begins to degrade performance</summary>
+<p><strong>Axiom:</strong> Definition 12: Scalability Bound <script type="math/tex">N_{\max}</script>
+</p>
+<p><strong>Formal Constraint:</strong> For a system with USL parameters <script type="math/tex">\alpha</script>
+ and <script type="math/tex">\kappa</script>
+, the node count at which throughput peaks is:</p>
+<script type="math/tex;mode=display">N_{\max} = \sqrt{\frac{1 - \alpha}{\kappa}}</script>
+<p>For <script type="math/tex">N > N_{\max}</script>
+, adding nodes decreases throughput, because the quadratic denominator grows faster than the linear numerator. The formula assumes <script type="math/tex">\alpha</script>
+ and <script type="math/tex">\kappa</script>
+ uniform across the coherency domain. <em>The derivation of this formula, which shows that <script type="math/tex">N_{\max}</script>
+ is the unique maximum of the USL throughput curve, is Proposition 6 immediately following.</em></p>
+<p><strong>Engineering Translation:</strong> <script type="math/tex">N_{\max}</script>
+ depends on <script type="math/tex">\alpha</script>
+ only weakly, through <script type="math/tex">\sqrt{1 - \alpha}</script>
+, and on <script type="math/tex">\kappa</script>
+ strongly, so moving the peak means reducing <script type="math/tex">\kappa</script>
+. A hot shard with <script type="math/tex">\alpha_{\text{hot}} \gg \alpha_{\text{avg}}</script>
+ fails in a different way: it saturates at <script type="math/tex">\gamma/\alpha_{\text{hot}}</script>
+ while the cluster-wide fit still shows headroom. The fit that counts in production is per shard, under the production key distribution.</p>
+</details>
+<p>For <script type="math/tex">\kappa = 0.001</script>
+ and <script type="math/tex">\alpha = 0</script>
+: <script type="math/tex">N_{\max} \approx 32</script>
+. For <script type="math/tex">\kappa = 0.0001</script>
+: <script type="math/tex">N_{\max} \approx 100</script>
+. For <script type="math/tex">\kappa = 0.00001</script>
+: <script type="math/tex">N_{\max} \approx 316</script>
+. Most production Raft clusters with strong consistency and cross-shard transactions operate with <script type="math/tex">\kappa \approx 0.002</script>
+ to <script type="math/tex">0.005</script>
+ (a working estimate the author drew from USL fits on production load tests, with no published benchmark behind it), placing <script type="math/tex">N_{\max}</script>
+ between 14 and 22 nodes. Teams in that range that scale past 30 nodes see throughput plateau or decline and often blame noisy neighbors or hardware, when the cause is coherency overhead in the quadratic regime.</p>
+<p><span id="prop-7"></span></p>
+<details>
+<summary>Proposition 6. USL Throughput Curve: throughput rises to a peak at N_max then declines as coherency overhead outpaces the parallelism gain from additional nodes</summary>
+<p><strong>Axiom:</strong> Proposition 6: USL Throughput (Gunther 2007)</p>
+<p><strong>Formal Constraint:</strong> For a system with <script type="math/tex">N</script>
+ nodes, serial fraction <script type="math/tex">\alpha</script>
+, coherency coefficient <script type="math/tex">\kappa</script>
+, and single-node throughput <script type="math/tex">\gamma</script>
+:</p>
+<script type="math/tex;mode=display">X(N) = \frac{\gamma N}{1 + \alpha(N - 1) + \kappa N(N - 1)}</script>
+<p>For <script type="math/tex">\kappa > 0</script>
+, <script type="math/tex">X(N)</script>
+ peaks at <script type="math/tex">N_{\max}</script>
+ and strictly declines for <script type="math/tex">N > N_{\max}</script>
+. When <script type="math/tex">\kappa = 0</script>
+, the law reduces to Amdahl’s Law: throughput saturates at <script type="math/tex">\gamma / \alpha</script>
+ but never declines. <a href="#ref-1" class="cite-ref" data-def="Gunther (2007). Guerrilla Capacity Planning" aria-label="Gunther (2007). Guerrilla Capacity Planning">[1]</a></p>
+<p><strong>Engineering Translation:</strong> Stateless services (web tiers, API gateways, sharded databases with no cross-shard transactions) operate with <script type="math/tex">\kappa \approx 0</script>
+, so they plateau without collapsing. The “summit then decline” shape applies only to components that share state across nodes. Measure <script type="math/tex">\kappa</script>
+ first: if it is effectively zero, Amdahl’s serial fraction <script type="math/tex">\alpha</script>
+ is your actual constraint, ahead of any USL retrograde.</p>
+</details>
+<details>
+<summary>Proof sketch. USL throughput ceiling (Gunther 2007): why the quadratic coherency term overtakes the linear parallelism term past N_max, making throughput decline</summary>
+<p><strong>Axiom:</strong> USL Throughput Ceiling (Gunther 2007)</p>
+<p><strong>Formal Constraint:</strong> Differentiate <script type="math/tex">X(N)</script>
+ with respect to <script type="math/tex">N</script>
+ treating it as continuous. Setting <script type="math/tex">dX/dN = 0</script>
+ yields <script type="math/tex">N_{\max} = \sqrt{(1-\alpha)/\kappa}</script>
+. The second derivative is negative, confirming a maximum. For <script type="math/tex">N > N_{\max}</script>
+, the quadratic denominator grows faster than the linear numerator, so throughput declines monotonically. When <script type="math/tex">\kappa = 0</script>
+, the law reduces to Amdahl’s Law, which saturates but never declines. The <script type="math/tex">\kappa</script>
+ term turns saturation into regression. <a href="#ref-1" class="cite-ref" data-def="Gunther (2007). Guerrilla Capacity Planning" aria-label="Gunther (2007). Guerrilla Capacity Planning">[1]</a></p>
+<p><strong>Engineering Translation:</strong> The peak is a summit, and you begin descending the moment you pass it. With <script type="math/tex">\kappa = 0.001</script>
+ and <script type="math/tex">\alpha = 0.02</script>
+ (<script type="math/tex">N_{\max} \approx 31</script>
+), a cluster at <script type="math/tex">2\times N_{\max}</script>
+ delivers 84% of peak throughput. The hardware investment doubled and the extracted throughput shrank. Measure <script type="math/tex">\kappa</script>
+ from a load test before provisioning past your estimated <script type="math/tex">N_{\max}</script>
+.</p>
+</details>
+<p><strong>The storage floor sets <script type="math/tex">\gamma</script>
+ before <script type="math/tex">\alpha</script>
+ and <script type="math/tex">\kappa</script>
+ apply.</strong> For durable consensus protocols (Raft, Multi-Paxos, Zab), the single-node baseline is bounded by a constraint that comes before the USL denominator: <a href="https://en.wikipedia.org/wiki/Write-ahead_logging" class="defined-term" data-def="Write-Ahead Log: persistence mechanism that durably appends committed entries before acknowledging writes. WAL fsync latency sets the single-node throughput baseline before network coordination costs apply" aria-label="Write-Ahead Log: persistence mechanism that durably appends committed entries before acknowledging writes. WAL fsync latency sets the single-node throughput baseline before network coordination costs apply">WAL</a> fsync latency. Every committed entry must be durably appended before the leader acknowledges it. At 2ms fsync P99 on general-purpose cloud block storage, an unbatched, single-threaded WAL caps <script type="math/tex">\gamma</script>
+ at 500 ops/sec. With several writer threads a second limit can arrive first, because provisioned network storage has a fixed IOPS cap however fast each fsync is. The ceiling per writer thread is therefore <script type="math/tex">\min(1/t_{\text{fsync}},\; \text{IOPS}_{\text{device}} / N_{\text{writers}})</script>
+.</p>
+<p>The usual way to recover <script type="math/tex">\gamma</script>
+ is group commit: batch many WAL entries into one fsync behind a deliberate wait window, typically 1–10ms. Twenty entries batched behind a 2ms fsync cost 2ms in total, where unbatched they cost 40ms. Throughput rises and the P50 of a write rises by the wait window, so group commit is movement along the single-node Pareto frontier.</p>
+<p>The wait does not stay inside the node. In a serial call chain of depth <script type="math/tex">D</script>
+, where each service waits on the one below, every hop that commits to storage has the window in its critical path, and the composite P50 floor rises by up to <script type="math/tex">D \times w</script>
+. In a parallel fan-out, all <script type="math/tex">N</script>
+ branches wait at the same time and the floor rises by <script type="math/tex">w</script>
+ once. Teams that measure group commit on a single node see the throughput gain and miss the latency shift in every serial caller above it. Batched fsyncs also arrive at the block device as bursts, and on storage with shared I/O credits those bursts can appear as intermittent P99 jitter in a neighboring service that has no group commit at all.</p>
+<blockquote>
+<p>Your 300-node cluster is slower than your 200-node cluster. The nodes were fine. The coherency tax <script type="math/tex">\kappa</script>
+ compounds quadratically. At <script type="math/tex">N = 200</script>
+ with <script type="math/tex">\kappa = 0.0001</script>
+ and <script type="math/tex">\alpha = 0.02</script>
+ (<script type="math/tex">N_{\max} \approx 99</script>
+), throughput is 89% of peak. At <script type="math/tex">N = 300</script>
+, it is 75%. For <script type="math/tex">\kappa = 0.001</script>
+ (<script type="math/tex">N_{\max} \approx 31</script>
+), <script type="math/tex">N = 200</script>
+ is already at 36%, and the degradation is catastrophic well before 200 nodes.</p>
+</blockquote>
+<p><strong>The law as a mountain.</strong> Picture throughput as elevation. Scaling horizontally means walking up. Friction sets how steep the climb feels, gravity sets how high the summit is, and past the summit every step goes down. With <script type="math/tex">\kappa = 0.001</script>
+ and <script type="math/tex">\alpha = 0.02</script>
+, the summit is at 31 nodes. A cluster at twice that count delivers 84% of peak throughput, and at three times it delivers 66%. Two clusters on identical hardware with different coordination protocols climb different mountains: the same friction, different gravity, different summit heights.</p>
+<p>Sharding gives each shard its own, smaller mountain: the cluster still obeys the USL, and sharding resets the <script type="math/tex">N</script>
+ in the quadratic term.</p>
+<p><strong>The rate limiter’s mountain.</strong> The team in the opening planned for 30 nodes on the theory that more nodes means more quota throughput. The load test they had not run, with the production key distribution, gives these results:</p>
+<div class="illustrative">
+<table><thead><tr><th style="text-align: left"><script type="math/tex">N</script>
+</th><th style="text-align: left"><script type="math/tex">X(N)</script>
+ ops/sec</th><th style="text-align: left">Efficiency <script type="math/tex">X(N)/(N \cdot \gamma)</script>
+</th></tr></thead><tbody>
+<tr><td style="text-align: left">1</td><td style="text-align: left">1,000</td><td style="text-align: left">1.00</td></tr>
+<tr><td style="text-align: left">2</td><td style="text-align: left">1,887</td><td style="text-align: left">0.94</td></tr>
+<tr><td style="text-align: left">4</td><td style="text-align: left">3,226</td><td style="text-align: left">0.81</td></tr>
+<tr><td style="text-align: left">8</td><td style="text-align: left">4,348</td><td style="text-align: left">0.54</td></tr>
+</tbody></table>
+</div>
+<p>A regression on these points gives <script type="math/tex">\gamma = 1{,}000</script>
+ ops/sec, <script type="math/tex">\alpha = 0.04</script>
+ and <script type="math/tex">\kappa = 0.010</script>
+. The summit is <script type="math/tex">N_{\max} = \sqrt{0.96/0.010} \approx 10</script>
+ nodes, with a peak throughput of <script type="math/tex">X(10) \approx 4{,}425</script>
+ ops/sec. At the 30 nodes the team deployed, the same parameters predict:</p>
+<script type="math/tex;mode=display">X(30) = \frac{1{,}000 \times 30}{1 + 0.04 \times 29 + 0.010 \times 30 \times 29} = \frac{30{,}000}{1 + 1.16 + 8.70} = \frac{30{,}000}{10.86} \approx 2{,}762 \text{ ops/sec}</script>
+<p>Three times the nodes delivers 62% of peak, which is the 38% drop from the opening. <script type="math/tex">\kappa = 0.010</script>
+ is high for a counter service because every quota increment goes through one regional Raft quorum. Sharding to <script type="math/tex">K = 4</script>
+ independent Raft groups removes cross-shard coordination for 95% of increments. With 5% cross-shard traffic, <script type="math/tex">\kappa_{\text{eff}} = 0.95 \times (0.010/4) + 0.05 \times 0.010 \approx 0.0029</script>
+. The summit moves to <script type="math/tex">N_{\max} \approx 18</script>
+ nodes and about 7,000 ops/sec, 58% above the old peak. On the original ten nodes the sharded service already delivers about 6,170 ops/sec, 39% more than before.</p>
+<p>These two fits, 10 nodes before sharding and 18 after, describe the rate limiter for the rest of this post.</p>
+<p>The fitted coefficient is the total <script type="math/tex">\kappa_{\text{total}} = \kappa_{\text{phys}} + \beta</script>
+ from Definition 11, and only the <script type="math/tex">\beta</script>
+ part moves with the protocol. Conflict-free merge removes per-write consensus, which lowers <script type="math/tex">\beta</script>
+ on the write path, and moves the coordination into two places a write-path load test does not look: background garbage collection of tombstones, and the merge at read time, which grows with state divergence. A team that migrates from Raft to conflict-free merge and tests only writes will report a large improvement and then find read latency and collection pressure in production, so a migration test has to load both paths.</p>
+<p>The chart shows the USL curve for three values of <script type="math/tex">\kappa</script>
+ on the same hardware and the same workload. The peak of each curve is its <script type="math/tex">N_{\max}</script>
+.</p>
+<div style="margin:1.5em 0;">
+<canvas id="chart-usl-throughput-curves" aria-label="Three USL throughput curves showing normalized throughput versus node count for kappa values of 0.0001, 0.001, and 0.01. Each curve peaks at a different N_max and declines afterward. The curves demonstrate how increasing coherency overhead contracts the scaling regime." style="width:100%; aspect-ratio:700/440; border:1px solid #e0e0e0; border-radius:4px; background:#fff; display:block;"></canvas>
+<script>
+(function(){
+  const canvas = document.getElementById('chart-usl-throughput-curves');
+  const ctx = canvas.getContext('2d');
+  let W, H, pw, ph, globalMax, frame = 0;
+  const L = 70, R = 115, T = 40, B = 60, maxN = 350, totalFrames = 120;
+  const alpha = 0.02, kappas = [0.0001, 0.001, 0.01];
+  const colors = ['#27ae60', '#2980b9', '#c0392b'], labels = ['low: 0.0001', 'mid: 0.001', 'high: 0.01'];
+  const usl = (n, a, b) => n / (1 + a * (n - 1) + b * n * (n - 1));
+  const nmax = (a, b) => Math.sqrt((1 - a) / b);
+  const px = (n) => L + (n / maxN) * pw;
+  const py = (v, vmax) => T + (1 - v / vmax) * ph;
+  function setupCanvas() {
+    const rect = canvas.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = rect.width * dpr;
+    canvas.height = rect.height * dpr;
+    ctx.scale(dpr, dpr);
+    W = rect.width; H = rect.height;
+    pw = W - L - R; ph = H - T - B;
+    globalMax = 0;
+    for (let i = 0; i < kappas.length; i++) {
+      const peak = usl(nmax(alpha, kappas[i]), alpha, kappas[i]);
+      if (peak > globalMax) globalMax = peak;
+    }
+  }
+  function drawAxes(){
+    ctx.strokeStyle = '#555'; ctx.lineWidth = 1.5; ctx.beginPath();
+    ctx.moveTo(px(0), py(globalMax, globalMax)); ctx.lineTo(px(0), py(0, globalMax)); ctx.lineTo(px(maxN), py(0, globalMax)); ctx.stroke();
+    ctx.fillStyle = '#444'; ctx.font = '13px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('Node Count (N)', L + pw / 2, H - 8);
+    ctx.save(); ctx.translate(16, T + ph / 2); ctx.rotate(-Math.PI / 2); ctx.fillText('Throughput X(N) / gamma', 0, 0); ctx.restore();
+    ctx.font = '11px sans-serif'; ctx.textAlign = 'right';
+    for (let tick = 0; tick <= maxN; tick += 50) {
+      if (tick === 0) continue;
+      const x = px(tick); ctx.beginPath(); ctx.moveTo(x, py(0, globalMax)); ctx.lineTo(x, py(0, globalMax) + 5); ctx.stroke();
+      ctx.fillText(tick, x + 2, py(0, globalMax) + 18);
+    }
+  }
+  function draw(){
+    ctx.clearRect(0, 0, W, H);
+    drawAxes();
+    const progress = Math.min(frame / totalFrames, 1);
+    const ease = progress < 0.5 ? 2 * progress * progress : -1 + ((4 - 2 * progress) * progress);
+    let drawN = Math.max(2, Math.floor(ease * maxN));
+    for (let i = 0; i < kappas.length; i++) {
+      const b = kappas[i]; ctx.strokeStyle = colors[i]; ctx.lineWidth = 2.5; ctx.beginPath();
+      for (let n = 1; n <= drawN; n++) {
+        const xv = usl(n, alpha, b);
+        if (n === 1) ctx.moveTo(px(n), py(xv, globalMax)); else ctx.lineTo(px(n), py(xv, globalMax));
+      }
+      ctx.stroke();
+      const nm = nmax(alpha, b);
+      if (drawN >= nm && nm <= maxN) {
+        const peakX = usl(nm, alpha, b);
+        ctx.beginPath(); ctx.arc(px(nm), py(peakX, globalMax), 5, 0, 2 * Math.PI); ctx.fillStyle = colors[i]; ctx.fill();
+        ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'left';
+        const labelY = (i === 2) ? py(peakX, globalMax) + 16 : py(peakX, globalMax) - 10;
+        ctx.fillText('N_max=' + Math.round(nm), px(nm) + 8, labelY);
+      }
+      if (progress >= 1) {
+        ctx.fillStyle = colors[i]; ctx.font = '11px sans-serif'; ctx.textAlign = 'left';
+        ctx.fillText('kappa ' + labels[i], px(maxN) + 4, py(usl(maxN, alpha, b), globalMax) + 4);
+      }
+    }
+    ctx.setLineDash([4, 4]); ctx.strokeStyle = '#999'; ctx.lineWidth = 1; ctx.beginPath();
+    for (let n = 1; n <= Math.min(drawN, maxN); n++) {
+      if (n === 1) ctx.moveTo(px(n), py(n, globalMax)); else ctx.lineTo(px(n), py(n, globalMax));
+    }
+    ctx.stroke(); ctx.setLineDash([]);
+    if (progress >= 1) {
+      ctx.fillStyle = '#999'; ctx.font = '11px sans-serif';
+      ctx.fillText('linear scaling', px(Math.min(80, maxN)) + 4, py(Math.min(80, maxN), globalMax) - 8);
+    }
+    if (frame < totalFrames) { frame++; requestAnimationFrame(draw); }
+  }
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver((entries, observer) => {
+      if (entries[0].isIntersecting) {
+        observer.disconnect(); setupCanvas(); requestAnimationFrame(draw);
+      }
+    }, { threshold: 0.2 }).observe(canvas);
+  } else { setupCanvas(); requestAnimationFrame(draw); }
+  window.addEventListener('resize', () => {
+    if (frame >= totalFrames) { setupCanvas(); draw(); }
+  });
+})();
+</script>
+</div>
+<p>The dashed gray line is linear scaling, the theoretical ideal where doubling nodes doubles throughput. The green curve (<script type="math/tex">\kappa = 0.0001</script>
+) peaks near 100 nodes, at about 25 times the throughput of one node. The blue curve (<script type="math/tex">\kappa = 0.001</script>
+) bends away earlier and peaks at about 31 nodes. The red curve (<script type="math/tex">\kappa = 0.01</script>
+) peaks at roughly 10 nodes and then falls steeply. At 50 nodes, throughput is lower than at 5. Each dot marks <script type="math/tex">N_{\max}</script>
+. The contention parameter <script type="math/tex">\alpha = 0.02</script>
+ is held constant, so only <script type="math/tex">\kappa</script>
+ varies.</p>
+<h3 id="what-the-next-node-returns">What the Next Node Returns</h3>
+<p>Adding a node should produce a positive return. Node efficiency is the throughput gained per unit of baseline capacity:</p>
+<script type="math/tex;mode=display">\text{Efficiency}(N) = \frac{X(N)}{N \cdot \gamma}</script>
+<p>An efficiency of 1.0 is perfect linear scaling. Once <script type="math/tex">N</script>
+ passes <script type="math/tex">N_{\max}</script>
+, each additional node has a negative return: you are paying for hardware that reduces throughput. For the rate limiter before sharding:</p>
+<div class="illustrative">
+<table><thead><tr><th style="text-align: left"><script type="math/tex">N</script>
+</th><th style="text-align: left">Throughput (ops/sec)</th><th style="text-align: left">Efficiency</th><th style="text-align: left">Reading</th></tr></thead><tbody>
+<tr><td style="text-align: left">4</td><td style="text-align: left">3,226</td><td style="text-align: left">0.81</td><td style="text-align: left">Interior: add freely</td></tr>
+<tr><td style="text-align: left">8</td><td style="text-align: left">4,348</td><td style="text-align: left">0.54</td><td style="text-align: left">Interior: returns declining fast</td></tr>
+<tr><td style="text-align: left">10</td><td style="text-align: left">4,425</td><td style="text-align: left">0.44</td><td style="text-align: left">At <script type="math/tex">N_{\max}</script>
+: the last two nodes added 77 ops/sec between them</td></tr>
+<tr><td style="text-align: left">12</td><td style="text-align: left">4,348</td><td style="text-align: left">0.36</td><td style="text-align: left">Past <script type="math/tex">N_{\max}</script>
+: the same throughput as 8 nodes</td></tr>
+<tr><td style="text-align: left">16</td><td style="text-align: left">4,000</td><td style="text-align: left">0.25</td><td style="text-align: left">Six extra nodes cost 10% of peak</td></tr>
+<tr><td style="text-align: left">30</td><td style="text-align: left">2,762</td><td style="text-align: left">0.09</td><td style="text-align: left">Twenty extra nodes cost 38% of peak</td></tr>
+</tbody></table>
+</div>
+<p>The question before the next scale-out is which structural change moves <script type="math/tex">N_{\max}</script>
+ far enough out for the next node to pay. Three levers do it. Sharding creates independent coherency domains. Protocol relaxation applies conflict-free merge to operations that do not need a serial order. Weaker consistency uses causal ordering where linearizable is not required.</p>
+<p>When production efficiency falls faster than the fitted parameters predict, there are two common causes. One is a serial path: if efficiency is already below 0.6 at four nodes and <script type="math/tex">\kappa</script>
+ is small, <script type="math/tex">\alpha</script>
+ is above 0.2 and nothing improves until that path is removed. The other is a hot shard, which the next section covers.</p>
+<h3 id="hot-shards-the-ceiling-a-uniform-test-cannot-see">Hot Shards: The Ceiling a Uniform Test Cannot See</h3>
+<p>A load generator with uniform keys sends every node the same load, so the fitted <script type="math/tex">\alpha</script>
+ and <script type="math/tex">\kappa</script>
+ are averages. Production keys are not uniform: popular user IDs, busy product categories, and monotonically increasing write keys all funnel traffic into a few partitions. The hottest shard serializes far more than the average, and it saturates while the cluster-wide curve still shows room. This post calls that limit the <strong>shadow constraint</strong>, because the uniform fit does not show it.</p>
+<p>Let <script type="math/tex">f \in (0,1)</script>
+ be the fraction of cluster writes routed to the hottest shard and <script type="math/tex">\alpha_{\text{hot}}</script>
+ the serialization coefficient measured on that shard under the production key distribution. The shard is replicated on <script type="math/tex">r</script>
+ nodes, typically 3. At that size the quadratic term <script type="math/tex">\kappa \cdot r(r-1)</script>
+ is negligible, and what limits the shard is its serial fraction. The shard’s throughput <script type="math/tex">X_{\text{hot\_max}}</script>
+ never exceeds the Amdahl ceiling <script type="math/tex">\gamma/\alpha_{\text{hot}}</script>
+ and approaches it only as <script type="math/tex">r</script>
+ grows, so the ceiling is an upper bound. The cluster cannot serve more than the shard’s throughput divided by the share of traffic the shard carries:</p>
+<script type="math/tex;mode=display">X_{\text{shadow}} = \min\!\left(X_{\text{USL}}(N_{\max}),\; \frac{X_{\text{hot\_max}}}{f}\right) \le \min\!\left(X_{\text{USL}}(N_{\max}),\; \frac{\gamma}{\alpha_{\text{hot}} \cdot f}\right)</script>
+<p>Every node added past the shadow constraint contributes no throughput and adds coordination cost. The small-domain argument holds only while the hot shard’s operations stay inside the shard. When it coordinates distributed transactions, as it can in Spanner or CockroachDB, its coherency domain grows to every node holding a conflicting lock, and the full <script type="math/tex">\kappa N^2</script>
+ term returns on top of the serial ceiling.</p>
+<p><strong>Numbers.</strong> A shard receiving 80% of writes (<script type="math/tex">f = 0.8</script>
+) with <script type="math/tex">\alpha_{\text{hot}} = 0.30</script>
+ caps the cluster at no more than <script type="math/tex">\gamma / (0.30 \times 0.8) \approx 4.2\gamma</script>
+. On three replicas the shard itself peaks at <script type="math/tex">3\gamma / (1 + 2 \times 0.30) \approx 1.9\gamma</script>
+, so the real cap is nearer <script type="math/tex">2.3\gamma</script>
+. A cluster whose uniform fit is <script type="math/tex">\alpha = 0.02</script>
+, <script type="math/tex">\kappa = 0.001</script>
+ expects about <script type="math/tex">12\gamma</script>
+ at 31 nodes. The shadow constraint cuts that to 34% at best, and it binds early: the uniform curve passes <script type="math/tex">4.2\gamma</script>
+ at the fifth node and the real cap at the third.</p>
+<pre class="mermaid">
+    
+    flowchart LR
+    UNIFORM["Uniform load test<br/>alpha=0.02, kappa=0.001<br/>N_max=31, X_max=12x gamma"]:::ok
+    PROD["Production key distribution<br/>Hot shard: f=0.80 of writes<br/>alpha_hot=0.30"]:::warn
+    SHADOW_CEIL["Shadow ceiling<br/>gamma / (alpha_hot x f) = 4.2x gamma"]:::warn
+    GAP["Frontier contraction<br/>12x predicted, at most 4.2x achievable<br/>at least 7.8x gamma unreachable"]:::warn
+    NODES["Adding nodes past shadow ceiling<br/>Zero throughput gain<br/>Coordination cost still rises"]:::warn
+
+    UNIFORM -->|"diverges in production"| PROD
+    PROD -->|"Amdahl ceiling on hot shard"| SHADOW_CEIL
+    SHADOW_CEIL -->|"shadow constraint"| GAP
+    GAP -->|"consequence"| NODES
+
+    classDef ok fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px;
+    classDef warn fill:#ddd6fe,stroke:#7c3aed,stroke-width:2px,stroke-dasharray: 4 4;
+</pre>
+<p>A team in this position scales from 16 to 40 nodes, sees no gain, blames noisy neighbors, adds 20 more, and watches throughput fall. The uniform fit was correct for the uniform test. Run the fits under the production key distribution, and treat a uniform-key test as the optimistic case.</p>
+<p><strong>Constraint Sequence Framework (CSF): finding which assumption broke.</strong> When production diverges from the fit, work through four steps.</p>
+<p><em>Step 1: Observe the divergence.</em> Compare the predicted throughput to production peak throughput at each node count. If the production efficiency curve bends down earlier than the model’s, the production <script type="math/tex">\alpha_{\text{eff}}</script>
+ is higher than the fitted one. If throughput goes flat with no peak, the shadow constraint is capping it.</p>
+<p><em>Step 2: Classify the constraint.</em> Four signatures point to four causes:</p>
+<table><thead><tr><th style="text-align: left">Signal</th><th style="text-align: left">Root cause</th><th style="text-align: left">Next step</th></tr></thead><tbody>
+<tr><td style="text-align: left">P50 and P99 latency scale with disk iowait</td><td style="text-align: left">WAL fsync saturation</td><td style="text-align: left">Compare against the storage floor. Review group commit batch sizing and the IOPS quota</td></tr>
+<tr><td style="text-align: left">P99 diverges while P50 is flat</td><td style="text-align: left">Hot shard read amplification</td><td style="text-align: left">Per-shard latency histograms</td></tr>
+<tr><td style="text-align: left">Throughput goes flat below <script type="math/tex">N_{\max}</script>
+</td><td style="text-align: left">Hot shard write serialization (<script type="math/tex">\alpha_{\text{hot}}</script>
+)</td><td style="text-align: left">Per-shard CPU and queue depth</td></tr>
+<tr><td style="text-align: left">Throughput falls faster than USL predicts</td><td style="text-align: left">Cross-shard coordination restoring <script type="math/tex">\kappa</script>
+</td><td style="text-align: left">Cross-shard operation rate</td></tr>
+</tbody></table>
+<p><em>Step 3: Measure <script type="math/tex">\alpha_{\text{hot}}</script>
+.</em> Run the hot shard alone in staging at its production share of traffic and fit the USL to it. Compute <script type="math/tex">X_{\text{shadow}} = \gamma / (\alpha_{\text{hot}} \cdot f)</script>
+ and compare it to <script type="math/tex">X_{\text{USL}}(N_{\max})</script>
+. If the shadow ceiling is clearly lower, horizontal scaling is blocked until the hot shard is fixed.</p>
+<p><em>Step 4: Change the structure, then fit again.</em> There are three remedies. Re-partitioning hot keys reduces <script type="math/tex">f</script>
+. Splitting the hot shard reduces <script type="math/tex">\alpha_{\text{hot}}</script>
+ by shrinking the serialized domain. Read replicas move reads off the shard and leave the write path alone.</p>
+<p><strong>The ceiling moves with the tenant mix.</strong> In a multi-tenant system the hot shard’s share is a function of time. A fit on average-day traffic describes many small tenants with steady, nearly uniform load. It says nothing about the few large tenants whose batch exports and launches concentrate writes on a narrow key range for minutes at a time:</p>
+<script type="math/tex;mode=display">X_{\text{shadow}}(t) = \frac{\gamma}{\alpha_{\text{hot}} \cdot f_{\text{spike}}(t)}</script>
+<p>Take <script type="math/tex">\alpha_{\text{hot}} = 0.60</script>
+. When one large tenant starts a batch export and <script type="math/tex">f_{\text{spike}}(t)</script>
+ rises from 0.05 to 0.30, the shadow ceiling drops from <script type="math/tex">33\gamma</script>
+ to <script type="math/tex">5.6\gamma</script>
+. A cluster provisioned for <script type="math/tex">9\gamma</script>
+ at its fitted <script type="math/tex">N_{\max}</script>
+ crosses the ceiling the moment the export starts. For multi-tenant systems the useful artifact is the ceiling at several points of the tenant mix, for example the P50, P90 and P99 of the hot shard’s share, and quota-critical services should be provisioned against the P99.</p>
+<p><strong>When the cluster-wide <script type="math/tex">N_{\max}</script>
+ stops helping.</strong> Under extreme skew, such as Zipf exponents above 1.5, the shadow ceiling binds at so few nodes that the cluster-wide <script type="math/tex">N_{\max}</script>
+ gives no practical guidance. The condition is:</p>
+<script type="math/tex;mode=display">X_{\text{shadow}} < X_{\text{USL}}(N) \quad \text{for all } N \geq N_{\text{shadow\_entry}}</script>
+<p>where <script type="math/tex">N_{\text{shadow\_entry}}</script>
+ is the node count at which the shadow ceiling first binds. Every node past it adds coordination cost for no throughput. The right unit of modeling is then the <strong>localized coherency domain</strong>: a partition of the cluster into independent sub-clusters, each with its own <script type="math/tex">(\alpha_i, \kappa_i)</script>
+ fitted under its own traffic share. The cluster ceiling is the minimum across domains:</p>
+<script type="math/tex;mode=display">X_{\text{cluster}} = \min_i \frac{\gamma}{\alpha_i \cdot f_i}</script>
+<p>where <script type="math/tex">f_i</script>
+ is the traffic fraction of domain <script type="math/tex">i</script>
+. Under a Zipf distribution with exponent <script type="math/tex">s</script>
+, the hot domain’s traffic share <script type="math/tex">f_1 \approx 1/H_{N,s}</script>
+ (where <script type="math/tex">H_{N,s}</script>
+ is the generalized harmonic number). At <script type="math/tex">s = 1.8</script>
+ and <script type="math/tex">N = 100</script>
+ keys, <script type="math/tex">f_1 \approx 0.54</script>
+: over half of all writes route to a single partition regardless of cluster size. At <script type="math/tex">s = 2.0</script>
+, <script type="math/tex">f_1 \approx 0.61</script>
+. In either case, adding nodes to the cluster does not move <script type="math/tex">X_{\text{cluster}}</script>
+. Only sharding the hot key range (splitting domain <script type="math/tex">i</script>
+ to reduce <script type="math/tex">f_i</script>
+) or reducing <script type="math/tex">\alpha_i</script>
+ (restructuring the hot shard’s serialization path) changes the ceiling.</p>
+<p><span id="prop-7a"></span></p>
+<details>
+<summary>Coherency domain decomposition: under extreme skew, replace the cluster USL with per-domain fits, whose minimum shadow ceiling is the cluster ceiling</summary>
+<p><strong>Axiom:</strong> Coherency Domain Decomposition, the shadow bound applied to every domain</p>
+<p><strong>Formal Constraint:</strong> For a cluster partitioned into coherency domains <script type="math/tex">\{D_1, \ldots, D_k\}</script>
+ with per-domain serialization coefficients <script type="math/tex">\{\alpha_1, \ldots, \alpha_k\}</script>
+ and traffic fractions <script type="math/tex">\{f_1, \ldots, f_k\}</script>
+ summing to 1, the achievable cluster throughput is bounded by:</p>
+<script type="math/tex;mode=display">X_{\text{cluster}} \leq \min_{1 \leq i \leq k} \frac{\gamma}{\alpha_i \cdot f_i}</script>
+<p>The cluster-wide <script type="math/tex">N_{\max} = \sqrt{(1-\alpha_{\text{avg}})/\kappa_{\text{avg}}}</script>
+ is a valid ceiling only when all <script type="math/tex">f_i</script>
+ are approximately equal. Otherwise the minimum over domains is the tighter bound. As a working threshold, switch to per-domain fits when the hot domain receives more than twice its equal share, <script type="math/tex">\max_i f_i > 2/k</script>
+.</p>
+<p><strong>Engineering Translation:</strong> Fit USL separately for each coherency domain. A domain is any partition of state that is serialized independently: a shard, a keyspace range, a tenant bucket. For each domain, measure <script type="math/tex">\alpha_i</script>
+ under its actual production traffic fraction <script type="math/tex">f_i</script>
+, in place of the cluster-wide average. The minimum <script type="math/tex">\gamma/(\alpha_i \cdot f_i)</script>
+ is the ceiling the architecture must be designed around. If that ceiling is below the required throughput, shard the hot domain, because no amount of horizontal scaling at the cluster level moves it.</p>
+</details>
+<p>The skew itself changes as a product matures. A new launch has nearly uniform key access, access concentrates as heavy users appear, and a viral event can push the exponent past 2.0 for minutes. Recompute the domain ceilings from production key histograms before each capacity planning cycle.</p>
+<h3 id="why-a-good-fit-stops-being-true">Why a Good Fit Stops Being True</h3>
+<p>The USL returns one throughput for each <script type="math/tex">N</script>
+. Real clusters return a distribution, and three forces push that distribution below the curve.</p>
+<p><strong>Hardware varies.</strong> Nominally identical instances differ in silicon revision, thermal state, NUMA layout and memory timing, and studies of public clouds find throughput variation between instances of the same type <a href="#ref-2" class="cite-ref" data-def="Leitner & Cito (2016). Patterns in the Chaos: A Study of Performance Variation and Predictability in Public IaaS Clouds" aria-label="Leitner & Cito (2016). Patterns in the Chaos: A Study of Performance Variation and Predictability in Public IaaS Clouds">[2]</a>. The USL treats <script type="math/tex">\gamma</script>
+ as a constant. In a serialized path the slowest node holds the lock or completes the quorum, so the fit describes mean <script type="math/tex">\gamma</script>
+ while the bottleneck runs at worst-case <script type="math/tex">\gamma</script>
+. Measure single-node throughput across the fleet at the same offered load before trusting one value.</p>
+<p><strong>The network varies.</strong> The USL folds round-trip time into <script type="math/tex">\kappa</script>
+ as a constant. Production round-trip time has a heavy tail. A lost segment that has to be recovered by a retransmission timeout stalls its connection for 200ms with the default minimum timeout <a href="#ref-3" class="cite-ref" data-def="Vasudevan et al. (2009). Safe and Effective Fine-grained TCP Retransmissions for Datacenter Communication" aria-label="Vasudevan et al. (2009). Safe and Effective Fine-grained TCP Retransmissions for Datacenter Communication">[3]</a>, hundreds of times a round trip inside a datacenter. Scheduling adds its own delay: if a follower’s wake-up is late by 2ms on a network with a 0.3ms <a href="https://en.wikipedia.org/wiki/Round-trip_delay" class="defined-term" data-def="Round-Trip Time: P99 inter-node communication latency, the unit L that prices consistency guarantees in the consistency partial order" aria-label="Round-Trip Time: P99 inter-node communication latency, the unit L that prices consistency guarantees in the consistency partial order">RTT</a>, the effective round trip is 2.3ms, 7.7 times the floor, and whatever part of <script type="math/tex">\kappa</script>
+ scales with the round trip grows with it. Hypervisor steal time has a similar effect and does not show up in per-node CPU utilization.</p>
+<p><strong>State accumulates.</strong> The fit from commissioning day does not describe the cluster six months later. Tombstone sets grow, compaction debt defers collection, logs lengthen recovery windows, and Bloom filters fill. Each raises the coordination cost per operation, so <script type="math/tex">\kappa</script>
+ rises while <script type="math/tex">\alpha</script>
+ stays where it was. The remedies are compaction, tombstone pruning and filter rebuilds. More nodes make it worse.</p>
+<p>In a multi-tenant system the key distribution <script type="math/tex">D(t)</script>
+ moves as well, so both coefficients, and the summit with them, change over time:</p>
+<script type="math/tex;mode=display">N_{\max}(t) = \sqrt{\frac{1 - \alpha_{\text{eff}}(D(t))}{\kappa_{\text{eff}}(t)}}</script>
+<p>The two drivers have different clocks. <script type="math/tex">\kappa_{\text{eff}}(t)</script>
+ drifts over weeks as state accumulates and spikes for seconds during infrastructure events. <script type="math/tex">\alpha_{\text{eff}}(D(t))</script>
+ follows tenant behavior and can change within a minute. They also coincide at the worst time: the traffic spike that brings a noisy neighbor is often the one that raises the quota write rate. The cost of the drift is the gap between the promised ceiling and the current one:</p>
+<script type="math/tex;mode=display">\Delta X_{\text{drift}} = X\!\left(N_{\max}(\kappa_0)\right) - X\!\left(N_{\max}(\kappa_{\text{eff}})\right)</script>
+<p>Suppose the sharded rate limiter runs for six months without compaction and its coherency coefficient doubles from <script type="math/tex">\kappa_0 = 0.0029</script>
+ to <script type="math/tex">\kappa_{\text{eff}} = 0.0058</script>
+. The summit moves from 18 nodes to 13. The ceiling falls from about 7,010 to about 5,450 ops/sec, a gap of 1,560 ops/sec, or 22% of what was commissioned. An autoscaler still set to 18 nodes would now operate past the peak. Adding nodes cannot recover the gap, because the loss comes from the coefficient, and compaction and pruning bring the coefficient back down.</p>
+<p>Treat the fitted <script type="math/tex">N_{\max}</script>
+ as the middle of a range, and report it to stakeholders that way. A promise of linear scaling needs <script type="math/tex">\gamma</script>
+, RTT and <script type="math/tex">\kappa</script>
+ to be constant, and none of them is.</p>
+<p>The throughput ceiling is one constraint on the achievable region. The tail-latency floor is the other, and it has a different origin.</p>
+<hr />
+<h2 id="the-geometric-tax-tail-latency-and-fan-out">The Geometric Tax: Tail Latency and Fan-Out</h2>
+<p>Average latency is what most dashboards show by default, and it hides the failure users actually feel. The response a user receives is the slowest of all the servers the request touched. Fan-out collects the tails, which an average hides, and nobody watching the P50 will see it happen.</p>
+<p>The coordination tax limits throughput. The geometric tax acts on the other axis: every request that fans out to more servers raises the latency floor. The two are paid independently and at the same time.</p>
+<p><span id="prop-8"></span></p>
+<details>
+<summary>Fan-out tail amplification: composite P99 grows geometrically with fan-out because the slowest of N servers determines the response time</summary>
+<p><strong>Axiom:</strong> Tail Latency Fan-Out Amplification (Dean &amp; Barroso 2013), a consequence of the independence assumption</p>
+<p><strong>Formal Constraint:</strong> For a request fanning out to <script type="math/tex">N</script>
+ independent servers, each with probability <script type="math/tex">p</script>
+ of completing within time <script type="math/tex">T</script>
+:</p>
+<script type="math/tex;mode=display">P(\max \text{ latency} \leq T) = p^N</script>
+<p>For <script type="math/tex">p = 0.99</script>
+ and <script type="math/tex">N = 100</script>
+: <script type="math/tex">P(\text{all complete within } T) = 0.99^{100} \approx 0.366</script>
+. The effective P99 of the composite request is the single-server latency at the <script type="math/tex">0.99^{1/N}</script>
+-th percentile, which moves deeper into the single-server tail as <script type="math/tex">N</script>
+ increases, and grows without bound when that tail is unbounded. <a href="#ref-4" class="cite-ref" data-def="Dean & Barroso (2013). The Tail at Scale" aria-label="Dean & Barroso (2013). The Tail at Scale">[4]</a></p>
+<p><strong>Engineering Translation:</strong> To deliver composite P99 at fan-out <script type="math/tex">N = 100</script>
+, each server must hit P99.99. On a JVM service with P99 = 10ms and P99.99 = 500ms, a 100ms composite SLA cannot be met. Reduce fan-out before tuning individual servers, because every tenfold increase in the number of servers asks each of them for one more nine.</p>
+</details>
+<details>
+<summary>Derivation. Fan-out tail amplification (Dean & Barroso 2013): why the composite response time is the maximum across all servers and why averaging P99s understates the tail by orders of magnitude</summary>
+<p><strong>Axiom:</strong> Fan-Out Tail Amplification (Dean &amp; Barroso 2013)</p>
+<p><strong>Formal Constraint:</strong> By independence, the joint CDF of the maximum is the product of individual CDFs: <script type="math/tex">F_{\max}(T) = p^N</script>
+. To meet composite P99 at time <script type="math/tex">T^*</script>
+: <script type="math/tex">p(T^*)^N = 0.99</script>
+, so <script type="math/tex">p(T^*) = 0.99^{1/N}</script>
+, the single-server CDF value at which all N servers simultaneously meet the composite P99. As <script type="math/tex">N</script>
+ grows, <script type="math/tex">0.99^{1/N} \to 1</script>
+, pushing the required single-server response time toward progressively deeper percentiles approaching P100.</p>
+<p><strong>Engineering Translation:</strong> At fan-out <script type="math/tex">N = 10</script>
+, each server must hit P99.9. At <script type="math/tex">N = 100</script>
+, P99.99. How much latency those extra nines cost depends on the shape of the tail, and the table below shows two shapes. For exponential service times the amplification is smaller than in either column. For heavier tails it is larger. The direction is always the same.</p>
+</details>
+<div class="illustrative">
+<table><thead><tr><th style="text-align: left">Fan-out <script type="math/tex">N</script>
+</th><th style="text-align: left"><script type="math/tex">0.99^{1/N}</script>
+</th><th style="text-align: left">Each server must hit</th><th style="text-align: left">Composite P99, mild tail</th><th style="text-align: left">Composite P99, JVM with pauses</th></tr></thead><tbody>
+<tr><td style="text-align: left">1</td><td style="text-align: left">0.990</td><td style="text-align: left">P99</td><td style="text-align: left">10ms</td><td style="text-align: left">10ms</td></tr>
+<tr><td style="text-align: left">10</td><td style="text-align: left">0.9990</td><td style="text-align: left">P99.9</td><td style="text-align: left">~16ms</td><td style="text-align: left">~30ms</td></tr>
+<tr><td style="text-align: left">50</td><td style="text-align: left">0.9998</td><td style="text-align: left">P99.98</td><td style="text-align: left">~55ms</td><td style="text-align: left">~120ms</td></tr>
+<tr><td style="text-align: left">100</td><td style="text-align: left">0.9999</td><td style="text-align: left">P99.99</td><td style="text-align: left">~105ms</td><td style="text-align: left">~500ms</td></tr>
+<tr><td style="text-align: left">1,000</td><td style="text-align: left">0.99999</td><td style="text-align: left">P99.999</td><td style="text-align: left">~700ms</td><td style="text-align: left">~950ms</td></tr>
+</tbody></table>
+</div>
+<p>Both services have a single-server P99 of 10ms. The mild one is an illustrative shape: a fast exponential body and a small power-law slow mode, with no stop-the-world pauses. The JVM one has a lognormal body with P99 = 10ms and P99.9 = 30ms, plus pauses of up to 1s that occupy 0.02% of wall-clock time. A request that arrives during a pause waits out the rest of it. Below P99.95 the lognormal body still sets the latency, and from about P99.98 upward the pauses do. The JVM service is the reference service for the rest of this section.</p>
+<p>Read the table in the other direction to get a budget. With a composite <a href="https://en.wikipedia.org/wiki/Service-level_agreement" class="defined-term" data-def="Service-Level Agreement: a contractual commitment specifying availability, latency, and error-rate thresholds" aria-label="Service-Level Agreement: a contractual commitment specifying availability, latency, and error-rate thresholds">SLA</a> of 100ms and a fan-out of 100, every server must answer within 100ms at its P99.99. The reference service needs 500ms there, so the target is out of reach at that fan-out whatever its P99 is.</p>
+<pre class="mermaid">
+    
+    flowchart TD
+    REQ["Client request"]:::entry
+    FAN["Fan-out to N servers"]:::work
+    S1["Server 1: P99=10ms"]:::work
+    S2["Server 2: P99=10ms"]:::work
+    SN["Server k (one of N): P99=10ms"]:::work
+    AGG["Aggregator: waits for ALL"]:::decide
+    RESP["Response: P99 = 10ms x amplification"]:::work
+
+    REQ --> FAN
+    FAN --> S1
+    FAN --> S2
+    FAN --> SN
+    S1 --> AGG
+    S2 --> AGG
+    SN --> AGG
+    AGG --> RESP
+
+    classDef entry fill:#f8f6f4,stroke:#6b7280,stroke-width:1px;
+    classDef decide fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px;
+    classDef work fill:#f8f6f4,stroke:#6b7280,stroke-width:1px;
+</pre><h3 id="why-p99s-don-t-average">Why P99s Don’t Average</h3>
+<p>It is tempting to assume that a request touching a hundred servers with a 10ms P99 has a P99 of about 10ms, since the average of a hundred identical numbers is that number. Averages do add up that way. Quantiles of a maximum do not. With <script type="math/tex">F</script>
+ the response-time distribution of one server, the composite P99 is the <script type="math/tex">T^*</script>
+ that solves <script type="math/tex">F(T^*)^N = 0.99</script>
+:</p>
+<script type="math/tex;mode=display">T^* = F^{-1}\!\left(0.99^{1/N}\right)</script>
+<p>The only valid operation is to compute the required percentile and look it up in the measured distribution. No arithmetic on the per-server P99s will produce it, because the P99 says nothing about the shape of the tail beyond it.</p>
+<p><strong>The rate limiter’s quota check.</strong> Before admitting a request, the coordinator reads ten counter shards, spread over the four Raft groups from the case study, and waits for every one to confirm that the global quota has room. Each shard runs on a JVM with P99 = 5ms and P99.9 = 15ms. Ten shards push the requirement to P99.9 per shard, so the composite P99 is about 15ms, comfortably inside the 50ms SLA.</p>
+<p>Now add <a href="https://en.wikipedia.org/wiki/Garbage_collection_(computer_science)" class="defined-term" data-def="Garbage Collection: automatic memory reclamation whose stop-the-world pauses inflate election timeouts, P99 tail latency, and can trigger false leadership transitions in distributed consensus systems" aria-label="Garbage Collection: automatic memory reclamation whose stop-the-world pauses inflate election timeouts, P99 tail latency, and can trigger false leadership transitions in distributed consensus systems">GC</a>. Each shard pauses for 50ms once every 30 seconds. Across ten shards that is a pause every 3 seconds, so at 300 checks per second about 5 checks each second, 1.7% of them, arrive during a pause and wait out the rest of it. The composite P99 rises from 15ms to about 27ms and the P99.9 from 37ms to about 49ms, at the edge of the SLA. The median stays at 1.5ms and the mean moves from 2.4ms to 2.8ms. An alarm on average latency would not fire.</p>
+<p><strong>Depth multiplies width.</strong> In a call tree with width <script type="math/tex">N</script>
+ at every level and depth <script type="math/tex">d</script>
+, the required per-service percentile is <script type="math/tex">0.99^{1/N^d}</script>
+. At width ten, one level asks the leaves for P99.9, two levels for P99.99, three for P99.999. A two-level, ten-wide tree of reference services therefore has a composite P99 near 500ms. Removing a level saves a full nine. Halving the width of one level saves about a third of a nine. Cut depth first.</p>
+<p><strong>Duplicating the slow request.</strong> When fan-out cannot be reduced, the standard answer is the hedged request <a href="#ref-4" class="cite-ref" data-def="Dean & Barroso (2013). The Tail at Scale" aria-label="Dean & Barroso (2013). The Tail at Scale">[4]</a>. Send the request to one replica, and if no answer has come by the 95th-percentile latency, send a second copy and take whichever returns first. Waiting that long keeps the extra load to about 5%. In a Bigtable benchmark that read 1,000 keys from 100 servers, hedging after 10ms cut the P99.9 from 1,800ms to 74ms with 2% more requests. Tied requests are a variant: both copies are queued at once and the first to start cancels the other, which the same paper reports as cutting P99.9 by nearly 40% for single reads. Both reshape the tail for a small, measurable amount of load.</p>
+<p><strong>What duplication cannot fix.</strong> The fan-out formula assumes that one server’s slow moment says nothing about another’s. Servers that share a rack switch, a hypervisor or a storage controller break that assumption. Model it as two regimes: with probability <script type="math/tex">1 - q</script>
+ the servers behave independently, and with probability <script type="math/tex">q</script>
+ a shared component is degraded and all of them are slow together:</p>
+<script type="math/tex;mode=display">P(\max \leq T) \approx (1 - q)\,p^N + q\,p_{\text{burst}}</script>
+<p>where <script type="math/tex">p_{\text{burst}} \approx 0</script>
+ at a threshold <script type="math/tex">T</script>
+ chosen for normal operation. The composite success rate can then never exceed <script type="math/tex">1 - q</script>
+, however good each server is. If a shared component is degraded 1% of the time, no per-server tuning keeps a P99 within <script type="math/tex">T</script>
+. The symptom is a team that halves the P99 of every server and sees the composite P99 stay where it was. Hedging does not help either, because the second copy lands on the same slow component. Placing replicas on different racks and zones lowers <script type="math/tex">q</script>
+, and that is the lever that works here.</p>
+<p>This is also a warning about how <script type="math/tex">p</script>
+ is measured. If the per-server percentile already includes the shared slow periods, <script type="math/tex">p^N</script>
+ counts each of them <script type="math/tex">N</script>
+ times and the prediction is too pessimistic. If it was measured in a quiet lab, the prediction leaves them out and is too optimistic, so <script type="math/tex">q</script>
+ has to be measured separately.</p>
+<p>Replication runs into the same trade. Every replica added to a scatter-gather read raises availability and raises the composite tail.</p>
+<hr />
+<h2 id="measuring-the-taxes">Measuring the Taxes</h2>
+<p>Everything above depends on four measured numbers: <script type="math/tex">\gamma</script>
+, <script type="math/tex">\alpha</script>
+, <script type="math/tex">\kappa</script>
+ and the latency distribution at the planned fan-out. This section is the single procedure for getting them. It starts with the error that corrupts most benchmarks, because it affects both the throughput fit and the latency tail.</p>
+<h3 id="coordinated-omission-why-your-benchmark-is-lying">Coordinated Omission: Why Your Benchmark Is Lying</h3>
+<p><span id="def-13"></span></p>
+<p>A benchmark that pauses during system overload never records the latency of the queued requests that real users experience. It measures the idle distribution, and the load distribution goes unrecorded.</p>
+<details>
+<summary>Definition 13. Coordinated Omission: a benchmark error where request issuance pauses during system overload, systematically underestimating tail latency by omitting the queued high-latency samples</summary>
+<p><strong>Axiom:</strong> Definition 13: Coordinated Omission</p>
+<p><strong>Formal Constraint:</strong> A latency benchmark exhibits <a href="#def-13" class="defined-term" data-def="Systematic underestimation of tail latency caused by a benchmark that pauses request issuance during periods of system overload" aria-label="Systematic underestimation of tail latency caused by a benchmark that pauses request issuance during periods of system overload">coordinated omission</a> when it does not issue requests at the intended arrival rate during periods of system overload, because it pauses while the system is slow. The benchmark synchronizes with the system’s slowness, omitting the latency samples that would occur during backlog clearance. As a result, tail latency is systematically underestimated relative to what users experience under steady load. <a href="#ref-5" class="cite-ref" data-def="Tene (2015). How NOT to Measure Latency" aria-label="Tene (2015). How NOT to Measure Latency">[5]</a></p>
+<p><strong>Engineering Translation:</strong> The omitted samples are the highest-latency ones: the requests that queued during the overload and waited for the backlog to drain. A benchmark that omits them reports a P99 drawn from the idle distribution, while users experience the P99 of the loaded one. Proposition 7 gives the size of the gap for a simple queue: tenfold at 90% utilization.</p>
+</details>
+<p><span id="prop-9"></span></p>
+<p><strong>Proposition 7</strong> (Coordinated Omission Bias). <em>A benchmark with one outstanding request measures service time and never measures queueing. For an M/M/1 server at utilization <script type="math/tex">\rho</script>
+, every latency quantile it reports is smaller than the true one by a factor of exactly <script type="math/tex">1/(1 - \rho)</script>
+. For other service-time distributions the factor differs, and <script type="math/tex">1/(1 - \rho)</script>
+ is a reference scale with no guarantee attached.</em></p>
+<details>
+<summary>Proof sketch. Coordinated omission bias (Tene 2015): why benchmarks that pause under load omit the worst-case latency samples and systematically understate tail latency</summary>
+<p><strong>Axiom:</strong> Proposition 7: Coordinated Omission Bias (Tene 2015)</p>
+<p><strong>Formal Constraint:</strong> With one outstanding request the server is idle whenever a request arrives, so the benchmark samples the service time, which is exponential with rate <script type="math/tex">\mu</script>
+. Requests arriving at rate <script type="math/tex">\lambda = \rho\mu</script>
+ on their own schedule experience the sojourn time, which in M/M/1 is exponential with rate <script type="math/tex">\mu(1 - \rho)</script>
+. Two exponential distributions differ only in scale, so every quantile differs by the ratio of the rates, <script type="math/tex">1/(1 - \rho)</script>
+.</p>
+<p><strong>Engineering Translation:</strong> With a mean service time of 10ms, the one-at-a-time benchmark reports a P99 of 46ms at any load. At <script type="math/tex">\rho = 0.9</script>
+ the true P99 is 460ms. The benchmark’s number does not change as load rises, and that flatness is the easiest way to recognize it.</p>
+</details>
+<p>A single stall shows the mechanism. A service handles 1,000 requests per second and freezes for 100ms. Under real traffic about 100 requests arrive during the freeze and wait up to 100ms each. A benchmark that waits for each response records one slow request. With ten such freezes in a 1,000-second run, the true share of slow requests is 0.1% and the benchmark reports 0.001%, so the stall is missing from its P99.9 entirely.</p>
+<p>The same error distorts throughput. A generator that backs off when the system slows stops applying pressure at the point where the plateau should appear, so the plateau looks higher and later than it is, <script type="math/tex">\kappa</script>
+ comes out too low and <script type="math/tex">N_{\max}</script>
+ too high.</p>
+<p>Three signals in existing metrics show that a benchmark has the problem: a P99 that stays flat as load rises and then jumps vertically at saturation, an error rate of zero while the load balancer counts timeouts, and a P99 at 80% load equal to the P99 at 100%.</p>
+<p>The fix, described by Gil Tene <a href="#ref-5" class="cite-ref" data-def="Tene (2015). How NOT to Measure Latency" aria-label="Tene (2015). How NOT to Measure Latency">[5]</a>, is open-loop load generation: schedule each request at its own arrival time, whether or not earlier responses have come back, and measure latency from the scheduled time. From here on, every load test in this post is open-loop with Poisson arrivals.</p>
+<h3 id="the-floor-storage-and-network">The Floor: Storage and Network</h3>
+<p>Two numbers can be measured before the application is deployed, on the infrastructure it will run on.</p>
+<p><em>Storage ceiling <script type="math/tex">\gamma_{\text{raw}}</script>
+.</em> Run one thread that writes one small record at a time and flushes it to durable storage before starting the next, with no batching and no buffering. The rate it reaches is the commit ceiling per writer thread. If the service’s throughput is at that ceiling, the bottleneck is the disk, and a USL fit would blame it on <script type="math/tex">\kappa</script>
+. The result depends so much on the storage class that a value from another class is useless. As orders of magnitude, to be replaced by your own measurement:</p>
+<div class="illustrative">
+<table><thead><tr><th style="text-align: left">Storage class</th><th style="text-align: left">Single-threaded durable writes per second</th></tr></thead><tbody>
+<tr><td style="text-align: left">General-purpose network volume</td><td style="text-align: left">hundreds</td></tr>
+<tr><td style="text-align: left">Provisioned-IOPS network volume</td><td style="text-align: left">one to a few thousand</td></tr>
+<tr><td style="text-align: left">Local NVMe</td><td style="text-align: left">many thousands</td></tr>
+</tbody></table>
+</div>
+<p>Then repeat the test with many threads to find the device’s IOPS ceiling.</p>
+<p><em>Network floor <script type="math/tex">L</script>
+.</em> Measure the P99 round-trip time between the node pairs the topology will use, over enough samples to see a tail. A cross-zone pair and a same-rack pair give different numbers. <script type="math/tex">L</script>
+ is the unit in which the rest of this series expresses consistency: a Raft commit costs at least one <script type="math/tex">L</script>
+, and a transaction that spans shards costs several.</p>
+<h3 id="the-lab-run">The Lab Run</h3>
+<p>The coefficients come from a controlled environment, for the same reason that aerodynamic coefficients come from a wind tunnel: the system has to be pushed past its peak on purpose. Two runs are needed, because throughput and latency require opposite conditions.</p>
+<p><strong>The capacity run</strong> measures <script type="math/tex">X(N)</script>
+. At each cluster size, raise the arrival rate in steps of a few minutes and record the rate of completed requests. Stop at the first step where completions fall behind arrivals. The highest completed rate is the plateau. Do not hold the rate above capacity and read throughput from there, because the backlog grows without bound and the numbers turn to noise. Discard the latencies from this run. Keep production fsync settings on, or <script type="math/tex">\gamma</script>
+ is fiction.</p>
+<p><strong>The latency run</strong> measures the tail. Fix the arrival rate near 80% of <script type="math/tex">X(N)</script>
+ at the node count you plan to operate, run for at least ten minutes, and record the full distribution in an <a href="https://hdrhistogram.github.io/HdrHistogram/" class="defined-term" data-def="High Dynamic Range Histogram: a latency recording structure that captures values across six orders of magnitude with sub-percent relative accuracy at every percentile, preserving tail precision that fixed-bucket histograms discard" aria-label="High Dynamic Range Histogram: a latency recording structure that captures values across six orders of magnitude with sub-percent relative accuracy at every percentile, preserving tail precision that fixed-bucket histograms discard">HDR Histogram</a>. A summary percentile cannot be re-analyzed later. A histogram can be merged and sliced. Repeat at each fan-out width you care about.</p>
+<p><strong>Which node counts.</strong> Three sizes determine the three parameters exactly and leave nothing over to estimate an error. Use at least five, such as 1, 2, 4, 8 and 16, and include at least one beyond the expected peak. Below the peak, a curve with a small <script type="math/tex">\kappa</script>
+ and one with <script type="math/tex">\kappa = 0</script>
+ fit almost equally well. If the first fit says <script type="math/tex">N_{\max} = 14</script>
+, run 20 nodes. If throughput is still rising there, <script type="math/tex">\hat{\kappa}</script>
+ is wrong.</p>
+<p><strong>Which windows count.</strong> Repeat each size in about ten five-minute windows. Reject a window if the hypervisor took more than about 2% of the CPU during it, because the fit would read the missing throughput as coherency cost. Reject it if a virtual machine migrated. Keep the service’s <a href="https://en.wikipedia.org/wiki/Garbage_collection_(computer_science)" class="defined-term" data-def="Garbage Collection: automatic memory reclamation whose stop-the-world pauses inflate election timeouts, P99 tail latency, and can trigger false leadership transitions in distributed consensus systems" aria-label="Garbage Collection: automatic memory reclamation whose stop-the-world pauses inflate election timeouts, P99 tail latency, and can trigger false leadership transitions in distributed consensus systems">GC</a> pauses, which are part of what the cluster delivers. Take the median of the accepted windows as <script type="math/tex">X(N)</script>
+ and their spread as its error. One pass over seven sizes takes about two hours and is enough to find the peak. Ten windows per size take most of a day and are what a confidence interval needs.</p>
+<p><strong>Which keys.</strong> A test with uniform keys describes a system that does not exist. Uniform synthetic keys are the simplest start. Keys drawn from a production access histogram take about a day to set up and remove the largest error. Replaying a recorded trace is the most accurate and the most work. Whichever is used, write it next to the result, so that whoever reads the number in six months knows what it describes.</p>
+<h3 id="fitting-the-curve">Fitting the Curve</h3>
+<p>Fit the model to the medians by weighted non-linear least squares:</p>
+<script type="math/tex;mode=display">\hat{\alpha},\, \hat{\kappa},\, \hat{\gamma} \;=\; \arg\min_{\alpha,\,\kappa,\,\gamma} \sum_{k} \frac{1}{s_k^2} \left( X(N_k) - \frac{\gamma N_k}{1 + \alpha(N_k - 1) + \kappa N_k(N_k - 1)} \right)^{\!2}</script>
+<p>where <script type="math/tex">s_k</script>
+ is the standard deviation across the windows at <script type="math/tex">N_k</script>
+. The weights give the noisier large clusters less influence than the stable single node. The optimizer needs a starting point, and the first three sizes provide one in closed form:</p>
+<script type="math/tex;mode=display">\kappa = \frac{4\,X(1)/X(4) - 6\,X(1)/X(2) + 2}{6} \qquad
+\alpha = 2\cdot\frac{X(1)}{X(2)} - 1 - 2\kappa</script>
+<p>Solve for <script type="math/tex">\kappa</script>
+ first. The tempting shortcut <script type="math/tex">2X(1)/X(2) - 1</script>
+ returns <script type="math/tex">\alpha + 2\kappa</script>
+, which is close to <script type="math/tex">\alpha</script>
+ only when <script type="math/tex">\kappa</script>
+ is much smaller. For the rate limiter’s table the pair gives <script type="math/tex">\kappa = 0.010</script>
+ and <script type="math/tex">\alpha = 0.040</script>
+, the same values the regression returns.</p>
+<p>A negative coefficient describes a measurement problem and should stop the fit. <script type="math/tex">\alpha < 0</script>
+ usually means uneven load or a closed-loop generator. <script type="math/tex">\kappa < 0</script>
+ means throughput grew faster than linearly, usually because the small clusters started with cold caches.</p>
+<p><strong>The interval tells more than the point.</strong> Resample the windows at each <script type="math/tex">N</script>
+ with replacement, refit, and repeat 1,000 times. The 5th and 95th percentiles of the resulting <script type="math/tex">\hat{N}_{\max}</script>
+ values are a 90% confidence interval. A <script type="math/tex">\kappa</script>
+ interval of <script type="math/tex">[0.003, 0.004]</script>
+ is enough to act on. An interval of <script type="math/tex">[0.001, 0.009]</script>
+ says that the data cannot yet tell a peak of 10 nodes from a peak of 31, and the next step is more accepted windows.</p>
+<p>Set the autoscaler ceiling from the lower end of the interval, with a small margin. A workable rule is the lower bound minus two nodes: if <script type="math/tex">\hat{N}_{\max} = 18</script>
+ with an interval of 14 to 22, the ceiling is 12. The extra throughput between 12 and 18 nodes is small, and the cost of being on the wrong side of the peak is not.</p>
+<p><strong>When only noisy data is available.</strong> Throughput series from a shared environment have outliers in one direction, because interference only ever takes throughput away. Least squares is pulled toward them. Quantile regression <a href="#ref-6" class="cite-ref" data-def="Koenker & Bassett (1978). Regression Quantiles" aria-label="Koenker & Bassett (1978). Regression Quantiles">[6]</a> at the 10th percentile fits the lower envelope instead and answers a slightly different question: what the cluster sustains through the interference. Use it for capacity commitments, and keep the lab fit for comparing architectures.</p>
+<h3 id="splitting-the-coefficients">Splitting the Coefficients</h3>
+<p>The fit returns totals. Deciding what to change requires the parts.</p>
+<p><script type="math/tex">\alpha</script>
+ mixes logical contention, which protocol design can change, with physical contention, which it cannot:</p>
+<script type="math/tex;mode=display">\alpha_{\text{observed}} = \alpha_{\text{logic}} + \alpha_{\text{phys}}</script>
+<p>Profile both during the capacity run. The instrument that shows the contention also points to the remedy:</p>
+<table><thead><tr><th style="text-align: left">Contention source</th><th style="text-align: left">Detection instrument</th><th style="text-align: left">Remediation path</th></tr></thead><tbody>
+<tr><td style="text-align: left">Lock queue depth / write serialization</td><td style="text-align: left">Lock contention profiler (runtime or OS-level)</td><td style="text-align: left">Protocol redesign: leaderless, sharding, batching</td></tr>
+<tr><td style="text-align: left">L3 cache-line ping-pong</td><td style="text-align: left">Hardware performance counter monitoring for last-level cache miss rates</td><td style="text-align: left">CPU affinity pinning, NUMA-aware memory allocation</td></tr>
+<tr><td style="text-align: left">NIC interrupt coalescing</td><td style="text-align: left">NIC interrupt coalescing configuration inspection, RX interrupt rate vs. throughput</td><td style="text-align: left">Interrupt affinity, RX queue steering, larger coalesce intervals</td></tr>
+<tr><td style="text-align: left">Hypervisor steal time</td><td style="text-align: left">Host CPU steal time accounting (available from cloud provider instance metrics or OS-level CPU utilization telemetry)</td><td style="text-align: left">Steal-time gate, container placement policy, dedicated tenancy</td></tr>
+</tbody></table>
+<p><script type="math/tex">\kappa_{\text{total}}</script>
+ mixes the hardware floor <script type="math/tex">\kappa_{\text{phys}}</script>
+ with the protocol’s <script type="math/tex">\beta</script>
+. Where the store has a tunable consistency level, run the capacity test twice with the smallest write it accepts: once acknowledged by a single node and once by a quorum. The first fit approximates <script type="math/tex">\kappa_{\text{phys}}</script>
+, the second <script type="math/tex">\kappa_{\text{total}}</script>
+, and the difference is <script type="math/tex">\beta</script>
+. Where there is no such setting, record the total and note that it is not split.</p>
+<h3 id="before-you-can-run-the-test">Before You Can Run the Test</h3>
+<p>Some teams have no load generator and no staging cluster yet. Data they already have can still say whether the test is urgent. Find the last large traffic spike and ask three questions. Did P99 stay flat as throughput climbed? Then the system had room. Did P99 rise sharply while throughput stopped growing? Then it was near a ceiling. Did adding replicas during the spike lower latency per instance? If latency held or rose, the cluster may already be past <script type="math/tex">N_{\max}</script>
+. Two more observations point to the kind of ceiling: a leader much busier than its followers suggests <script type="math/tex">\alpha</script>
+, and traffic between nodes that far exceeds the payload being written suggests <script type="math/tex">\kappa</script>
+.</p>
+<p>The proxies above yield no coefficient. A proxy can tell you to measure before the next scale-out, and no formula turns connection-pool events or packet drops into a value of <script type="math/tex">\kappa</script>
+.</p>
+<h3 id="keeping-the-fit-current">Keeping the Fit Current</h3>
+<p>A fit describes the system that was tested, so store it with its conditions: the key distribution, telemetry settings, storage class, thread placement and date. This post calls that the commissioning record.</p>
+<p>Production has one job here, which is to notice when the record no longer holds. Compare actual throughput at the current node count to the fitted curve, and treat a gap of more than 15% as a working trigger for a new lab run. A rising share of request time spent waiting for locks points at <script type="math/tex">\alpha</script>
+. A <script type="math/tex">\kappa</script>
+ that rises while <script type="math/tex">\alpha</script>
+ holds still points at accumulated state. A step in either at a deployment boundary points at that deployment. Re-fit on a schedule as well, quarterly or after any change to the protocol, the storage or the traffic mix, and keep the harness in working order between runs. The re-fit is a two-hour job only while somebody can still start it.</p>
+<hr />
+<h2 id="synthesis-three-taxes-two-axes">Synthesis: Three Taxes, Two Axes</h2>
+<p>Every result in this post contracts the <a href="https://e-mindset.space/blog/architecture-compromise-part1-inescapable-tradeoff/#def-1" class="defined-term" data-def="The set of operating points a system can reach given its architecture, protocol choices, and network model" aria-label="The set of operating points a system can reach given its architecture, protocol choices, and network model">achievable region</a> established in <a href="https://e-mindset.space/blog/architecture-compromise-part1-inescapable-tradeoff/">The Impossibility Tax</a>. The Contention Tax <script type="math/tex">\alpha</script>
+ and the Coherency Tax <script type="math/tex">\kappa</script>
+ act on the throughput axis: one flattens the curve and the other turns it downward at <script type="math/tex">N_{\max}</script>
+. The Geometric Tax acts on the latency axis: the composite P99 grows with fan-out.</p>
+<pre class="mermaid">
+    
+    flowchart TD
+    COORD["Contention and Coherency Taxes<br/>alpha flattens the throughput curve<br/>kappa reverses it above N_max"]:::warn
+    LAT["Geometric Tax<br/>fan-out raises P99 floor<br/>composite tail grows with depth"]:::warn
+    REGION["Actual achievable region<br/>all three physics taxes applied<br/>interior points are genuine gains"]:::ok
+
+    COORD -->|"clips throughput at N_max"| REGION
+    LAT -->|"raises latency floor"| REGION
+
+    classDef ok fill:#f3f0ff,stroke:#7c3aed,stroke-width:1px;
+    classDef warn fill:#ddd6fe,stroke:#7c3aed,stroke-width:2px,stroke-dasharray: 4 4;
+</pre>
+<p>The three movement types from <a href="https://e-mindset.space/blog/architecture-compromise-part1-inescapable-tradeoff/">The Impossibility Tax</a> apply directly.</p>
+<p><strong>Movement toward the frontier</strong> gains on one axis and gives up nothing the system needs. Examples are running fewer nodes when the cluster is past <script type="math/tex">N_{\max}</script>
+, co-locating related keys so that fewer writes cross shards, and replacing binary back-pressure with graduated delay. A limiter that either admits or drops fills its queue, rejects everything, drains, and repeats. Delaying requests in proportion to queue depth removes the oscillation at the same load.</p>
+<p><strong>Movement along the frontier</strong> exchanges one axis for another. A larger replication factor survives more failures at a higher <script type="math/tex">\kappa</script>
+. A wider group-commit window buys throughput with write latency. A narrower scatter-gather lowers the tail and covers fewer replicas.</p>
+<p><strong>Expansion of the frontier</strong> makes points reachable that were not. Sharding does this for throughput by resetting the coherency domain. Shortening <a href="https://en.wikipedia.org/wiki/Garbage_collection_(computer_science)" class="defined-term" data-def="Garbage Collection: automatic memory reclamation whose stop-the-world pauses inflate election timeouts, P99 tail latency, and can trigger false leadership transitions in distributed consensus systems" aria-label="Garbage Collection: automatic memory reclamation whose stop-the-world pauses inflate election timeouts, P99 tail latency, and can trigger false leadership transitions in distributed consensus systems">GC</a> pauses does it for latency by changing the tail that fan-out amplifies.</p>
+<p>Adding nodes past <script type="math/tex">N_{\max}</script>
+ is none of the three. It moves the system away from the frontier: the hardware bill rises while throughput falls. The ways out are to reduce <script type="math/tex">\kappa</script>
+ by changing the coordination, to shard so that each domain is smaller, or to accept the ceiling the protocol sets. Adding levels to a call tree does the same on the latency axis, one nine at a time.</p>
+<p>The taxes themselves are irreducible. No protocol removes the <script type="math/tex">\kappa N(N-1)</script>
+ term while nodes share state, and no scatter-gather escapes <script type="math/tex">F^{-1}(0.99^{1/N})</script>
+. How much a given system pays depends on its protocol, its neighbors and its hardware generation, and is therefore a matter of measurement. Typical protocol ranges are <script type="math/tex">\kappa \approx 0.002</script>
+ to <script type="math/tex">0.005</script>
+ for Raft, <script type="math/tex">0.0005</script>
+ for the <a href="https://dl.acm.org/doi/10.1145/2517349.2517350" class="defined-term" data-def="Egalitarian Paxos: a leaderless consensus protocol achieving optimal commit latency for non-conflicting commands via fast-path quorums" aria-label="Egalitarian Paxos: a leaderless consensus protocol achieving optimal commit latency for non-conflicting commands via fast-path quorums">EPaxos</a> fast path, and close to zero on the write path for conflict-free merge, where the coordination moves to the reads. Each of those values enters the same denominator, from <a href="#prop-7" class="defined-term" data-def="Throughput under the Universal Scalability Law peaks at N_max and declines beyond it due to coherency overhead growing as N squared" aria-label="Throughput under the Universal Scalability Law peaks at N_max and declines beyond it due to coherency overhead growing as N squared">Proposition 6</a>.</p>
+<p><strong>Flexible quorums.</strong> One more degree of freedom exists inside the consensus protocol. Flexible Paxos <a href="#ref-7" class="cite-ref" data-def="Howard, Malkhi & Spiegelman (2016). Flexible Paxos: Quorum Intersection Revisited" aria-label="Howard, Malkhi & Spiegelman (2016). Flexible Paxos: Quorum Intersection Revisited">[7]</a> shows that majorities are not required: only the quorums of the two phases, leader election and replication, have to intersect. A seven-node group can replicate to three nodes and elect with five, since <script type="math/tex">5 + 3 > 7</script>
+. Commits then wait for fewer nodes, and electing a new leader needs more of them alive. The consistency guarantee is unchanged, so this is a movement along the frontier between commit latency and availability during a leader change. Matchmaker Paxos <a href="#ref-8" class="cite-ref" data-def="Whittaker et al. (2021). Matchmaker Paxos: A Reconfigurable Consensus Protocol" aria-label="Whittaker et al. (2021). Matchmaker Paxos: A Reconfigurable Consensus Protocol">[8]</a> addresses the neighboring problem of replacing failed members with little effect on the throughput and latency of ongoing consensus.</p>
+<p><strong>Map update.</strong> The map now has two parts filled in. The impossibility results define the excluded corners, and the physics taxes define how far the interior contracts.</p>
+<hr />
+<h2 id="the-pareto-ledger">The Pareto Ledger</h2>
+<p>A team that claims to have optimized a distributed system has to show two things: that it was interior before the change, and that it moved toward the frontier and not along it. Without measurement the claim cannot be tested. The Pareto Ledger is the minimum set of numbers that makes it testable. Its primary coordinates are the Coherency Tax <script type="math/tex">\kappa</script>
+ (<a href="#def-11" class="defined-term" data-def="Per-node-pair overhead of maintaining consistent shared state, whose contribution to coordination cost grows quadratically in node count" aria-label="Per-node-pair overhead of maintaining consistent shared state, whose contribution to coordination cost grows quadratically in node count">Definition 11</a>) and the scalability bound <script type="math/tex">N_{\max}</script>
+ (<a href="#def-12" class="defined-term" data-def="The node count at which throughput peaks under the Universal Scalability Law. Adding nodes beyond this point decreases throughput" aria-label="The node count at which throughput peaks under the Universal Scalability Law. Adding nodes beyond this point decreases throughput">Definition 12</a>).</p>
+<p><strong>Ledger Update: <script type="math/tex">\mathbf{T}_{\text{phys}}</script>
+.</strong> <a href="https://e-mindset.space/blog/architecture-compromise-part1-inescapable-tradeoff/">The Impossibility Tax</a> defined the shape of <script type="math/tex">\Omega</script>
+ by removing excluded corners. This post adds the first measurable component of the cumulative tax vector <script type="math/tex">\mathbf{T}</script>
+:</p>
+<script type="math/tex;mode=display">\mathbf{T}_{\text{phys}} = (\alpha, \kappa, \text{fan-out depth})</script>
+<p><script type="math/tex">\alpha</script>
+ sets the Amdahl ceiling, <script type="math/tex">\kappa</script>
+ sets <script type="math/tex">N_{\max}</script>
+, and fan-out sets the composite P99 floor. The baseline <script type="math/tex">\gamma</script>
+ is recorded next to the vector and is not part of it, because it is the value being taxed. Throughput and latency both belong on the entry. A system can sit well inside <script type="math/tex">N_{\max}</script>
+ and still miss its latency target because of its call graph, and headroom on one axis does not pay for the other.</p>
+<h3 id="measuring-your-position">Measuring Your Position</h3>
+<p><strong>Step 1: Read the coefficients.</strong> Take <script type="math/tex">\alpha</script>
+, <script type="math/tex">\kappa</script>
+ and <script type="math/tex">N_{\max}</script>
+ from the lab run. The bands below are working thresholds for strongly consistent services, set by the author as a first reading. No published benchmark fixes them.</p>
+<div class="illustrative">
+<table><thead><tr><th style="text-align: left">Result</th><th style="text-align: left">Healthy range</th><th style="text-align: left">Warning</th><th style="text-align: left">Critical</th></tr></thead><tbody>
+<tr><td style="text-align: left"><script type="math/tex">\alpha</script>
+</td><td style="text-align: left"><script type="math/tex">< 0.05</script>
+</td><td style="text-align: left"><script type="math/tex">0.05\text{--}0.15</script>
+</td><td style="text-align: left"><script type="math/tex">> 0.15</script>
+: serial bottleneck limits frontier</td></tr>
+<tr><td style="text-align: left"><script type="math/tex">\kappa</script>
+</td><td style="text-align: left"><script type="math/tex">< 0.001</script>
+</td><td style="text-align: left"><script type="math/tex">0.001\text{--}0.005</script>
+ (contains the Raft range)</td><td style="text-align: left"><script type="math/tex">> 0.005</script>
+: throughput peaks below about 14 nodes</td></tr>
+<tr><td style="text-align: left">Operating <script type="math/tex">N</script>
+ vs <script type="math/tex">N_{\max}</script>
+</td><td style="text-align: left"><script type="math/tex">N < 0.7 N_{\max}</script>
+</td><td style="text-align: left"><script type="math/tex">0.7\text{--}1.0 \cdot N_{\max}</script>
+</td><td style="text-align: left"><script type="math/tex">N > N_{\max}</script>
+: every new node reduces throughput</td></tr>
+</tbody></table>
+</div>
+<p><strong>Step 2: Estimate the effect of sharding.</strong> If the deployment has <script type="math/tex">K</script>
+ shards and a fraction <script type="math/tex">\chi</script>
+ of writes crosses shard boundaries, use the form from Definition 11:</p>
+<script type="math/tex;mode=display">\kappa_{\text{eff}} = (1 - \chi) \cdot \frac{\kappa}{K} + \chi \cdot \kappa</script>
+<p>At <script type="math/tex">\chi = 0</script>
+ the coherency cost scales down perfectly with the number of shards, and at <script type="math/tex">\chi = 1</script>
+ sharding gives nothing. That makes the cross-shard fraction the main design variable, and co-locating related data is often worth more than adding shards. The formula is a planning approximation. The USL does not distinguish within-shard pairs from cross-shard pairs, so weighting them by traffic share is a heuristic, and the sharded system needs its own lab run.</p>
+<h3 id="the-auditor-s-questions">The Auditor’s Questions</h3>
+<p>Eight questions locate interior waste. Each needs an answer that comes from a measurement.</p>
+<ol>
+<li>
+<p><strong>What are <script type="math/tex">\alpha</script>
+ and <script type="math/tex">\kappa</script>
+, and when were they last measured?</strong> Without them the team cannot know where it stands relative to the frontier.</p>
+</li>
+<li>
+<p><strong>What is <script type="math/tex">N_{\max}</script>
+, and how many nodes are running?</strong> Above <script type="math/tex">N_{\max}</script>
+, every extra node reduces throughput and is still on the bill.</p>
+</li>
+<li>
+<p><strong>What fraction of writes crosses shard boundaries?</strong> If it is above 20% and <script type="math/tex">\kappa</script>
+ is high, the sharding key does not match the access pattern.</p>
+</li>
+<li>
+<p><strong>Does the benchmark’s P99 rise between 20% and 80% of target load?</strong> If it barely moves, suspect coordinated omission before celebrating.</p>
+</li>
+<li>
+<p><strong>Which consistency level does each endpoint need, and which one does it get?</strong> Strict serializability on an endpoint that needs only read-your-writes is latency spent on a guarantee nobody uses.</p>
+</li>
+<li>
+<p><strong>How busy is the leader compared with its followers at peak?</strong> A saturated leader and idle followers mean that <script type="math/tex">\alpha</script>
+ is the limit. More replicas will not help. Serving reads from followers, spreading leadership over several consensus groups, or a larger leader will.</p>
+</li>
+<li>
+<p><strong>How much traffic does the hottest shard carry compared with the average?</strong> If it is more than about three times the average, work from the shadow ceiling <script type="math/tex">\gamma/(\alpha_{\text{hot}} \cdot f)</script>
+ in place of the cluster-wide <script type="math/tex">N_{\max}</script>
+. A typical sign is a global P99 that moves with one shard’s P99 while the other shards are half idle. The remedies are splitting the hot key range or limiting its rate, and adding shards elsewhere changes nothing.</p>
+</li>
+<li>
+<p><strong>Was <script type="math/tex">\gamma</script>
+ measured with synchronous log flushes?</strong> With flushes disabled, acknowledged writes can be lost in a crash, and the throughput figure can be several times what the service delivers at production durability. Every number derived from it inherits the error.</p>
+</li>
+</ol>
+<h3 id="sample-ledger-entry-raft-cluster-with-leader-bottleneck">Sample Ledger Entry: Raft Cluster with Leader Bottleneck</h3>
+<p>A 5-node Raft cluster handles 90% reads and 10% writes. All reads go to the leader via ReadIndex, because the team chose linearizability everywhere as the safe default. The team reports low latency and high availability.</p>
+<p>The fit gives <script type="math/tex">\alpha = 0.45</script>
+, <script type="math/tex">\kappa = 0.003</script>
+ and <script type="math/tex">\gamma = 10{,}000</script>
+ ops/sec. The 45% serial fraction is the leader pipeline. <script type="math/tex">N_{\max} = \sqrt{(1 - 0.45) / 0.003} \approx 13.5</script>
+, so at five nodes coherency is not what limits the cluster.</p>
+<div class="illustrative">
+<table><thead><tr><th style="text-align: left">Metric</th><th style="text-align: left">Current (all reads via ReadIndex)</th><th style="text-align: left">After (90% reads to followers, batched ReadIndex)</th><th style="text-align: left">Net</th></tr></thead><tbody>
+<tr><td style="text-align: left"><script type="math/tex">\alpha</script>
+</td><td style="text-align: left">0.45</td><td style="text-align: left">0.05 (writes + rare linearizable reads only)</td><td style="text-align: left">-0.40</td></tr>
+<tr><td style="text-align: left"><script type="math/tex">N_{\max}</script>
+</td><td style="text-align: left">~13.5</td><td style="text-align: left">~18</td><td style="text-align: left"><script type="math/tex">1.3\times</script>
+</td></tr>
+<tr><td style="text-align: left"><script type="math/tex">X(5)</script>
+ at <script type="math/tex">\gamma = 10{,}000</script>
+</td><td style="text-align: left">~17,500 ops/sec</td><td style="text-align: left">~40,000 ops/sec</td><td style="text-align: left"><script type="math/tex">2.3\times</script>
+</td></tr>
+<tr><td style="text-align: left">Consistency</td><td style="text-align: left">Linearizable (all traffic)</td><td style="text-align: left">Linearizable for writes and critical reads, eventual for the other follower reads</td><td style="text-align: left">Relaxed for non-critical reads</td></tr>
+<tr><td style="text-align: left">Hardware</td><td style="text-align: left">5 nodes</td><td style="text-align: left">5 nodes</td><td style="text-align: left">None</td></tr>
+</tbody></table>
+</div>
+<p>The system delivers 17,500 ops/sec on hardware that supports about 40,000 once reads are routed to followers. That <script type="math/tex">2.3\times</script>
+ is interior waste in the sense of <a href="https://e-mindset.space/blog/architecture-compromise-part1-inescapable-tradeoff/">The Impossibility Tax</a>: a better configuration of the same machines was available the whole time.</p>
+<p>The auditor’s fifth question finds the decision behind it. Linearizability was applied to catalog reads whose callers never depended on ordering. For those reads the guarantee that was given up had no user, so the change cost nothing on any axis that mattered.</p>
+<h3 id="sample-ledger-entry-single-database-to-sharded-store">Sample Ledger Entry: Single Database to Sharded Store</h3>
+<p>A platform moves from one PostgreSQL instance to a store with 10 shards, each of them a three-way Raft group. CockroachDB, TiKV and YugabyteDB all have this layout. Writes inside a shard commit in one Raft round. The 12% of writes that touch two shards run as a saga coordinated by the application. The team claims a “<script type="math/tex">3\times</script>
+ performance improvement” from the move.</p>
+<div class="illustrative">
+<table><thead><tr><th style="text-align: left">Metric</th><th style="text-align: left">Before (PostgreSQL, <script type="math/tex">N=1</script>
+)</th><th style="text-align: left">After (<script type="math/tex">K=10</script>
+ Raft shards, <script type="math/tex">\chi=0.12</script>
+)</th><th style="text-align: left">Net</th></tr></thead><tbody>
+<tr><td style="text-align: left"><script type="math/tex">\alpha</script>
+</td><td style="text-align: left">~0 (single node)</td><td style="text-align: left">0.02 (saga coordinator)</td><td style="text-align: left">Increased slightly</td></tr>
+<tr><td style="text-align: left"><script type="math/tex">\kappa</script>
+ inside one shard</td><td style="text-align: left">0</td><td style="text-align: left">0.0001 (three-way Raft)</td><td style="text-align: left">Increased</td></tr>
+<tr><td style="text-align: left"><script type="math/tex">\kappa_{\text{eff}}</script>
+</td><td style="text-align: left">0</td><td style="text-align: left"><script type="math/tex">0.88 \times 0.0001/10 + 0.12 \times 0.0001 \approx 0.000021</script>
+</td><td style="text-align: left">Increased from 0</td></tr>
+<tr><td style="text-align: left"><script type="math/tex">N_{\max}</script>
+</td><td style="text-align: left">1 node (cannot scale out)</td><td style="text-align: left"><script type="math/tex">\sqrt{0.98 / 0.000021} \approx 216</script>
+ nodes</td><td style="text-align: left">Scales out</td></tr>
+<tr><td style="text-align: left">Consistency <script type="math/tex">c</script>
+</td><td style="text-align: left">6 (Serializable on one node, which is strict serializable)</td><td style="text-align: left">4 inside a shard (snapshot isolation), 1 across shards (saga)</td><td style="text-align: left">Decreased</td></tr>
+<tr><td style="text-align: left">P99 write inside a shard</td><td style="text-align: left">5ms</td><td style="text-align: left">2ms</td><td style="text-align: left"><script type="math/tex">2.5\times</script>
+ better</td></tr>
+<tr><td style="text-align: left">P99 write across shards</td><td style="text-align: left">5ms</td><td style="text-align: left">15ms (saga steps in sequence)</td><td style="text-align: left"><script type="math/tex">3\times</script>
+ worse</td></tr>
+<tr><td style="text-align: left">Availability <script type="math/tex">a</script>
+</td><td style="text-align: left">0.999 (single node)</td><td style="text-align: left">0.9999 (replicated)</td><td style="text-align: left">Increased</td></tr>
+<tr><td style="text-align: left">Throughput at 30 nodes</td><td style="text-align: left">~5K ops/sec</td><td style="text-align: left">~94K ops/sec (<script type="math/tex">19\gamma</script>
+)</td><td style="text-align: left"><script type="math/tex">19\times</script>
+</td></tr>
+<tr><td style="text-align: left">Throughput ceiling</td><td style="text-align: left">~5K ops/sec</td><td style="text-align: left">~172K ops/sec (<script type="math/tex">34\gamma</script>
+ at <script type="math/tex">N_{\max}</script>
+)</td><td style="text-align: left"><script type="math/tex">34\times</script>
+</td></tr>
+</tbody></table>
+</div>
+<p>The consistency levels are those of Definition 6 in <a href="https://e-mindset.space/blog/architecture-compromise-part1-inescapable-tradeoff/#def-6">The Impossibility Tax</a>, from 6 (strict serializability) down to 1 (eventual consistency). The coefficients are illustrative. They show how the entry is filled in and should not be reused as starting values for another system. Note how far the ceiling is from <script type="math/tex">216\gamma</script>
+: even a 2% serial fraction keeps a 216-node cluster at 16% efficiency.</p>
+<p>Read as movement on the map, the migration contains all three types. The throughput ceiling expanded, because points became reachable that one machine could never reach. Cross-shard writes moved along the frontier: they cost 15ms and lost isolation in exchange for the scale. The third type is the waste, and the ledger is what makes it visible. Of the 12% of writes that cross shards, suppose the audit finds that 4% really involve two customers. The other 8% cross because orders and their line items were sharded by different keys. Sharding both by customer brings those writes back inside one shard, at 2ms and with snapshot isolation.</p>
+<p>So the claim of <script type="math/tex">3\times</script>
+ is true of nothing in the table. Throughput at 30 nodes improved <script type="math/tex">19\times</script>
+, latency inside a shard improved <script type="math/tex">2.5\times</script>
+, and latency across shards got <script type="math/tex">3\times</script>
+ worse.</p>
+<p>A ledger entry describes one moment. <script type="math/tex">\kappa</script>
+ drifts, hot keys move and the network changes, so the same numbers have to be read again. How to build that into a production governor is a question this post leaves open.</p>
+<h3 id="pareto-ledger-physics-taxes">Pareto Ledger: Physics Taxes</h3>
+<p>The entry for the rate limiter, before and after it was split into four Raft groups:</p>
+<div class="illustrative">
+<table><thead><tr><th style="text-align: left">Entry</th><th style="text-align: left">Metric</th><th style="text-align: left">Rate limiter</th><th style="text-align: left">Drift trigger</th></tr></thead><tbody>
+<tr><td style="text-align: left">Baseline</td><td style="text-align: left"><script type="math/tex">\gamma</script>
+, single-node throughput with production fsync settings</td><td style="text-align: left">1,000 ops/sec</td><td style="text-align: left">A drop of more than 20%: review storage and CPU. <script type="math/tex">N_{\max}</script>
+ does not change, and throughput falls equally at every node count</td></tr>
+<tr><td style="text-align: left">Physics: Contention</td><td style="text-align: left"><script type="math/tex">\alpha</script>
+</td><td style="text-align: left">0.04</td><td style="text-align: left"><script type="math/tex">\alpha > 0.10</script>
+ sustained for 30 days: review the shard topology</td></tr>
+<tr><td style="text-align: left">Physics: Coherency</td><td style="text-align: left"><script type="math/tex">\kappa</script>
+, and <script type="math/tex">N_{\max} = \sqrt{(1-\alpha)/\kappa}</script>
+</td><td style="text-align: left">0.010 with <script type="math/tex">N_{\max} = 10</script>
+ before sharding, 0.0029 with <script type="math/tex">N_{\max} = 18</script>
+ after</td><td style="text-align: left">More than 20% above the recorded <script type="math/tex">\kappa</script>
+ for 7 days: run the lab fit again</td></tr>
+<tr><td style="text-align: left">Physics: Tail latency</td><td style="text-align: left"><script type="math/tex">F^{-1}(0.99^{1/N})</script>
+ at the planned fan-out</td><td style="text-align: left">27ms at a fan-out of ten shards, with <a href="https://en.wikipedia.org/wiki/Garbage_collection_(computer_science)" class="defined-term" data-def="Garbage Collection: automatic memory reclamation whose stop-the-world pauses inflate election timeouts, P99 tail latency, and can trigger false leadership transitions in distributed consensus systems" aria-label="Garbage Collection: automatic memory reclamation whose stop-the-world pauses inflate election timeouts, P99 tail latency, and can trigger false leadership transitions in distributed consensus systems">GC</a> pauses included</td><td style="text-align: left">Composite P99 above 40ms against the 50ms <a href="https://en.wikipedia.org/wiki/Service-level_agreement" class="defined-term" data-def="Service-Level Agreement: a contractual commitment specifying availability, latency, and error-rate thresholds" aria-label="Service-Level Agreement: a contractual commitment specifying availability, latency, and error-rate thresholds">SLA</a>: review pause times and fan-out</td></tr>
+</tbody></table>
+</div>
+<p>With the entry in place, the opening question has an answer before the rollout. The service had a peak at 10 nodes, the plan was 30, and the change that raises the peak was sharding.</p>
+<hr />
+<h2 id="references">References</h2>
+<ol>
+<li>
+<p>N. Gunther. “Guerrilla Capacity Planning.” Springer, 2007.</p>
+</li>
+<li>
+<p>P. Leitner, J. Cito. “Patterns in the Chaos: A Study of Performance Variation and Predictability in Public IaaS Clouds.” <em>ACM Transactions on Internet Technology</em>, 16(3), 2016.</p>
+</li>
+<li>
+<p>V. Vasudevan, A. Phanishayee, H. Shah, E. Krevat, D. Andersen, G. Ganger, G. Gibson, B. Mueller. “Safe and Effective Fine-grained TCP Retransmissions for Datacenter Communication.” <em>SIGCOMM</em>, 2009.</p>
+</li>
+<li>
+<p>J. Dean, L. Barroso. “The Tail at Scale.” <em>Communications of the ACM</em>, 56(2):74-80, 2013.</p>
+</li>
+<li>
+<p>G. Tene. “How NOT to Measure Latency.” <em>Strange Loop</em>, 2015.</p>
+</li>
+<li>
+<p>R. Koenker, G. Bassett Jr. “Regression Quantiles.” <em>Econometrica</em>, 46(1):33–50, 1978.</p>
+</li>
+<li>
+<p>H. Howard, D. Malkhi, A. Spiegelman. “Flexible Paxos: Quorum Intersection Revisited.” <em>arXiv:1608.06696</em>, 2016.</p>
+</li>
+<li>
+<p>M. Whittaker, N. Giridharan, A. Szekeres, J. M. Hellerstein, H. Howard, F. Nawab, I. Stoica. “Matchmaker Paxos: A Reconfigurable Consensus Protocol.” <em>Journal of Systems Research (JSys)</em>, 2021.</p>
+</li>
+</ol>
+
+
+
+<p class="claim-note">This post predates the claim tiers used here since <a href="https:&#x2F;&#x2F;e-mindset.space&#x2F;blog&#x2F;portable-mind-part1-requisite-variety&#x2F;">Noticing and the Cost of Not Knowing Enough</a> (Aug 2026), which mark each formal claim as a bound, a fit, an estimate or a measurement.</p>
+
+<nav class="post-chrome" aria-label="Post navigation" data-part="2" data-parts="6" data-prev="https://e-mindset.space/blog/architecture-compromise-part1-inescapable-tradeoff/" data-next="https://e-mindset.space/blog/architecture-compromise-part3-logic-of-coordination/">
+  <div class="dim-head">
+    <span class="pc-lbl">Series</span>
+    <a class="dim-series" href="https://e-mindset.space/series/architecture-of-compromise/">The Architecture of Compromise</a>
+    <span class="pc-lbl">Part 2 / 6</span>
+  </div>
+  <div class="dim">
+    <div class="dim-track">
+      <i class="dim-arrow dim-arrow-l" aria-hidden="true"></i><i class="dim-arrow dim-arrow-r" aria-hidden="true"></i>
+      <a class="dim-seg" href="https://e-mindset.space/blog/architecture-compromise-part1-inescapable-tradeoff/" title="Part 1 · The Impossibility Tax — How Formal Proofs Clear the Design Space Before You Start" aria-label="Part 1: The Impossibility Tax — How Formal Proofs Clear the Design Space Before You Start"><span class="dim-num">1</span><span class="dim-bar"></span></a>
+      <span class="dim-seg is-here" title="Part 2 · The Physics Tax — The Coherency Bill Your Hardware Runs Before the Protocol Speaks" aria-current="page"><span class="dim-num">2</span><span class="dim-bar"></span></span>
+      <a class="dim-seg" href="https://e-mindset.space/blog/architecture-compromise-part3-logic-of-coordination/" title="Part 3 · The Logical Tax — Consistency is a Loan You Repay in Round Trips" aria-label="Part 3: The Logical Tax — Consistency is a Loan You Repay in Round Trips"><span class="dim-num">3</span><span class="dim-bar"></span></a>
+      <a class="dim-seg" href="https://e-mindset.space/blog/architecture-compromise-part4-ai-changes-map/" title="Part 4 · The Stochastic Tax — AI Doesn&#x27;t Escape the Frontier: It Just Navigates It Differently" aria-label="Part 4: The Stochastic Tax — AI Doesn&#x27;t Escape the Frontier: It Just Navigates It Differently"><span class="dim-num">4</span><span class="dim-bar"></span></a>
+      <a class="dim-seg" href="https://e-mindset.space/blog/architecture-compromise-part5-reality-tax/" title="Part 5 · The Reality Tax — Survival in a Non-Deterministic World" aria-label="Part 5: The Reality Tax — Survival in a Non-Deterministic World"><span class="dim-num">5</span><span class="dim-bar"></span></a>
+      <a class="dim-seg" href="https://e-mindset.space/blog/architecture-compromise-part6-deciding-deliberately/" title="Part 6 · The Governance Tax — Four Gates Between Your Trade-off and Your Next Production Incident" aria-label="Part 6: The Governance Tax — Four Gates Between Your Trade-off and Your Next Production Incident"><span class="dim-num">6</span><span class="dim-bar"></span></a>
+    </div>
+  </div>
+  <div class="nb">
+    <a class="nb-prev" href="https://e-mindset.space/blog/architecture-compromise-part1-inescapable-tradeoff/"><span class="pc-lbl">← Part 1</span><span class="nb-title">The Impossibility Tax — How Formal Proofs Clear the Design Space Before You Start</span></a>
+    <a class="nb-next" href="https://e-mindset.space/blog/architecture-compromise-part3-logic-of-coordination/"><span class="pc-lbl">Part 3 →</span><span class="nb-title">The Logical Tax — Consistency is a Loan You Repay in Round Trips</span></a>
+  </div>
+</nav>
+<!--/post-chrome-->
+
+</div>
+  <footer id="site-footer">
+  <p><small>Powered by <a href="https://www.getzola.org">Zola</a></small></p>
+</footer>
+
+<script src="https://e-mindset.space/js/site.js?h=7af0d773f264"></script>
+<script defer src="https://e-mindset.space/js/cognitive-map.js?h=80b36d6ff51b"></script>
+</body>
+</html>
