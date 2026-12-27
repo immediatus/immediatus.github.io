@@ -44,10 +44,17 @@
   <link rel="me" href="{{ link }}" />
   {%- endfor %}
   <script type="application/ld+json">
-  {"@context": "https://schema.org", "@type": "ProfilePage", "url": {{ current_url | json_encode() | safe }}, "mainEntity": {"@type": "Person", "name": {{ config.author | json_encode() | safe }}, "givenName": {{ person.given_name | json_encode() | safe }}, "familyName": {{ person.family_name | json_encode() | safe }}, "jobTitle": {{ person.job_title | json_encode() | safe }}, "description": {{ section.description | json_encode() | safe }}, "image": {{ get_url(path=person.image) | json_encode() | safe }}, "url": {{ config.base_url | json_encode() | safe }}, "sameAs": {{ person.same_as | json_encode() | safe }}, "knowsAbout": {{ person.knows_about | json_encode() | safe }}}}
+  {"@context": "https://schema.org", "@type": "ProfilePage", "@id": {{ current_url ~ "#profile" | json_encode() | safe }}, "url": {{ current_url | json_encode() | safe }}{% if section.extra.created %}, "dateCreated": {{ section.extra.created | json_encode() | safe }}{% endif %}{% if section.extra.updated %}, "dateModified": {{ section.extra.updated | json_encode() | safe }}{% endif %}, "mainEntity": {"@type": "Person", "@id": {{ get_url(path="@/about/_index.md") ~ "#person" | json_encode() | safe }}, "name": {{ config.author | json_encode() | safe }}, "givenName": {{ person.given_name | json_encode() | safe }}, "familyName": {{ person.family_name | json_encode() | safe }}, "jobTitle": {{ person.job_title | json_encode() | safe }}, "description": {{ section.description | json_encode() | safe }}, "image": {{ get_url(path=person.image) | json_encode() | safe }}, "url": {{ config.base_url | json_encode() | safe }}, "sameAs": {{ person.same_as | json_encode() | safe }}, "knowsAbout": {{ person.knows_about | json_encode() | safe }}}}
   </script>
   {%- else %}
   <meta property="og:type" content="{% if page %}article{% else %}website{% endif %}" />
+  {%- endif %}
+  {%- if page and page.date %}
+  {#- A post as an article: its author is the Person of the About page's ProfilePage, by @id, and a series part names its series. -#}
+  {%- set about_url = get_url(path="@/about/_index.md") %}
+  <script type="application/ld+json">
+  {"@context": "https://schema.org", "@type": "BlogPosting", "@id": {{ page.permalink ~ "#article" | json_encode() | safe }}, "url": {{ page.permalink | json_encode() | safe }}, "mainEntityOfPage": {{ page.permalink | json_encode() | safe }}, "headline": {{ page.title | json_encode() | safe }}, "description": {{ page.description | default(value=head_desc) | json_encode() | safe }}, "datePublished": {{ page.date | json_encode() | safe }}, "dateModified": {{ page.updated | default(value=page.date) | json_encode() | safe }}, "inLanguage": "en-US", "author": {"@type": "Person", "@id": {{ about_url ~ "#person" | json_encode() | safe }}, "name": {{ config.author | json_encode() | safe }}, "url": {{ about_url | json_encode() | safe }}}, "publisher": {"@type": "Person", "@id": {{ about_url ~ "#person" | json_encode() | safe }}}{% if page.taxonomies.tags %}, "keywords": {{ page.taxonomies.tags | join(sep=", ") | json_encode() | safe }}{% endif %}{% if page.taxonomies.series and page.extra.series_title %}, "isPartOf": {"@type": "CreativeWorkSeries", "name": {{ page.extra.series_title | json_encode() | safe }}, "url": {{ get_taxonomy_url(kind="series", name=page.taxonomies.series[0]) | json_encode() | safe }}}{% if page.extra.series_order %}, "position": {{ page.extra.series_order }}{% endif %}{% endif %}}
+  </script>
   {%- endif %}
 
   <title>{% if head_title %}{{ head_title }} - {% endif %}{{ config.title }}</title>
