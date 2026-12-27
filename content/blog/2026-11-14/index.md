@@ -16,7 +16,7 @@ toc = false
 series_order = 1
 series_title = "Adoption Mechanics: Why Correct Designs Die, and Where Human Attention Belongs"
 series_repo = "https://github.com/immediatus/experiments/tree/main/adoption-mechanics"
-series_doi = "10.5281/zenodo.24702863"
+series_doi = "10.5281/zenodo.25669415"
 repo = "https://github.com/immediatus/experiments/blob/main/adoption-mechanics/docs/part1-correct-and-rejected.md"
 series_description = """<div class="series-lede">Agreement is the cheapest state any system can reach. Consensus is the most expensive way to get there.</div> A review has a human energy budget, and correct designs die where it goes. This series builds one model of a review that people and AI agents share, differing only in a few parameters, several of them measured. Every stage is simulated and checked against exact math, then measured on public AI benchmark answers, standards-board ballots and software design proposals."""
 +++

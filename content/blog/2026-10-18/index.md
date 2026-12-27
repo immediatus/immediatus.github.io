@@ -15,6 +15,7 @@ toc = false
 series_order = 3
 series_title = "Capacity in Arrears: Autoscaling Under Dead Time, Saturated Metrics, and Retry Debt"
 series_repo = "https://github.com/immediatus/experiments/tree/main/capacity-in-arrears"
+series_doi = "10.5281/zenodo.25669023"
 repo = "https://github.com/immediatus/experiments/blob/main/capacity-in-arrears/docs/part3-demand-is-not-debt.md"
 series_description = """<div class="series-lede">Once a service is overloaded, its CPU metric stops rising, and the autoscaler can no longer see how much capacity is missing.</div>A utilization metric is bounded by the capacity it reports on, so it reads the same at twice the load and at thirty times. This series follows one widely deployed autoscaler from what it actually computes to its limits, and uses it to test four things engineers reasonably believe about a control loop. Each part works out what one belief leaves out. The results come from the controller's arithmetic and from simulations whose assumptions each part states."""
 +++
