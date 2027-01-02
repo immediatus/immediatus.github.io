@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <!-- Generic Description Meta Tag -->
+  <meta name="description" content="Yuriy Polyulya&#x27;s personal engineering notebook: how large distributed systems behave under load, how the people and AI tools around them decide, and the models behind both, published so you can rerun them or prove them wrong." />
+
+  <!-- Open Graph -->
+  <meta property="og:site_name" content="Mindset Footprint" />
+  <meta property="og:title" content="About - Mindset Footprint" />
+  <meta property="og:url" content="https:&#x2F;&#x2F;e-mindset.space&#x2F;about&#x2F;" />
+  <meta property="og:description" content="Yuriy Polyulya&#x27;s personal engineering notebook: how large distributed systems behave under load, how the people and AI tools around them decide, and the models behind both, published so you can rerun them or prove them wrong." />
+  <meta name="author" content="Yuriy Polyulya" />
+  <!-- Profile page: the author's public profile, readable by search engines and link previews -->
+  <meta property="og:type" content="profile" />
+  <meta property="profile:first_name" content="Yuriy" />
+  <meta property="profile:last_name" content="Polyulya" />
+  <meta property="og:image" content="https://e-mindset.space/about/author-card.png" />
+  <meta name="twitter:card" content="summary" />
+  <link rel="me" href="https:&#x2F;&#x2F;orcid.org&#x2F;0009-0000-3281-2191" />
+  <link rel="me" href="https:&#x2F;&#x2F;www.linkedin.com&#x2F;in&#x2F;polyulya&#x2F;" />
+  <link rel="me" href="https:&#x2F;&#x2F;github.com&#x2F;immediatus" />
+  <link rel="me" href="https:&#x2F;&#x2F;x.com&#x2F;polyulya" />
+  <script type="application/ld+json">
+  {"@context": "https://schema.org", "@type": "ProfilePage", "@id": "https://e-mindset.space/about/#profile", "url": "https://e-mindset.space/about/", "dateCreated": "2024-04-17", "dateModified": "2026-12-30", "mainEntity": {"@type": "Person", "@id": "https://e-mindset.space/about/#person", "name": "Yuriy Polyulya", "givenName": "Yuriy", "familyName": "Polyulya", "jobTitle": "Senior Principal Software Engineer", "description": "Yuriy Polyulya's personal engineering notebook: how large distributed systems behave under load, how the people and AI tools around them decide, and the models behind both, published so you can rerun them or prove them wrong.", "image": "https://e-mindset.space/about/author-card.png", "url": "https://e-mindset.space", "sameAs": ["https://orcid.org/0009-0000-3281-2191","https://www.linkedin.com/in/polyulya/","https://github.com/immediatus","https://x.com/polyulya"], "knowsAbout": ["Engineering mindset","Distributed systems","Control planes","Autonomic computing","Capacity planning","Autoscaling","Queueing theory","Control theory","Reliability engineering","Consensus protocols","Edge computing","Game theory","Mechanism design","Category theory","Formal methods","Functional programming","Signal processing","Simulation","Human-AI decision making","Rust","Scala","Haskell","Java","Python"]}}
+  </script>
+
+  <title>About - Mindset Footprint</title>
+
+  <link rel="canonical" href="https:&#x2F;&#x2F;e-mindset.space&#x2F;about&#x2F;" />
+  <link rel="stylesheet" type="text/css" href="https://e-mindset.space/css/main.css?h=33e7c3016657" />
+  <link rel="apple-touch-icon" sizes="180x180" href="https://e-mindset.space/icon/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="32x32" href="https://e-mindset.space/icon/favicon-32x32.png" />
+  <link rel="icon" type="image/png" sizes="16x16" href="https://e-mindset.space/icon/favicon-16x16.png" />
+  <link rel="manifest" href="https://e-mindset.space/icon/site.webmanifest" />
+
+  
+
+    <!-- Cookie Consent by TermsFeed https://www.TermsFeed.com -->
+    <script type="text/javascript" src="https://e-mindset.space/js/cookie-consent-code.js" charset="UTF-8"></script>
+    <script type="text/javascript" charset="UTF-8">
+      document.addEventListener('DOMContentLoaded', function () {
+        cookieconsent.run({
+          "notice_banner_type":"simple",
+          "consent_type":"express",
+          "palette":"light",
+          "language":"en",
+          "page_load_consent_levels":["strictly-necessary"],
+          "notice_banner_reject_button_hide":false,
+          "preferences_center_close_button_hide":false,
+          "page_refresh_confirmation_buttons":false,
+          "website_name":"https://e-mindset.space/"
+        });
+      });
+    </script>
+
+    <!-- Google Analytics -->
+        <script type="text/plain" data-cookie-consent="tracking" async src="https://www.googletagmanager.com/gtag/js?id=G-X0M5X84BLR"></script>
+        <script type="text/plain" data-cookie-consent="tracking">
+            window.dataLayer = window.dataLayer || [];
+            function gtag(){dataLayer.push(arguments);}
+            gtag('js', new Date());
+
+            gtag('config', 'G-X0M5X84BLR');
+        </script>
+    <!-- end of Google Analytics-->
+
+    <noscript>Free cookie consent management tool by <a href="https://www.termsfeed.com/">TermsFeed Generator</a></noscript>
+  
+
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.3.0/css/all.min.css" />
+
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.27/dist/katex.min.css" integrity="sha384-Pu5+C18nP5dwykLJOhd2U4Xen7rjScHN/qusop27hdd2drI+lL5KvX7YntvT8yew" crossorigin="anonymous">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.27/dist/katex.min.js" integrity="sha384-2B8pfmZZ6JlVoScJm/5hQfNS2TI/6hPqDZInzzPc8oHpN5SgeNOf4LzREO6p5YtZ" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.27/dist/contrib/auto-render.min.js" integrity="sha384-hCXGrW6PitJEwbkoStFjeJxv+fSOOQKOPbJxSfM6G5sWZjAyWhXiTIIAmQqnlLlh" crossorigin="anonymous" onload="renderMathInElement(document.body, { strict: true });"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.27/dist/contrib/mathtex-script-type.min.js" integrity="sha384-sg4gBRJTqTCyzYbB7e72xGs3dA2LK994XRZS6urZW6Uh6Mu3j2JJ3YG2s9HALO8U" crossorigin="anonymous"></script>
+
+
+  <script src="https://cdn.jsdelivr.net/npm/feather-icons/dist/feather.min.js"></script>
+
+  <script type="module">
+    import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11.9.0/dist/mermaid.esm.min.mjs";
+
+    function getCSSVariable(variable, fallback) {
+      if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+        return getComputedStyle(document.documentElement).getPropertyValue(variable).trim() || fallback;
+      }
+      return fallback;
+    };
+
+    mermaid.initialize({
+      startOnLoad: false,
+      theme: 'base',
+      themeVariables: {
+        primaryColor: getCSSVariable('--mermaid-primary-color', '#ffffff'),
+        primaryTextColor: getCSSVariable('--mermaid-primary-text-color', '#1f2937'),
+        primaryBorderColor: getCSSVariable('--mermaid-primary-border-color', '#374151'),
+        lineColor: getCSSVariable('--mermaid-line-color', '#4b5563'),
+        secondaryColor: getCSSVariable('--mermaid-secondary-color', '#f8f6f4'),
+        secondaryTextColor: getCSSVariable('--mermaid-secondary-text-color', '#1f2937'),
+        secondaryBorderColor: getCSSVariable('--mermaid-secondary-border-color', '#6b7280'),
+        tertiaryColor: getCSSVariable('--mermaid-tertiary-color', '#fdfcfb'),
+        tertiaryTextColor: getCSSVariable('--mermaid-tertiary-text-color', '#374151'),
+        tertiaryBorderColor: getCSSVariable('--mermaid-tertiary-border-color', '#9ca3af'),
+        edgeLabelBackground: getCSSVariable('--mermaid-edge-label-background', '#ffffff'),
+        edgeLabelColor: getCSSVariable('--mermaid-edge-label-color', '#374151'),
+        clusterBkg: 'transparent',
+        clusterBorder: '#6b7280',
+        titleColor: '#1f2937',
+        nodeTextColor: '#1f2937',
+        actorBkg: '#ffffff',
+        actorBorder: '#1f2937',
+        actorTextColor: '#1f2937',
+        actorLineColor: '#9ca3af',
+        signalColor: '#374151',
+        signalTextColor: '#1f2937',
+        labelBoxBkgColor: '#ffffff',
+        labelBoxBorderColor: '#374151',
+        noteBkgColor: '#fdfcfb',
+        noteBorderColor: '#6b7280',
+        noteTextColor: '#374151',
+        activationBkgColor: '#f8f6f4',
+        activationBorderColor: '#374151',
+        sectionBkgColor: '#f8f6f4',
+        altSectionBkgColor: '#ffffff',
+        taskBkgColor: '#f8f6f4',
+        taskBorderColor: '#6b7280',
+        taskTextColor: '#1f2937',
+        doneTaskBkgColor: '#ffffff',
+        doneTaskBorderColor: '#6b7280',
+        activeTaskBkgColor: '#f3f0ff',
+        activeTaskBorderColor: '#7c3aed',
+        critBkgColor: '#ddd6fe',
+        critBorderColor: '#7c3aed',
+        todayLineColor: '#7c3aed',
+        gridColor: '#e8e5e1',
+        fontSize: '13px',
+        fontFamily: '"IBM Plex Mono", "Hack", ui-monospace, Menlo, monospace'
+      },
+      flowchart: {
+        padding: 8,
+        nodeSpacing: 40,
+        rankSpacing: 40,
+        curve: 'basis',
+        wrappingWidth: 280
+      },
+      sequence: {
+        actorFontFamily: '"IBM Plex Mono", "Hack", ui-monospace, Menlo, monospace',
+        noteFontFamily: '"IBM Plex Mono", "Hack", ui-monospace, Menlo, monospace',
+        messageFontFamily: '"IBM Plex Mono", "Hack", ui-monospace, Menlo, monospace',
+        diagramMarginX: 8,
+        diagramMarginY: 8,
+        actorMargin: 40,
+        boxMargin: 8,
+        boxTextMargin: 4,
+        noteMargin: 8,
+        messageMargin: 30
+      },
+      gantt: {
+        titleTopMargin: 15,
+        barHeight: 18,
+        barGap: 3,
+        topPadding: 40,
+        leftPadding: 60,
+        gridLineStartPadding: 30,
+        fontSize: 12
+      }
+    });
+    // Render after the site fonts load, so Mermaid sizes every box with the font it draws in.
+    // Diagrams fit the column; a click opens the drawing at full size in a scrollable viewer.
+    (document.fonts ? Promise.all(['400 13px "IBM Plex Mono"', '600 13px "IBM Plex Mono"'].map((f) => document.fonts.load(f))).then(() => document.fonts.ready) : Promise.resolve()).then(() => mermaid.run()).then(() => {
+      const viewer = document.createElement('dialog');
+      viewer.className = 'diagram-viewer';
+      viewer.innerHTML = '<button type="button" class="diagram-viewer-close" aria-label="Close diagram">Close</button><div class="diagram-viewer-sheet mermaid"></div>';
+      document.body.appendChild(viewer);
+      const sheet = viewer.querySelector('.diagram-viewer-sheet');
+      viewer.querySelector('.diagram-viewer-close').addEventListener('click', () => viewer.close());
+      viewer.addEventListener('click', (e) => { if (e.target === viewer) viewer.close(); });
+      viewer.addEventListener('close', () => { sheet.replaceChildren(); });
+      document.querySelectorAll('.mermaid').forEach((box) => {
+        const svg = box.querySelector('svg');
+        if (!svg) return;
+        box.classList.add('is-zoomable');
+        box.setAttribute('tabindex', '0');
+        box.setAttribute('role', 'button');
+        box.setAttribute('aria-label', 'Open diagram full size');
+        const open = () => {
+          const copy = svg.cloneNode(true);
+          const w = svg.viewBox && svg.viewBox.baseVal ? svg.viewBox.baseVal.width : 0;
+          copy.style.maxWidth = 'none';
+          if (w) copy.style.width = Math.round(w) + 'px';
+          sheet.replaceChildren(copy);
+          viewer.showModal();
+        };
+        box.addEventListener('click', open);
+        box.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
+      });
+    });
+  </script>
+
+</head>
+<body>
+  <header id="site-nav">
+    <nav aria-label="Main navigation">
+        <ul>
+            <li>
+                <a href="https://e-mindset.space/">
+                    <span class="nav-text">Blog</span>
+                </a>
+            </li>
+            <li>
+                <a href="https://github.com/immediatus/immediatus.github.io/discussions" target="_blank" rel="noopener">
+                    <span class="nav-text">Discussions</span><span class="nav-ext" aria-label="(opens on GitHub)">↗</span>
+                </a>
+            </li>
+            <li>
+                <a href="https://e-mindset.space/about" aria-current="page">
+                    <span class="nav-text">About</span>
+                </a>
+            </li>
+        </ul>
+        <div id="cookies-preferences">
+            <a href="#" id="open_preferences_center" aria-label="Cookie preferences">
+                <i data-feather="settings" class="ico"></i>
+            </a>
+        </div>
+    </nav>
+</header>
+<div id="main" class="container">
+    
+
+<header class="bb-title-block">
+  <h1 class="bb-title">About</h1>
+  <svg class="bb-fig bb-fig-word" viewBox="0 13 120 52" aria-hidden="true" focusable="false">
+    <text class="bb-t bb-t-beyond" x="1" y="53" dx="0 -1 -1 -1 0" dy="0 -1 1.5 -2 2.5" rotate="-4 3 -2 5 -3" font-size="36">About</text>
+  </svg>
+</header>
+
+<p>An engineering notebook on distributed systems and the engineering mindset, with models you can rerun or prove wrong.</p>
+
+<hr/>
+
+<p><strong>Mindset Footprint</strong> is my personal engineering notebook. It records how I reason about large distributed systems, and about the engineers and AI tools that design and run them. Everything here is one engineer’s view, with the math and the simulations on the page.</p>
+<p>This blog exists to explain my engineering judgment and make it explicit. The reasoning behind a good design decision rarely reaches a document, so the blog writes it down as models, with their assumptions in plain view and the observation that would prove them wrong. The goal is an account of how large systems behave that other engineers can check against their systems and correct. It is written in public because a model kept private is never tested on workloads its author has not seen, and readers bring those workloads.</p>
+<hr />
+<h2 id="who-is-behind-this">Who Is Behind This</h2>
+<aside>
+    <picture>
+      <source srcset="/about/author.webp" type="image/webp">
+      <img src="/about/author.png" alt="Yuriy Polyulya" width="250" height="334">
+    </picture>
+    <div style="display: flex; justify-content: space-between; margin: 10px 20px;">
+        <a rel="me" href="https://orcid.org/0009-0000-3281-2191" aria-label="Yuriy Polyulya on ORCID"><svg class="ico" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="8.5" y1="10.5" x2="8.5" y2="16.5"/><line x1="8.5" y1="7.5" x2="8.5" y2="7.5"/><path d="M11.5 7.5h1.75a4.5 4.5 0 0 1 0 9H11.5z"/></svg></a>
+        <a rel="me" href="https://www.linkedin.com/in/polyulya/" aria-label="Yuriy Polyulya on LinkedIn"><i data-feather="linkedin" class="ico"></i>
+</a>
+        <a rel="me" href="https://x.com/polyulya" aria-label="Yuriy Polyulya on X"><i data-feather="twitter" class="ico"></i>
+</a>
+        <a rel="me" href="https://github.com/immediatus" aria-label="Yuriy Polyulya on GitHub"><i data-feather="github" class="ico"></i>
+</a>
+    </div>
+</aside>
+<p>My name is <strong>Yuriy Polyulya</strong>, and I am a Senior Principal Software Engineer. For about twenty years I have designed and operated large distributed systems. Most of that work sits in control planes, with autoscaling and capacity planning on one side and replication and consensus on the other. Lately it has turned to platforms that tune themselves from their own telemetry with statistical and machine learning models.</p>
+<p>My first training was in electronic systems and signal processing, where feedback, delay and noise became quantities I could compute. Then came a long stretch of typed functional programming in Scala and Haskell, with category theory underneath, which produced the conference talks listed at the end of this page. Over the years I have written production systems in Java, Scala, Python, Rust and Haskell.</p>
+<p>I have worked in product companies and in research and development groups across several countries. The work has moved between hands-on design and technical leadership across organizations, and the posts draw on both.</p>
+<hr />
+<h2 id="how-i-think-about-systems">How I Think About Systems</h2>
+<p>Most hard problems in production were studied long ago, by people who never saw a data center. Control engineers worked out feedback under delay. Queueing theorists worked out waiting under random load, and game theorists worked out what players do when they share one resource. I carry those results back to distributed systems. A borrowed result keeps the assumptions of the field it came from, so most of each post goes to finding where those assumptions stop holding in a real system and what the system does past that point.</p>
+<p>I treat failure as arithmetic. A node that falls over under load and an engineer who misjudges a deadline are both working outside a bounded capacity, and I look for the bound before I look for someone to blame. Under heavy-tailed demand a fixed threshold is a bet that the next burst will be smaller than the largest one seen so far, so I prefer mechanisms that measure and adapt.</p>
+<p>A system cannot certify its own correctness. A check is only as good as the mistake it cannot inherit, and a second reviewer trained on the same data adds confidence without adding coverage. I hold my own writing to the same rule. Each newer series states the observations that would prove it wrong, and older posts stay up after later work, or a reader, has overturned them.</p>
+<hr />
+<h2 id="four-directions">Four Directions</h2>
+<p>The posts follow four directions. The tags under each one collect its posts, every post lists its tags at the top, and the <a href="/tags/">topic index</a> has them all.</p>
+<p><strong>Structure and its limits.</strong> What holds together when parts are combined, which impossibility results fence off part of the design space, and where a textbook guarantee stops applying to the system in front of you.
+<span class="post-tags about-tags"><a class="tag" href="/tags/trade-offs/">#trade-offs</a><a class="tag" href="/tags/formal-methods/">#formal-methods</a><a class="tag" href="/tags/consistency/">#consistency</a><a class="tag" href="/tags/architecture/">#architecture</a></span></p>
+<p><strong>Dynamics under load.</strong> What a running system does once delay and retries meet finite capacity. Autoscalers size an overload one step behind it, and controllers that each meet their contract fight over one shared metric.
+<span class="post-tags about-tags"><a class="tag" href="/tags/queueing-theory/">#queueing-theory</a><a class="tag" href="/tags/control-theory/">#control-theory</a><a class="tag" href="/tags/capacity-planning/">#capacity-planning</a><a class="tag" href="/tags/reliability/">#reliability</a><a class="tag" href="/tags/kubernetes/">#kubernetes</a></span></p>
+<p><strong>Decisions under uncertainty.</strong> What it costs to learn about a system before acting on it, and when more evidence stops paying for itself. The same arithmetic covers parties that share a resource while each one optimizes for itself.
+<span class="post-tags about-tags"><a class="tag" href="/tags/optimization/">#optimization</a><a class="tag" href="/tags/game-theory/">#game-theory</a><a class="tag" href="/tags/decision-making/">#decision-making</a></span></p>
+<p><strong>Minds and machines.</strong> The engineering mindset, and the places where people and AI tools misjudge together. It also asks where finite attention belongs when engineers work alongside AI tools and agents.
+<span class="post-tags about-tags"><a class="tag" href="/tags/mindset/">#mindset</a><a class="tag" href="/tags/ai/">#ai</a><a class="tag" href="/tags/multi-agent/">#multi-agent</a><a class="tag" href="/tags/systems-thinking/">#systems-thinking</a></span></p>
+<p>All four meet in <a class="tag" href="/tags/distributed-systems/">#distributed-systems</a>, the tag that runs through most of the notebook.</p>
+<hr />
+<h2 id="how-to-read-it">How to Read It</h2>
+<ul>
+<li><strong>Start from a question you have.</strong> With an incident on your desk, open <a class="tag" href="/tags/reliability/">#reliability</a> or <a class="tag" href="/tags/capacity-planning/">#capacity-planning</a>. With a design still on the whiteboard, open <a class="tag" href="/tags/trade-offs/">#trade-offs</a>. If AI tools are part of your daily work, open <a class="tag" href="/tags/ai/">#ai</a>.</li>
+<li><strong>Read a series in order.</strong> The <a href="/series/">series index</a> lists them all, and the parts of each one build on each other. Newer posts open with <em>In brief</em>, the findings in a few lines, and keep the full derivations below for readers who want the machinery.</li>
+<li><strong>Watch the right margin.</strong> Newer posts mark each claim by how it is known: <strong>B</strong> for a bound (a proof or a cited fact), <strong>F</strong> for a fit (an argued reading), <strong>E</strong> for an estimate from a model or simulation, and <strong>M</strong> for a measurement read from real data. Hover or tap a letter for its meaning.</li>
+<li><strong>Rerun the numbers.</strong> The code, data and simulations behind the newer series are in <a rel="external" href="https://github.com/immediatus/experiments">immediatus/experiments</a>, released with DOIs, and each of those series ends with the criteria that would falsify it.</li>
+<li><strong>Push back.</strong> If a model misses a constraint or breaks on your workload, open a thread in <a rel="external" href="https://github.com/immediatus/immediatus.github.io/discussions">Discussions</a>.</li>
+</ul>
+<hr />
+<h2 id="earlier-work">Earlier Work</h2>
+<details>
+<summary>Conference talks (2013–2016)</summary>
+<p>Before this notebook, my public work focused on type-driven design and algebraic refactoring in Scala.</p>
+<ul>
+<li><em>JavaDays 2013</em>: <a href="/presentations/items/scala-functional-refactoring/">Functional refactoring in Scala</a></li>
+<li><em>JavaDays 2013</em>: <a href="/presentations/items/scala-polymorphism/">How to be polymorphic in Scala</a></li>
+<li><em>ScalaDays 2015</em>: <a href="/presentations/items/scala-functional-programming-with-arrows/">Functional programming with arrows</a></li>
+<li><em>Scala Meetup 2016</em>: <a href="/presentations/items/scala-kleisli-category/">Few words about Kleisli category</a></li>
+</ul>
+</details>
+<p><em>Personal voice only: everything on this site is written on my own time and represents only my own thinking, never any current or past employer or its architectures.</em></p>
+
+</div>
+  <footer id="site-footer">
+  <p><small>Powered by <a href="https://www.getzola.org">Zola</a></small></p>
+</footer>
+
+<script src="https://e-mindset.space/js/site.js?h=7af0d773f264"></script>
+<script defer src="https://e-mindset.space/js/cognitive-map.js?h=80b36d6ff51b"></script>
+</body>
+</html>
