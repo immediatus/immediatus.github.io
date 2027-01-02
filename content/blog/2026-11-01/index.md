@@ -16,7 +16,7 @@ toc = false
 series_order = 1
 series_title = "Correct in Isolation: Why Correct Parts Fail Together, and How to Find the Seams"
 series_repo = "https://github.com/immediatus/experiments/tree/main/correct-in-isolation"
-series_doi = "10.5281/zenodo.25669888"
+series_doi = "10.5281/zenodo.25864918"
 repo = "https://github.com/immediatus/experiments/blob/main/correct-in-isolation/docs/part1-two-setpoints-for-one-number.md"
 series_description = """<div class="series-lede">When every part meets its contract, the contract stops describing the system.</div>The most dangerous sentence in a design review is "every component is correct", because it is usually true. Every mechanism in a control plane passes its own tests, and its documentation warns about the pairings its authors thought of. This series is about the rest: the signal, the clock, the queue, the assumption and the order that correct parts share and nobody owns. Each part finds where the whole fails while every part keeps its word, and tests the patch the documentation offers. Behind it is an open archived experiment: Kubernetes' documented rules simulated against exact math and formal models, measured on public cloud traces and the most starred Helm charts. Its admission failures are replayed, and sustained re-listing observed, on Kubernetes' API server."""
 +++

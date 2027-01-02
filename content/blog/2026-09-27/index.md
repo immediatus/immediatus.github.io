@@ -8,7 +8,7 @@ slug = "cost-of-knowing-part4-the-trigger-to-stop-simulating"
 draft = false
 
 [taxonomies]
-tags = ["distributed-systems", "control-theory", "systems-thinking", "queueing-theory"]
+tags = ["distributed-systems", "control-theory", "systems-thinking", "queueing-theory", "decision-making"]
 series = ["cost-of-knowing"]
 
 [extra]

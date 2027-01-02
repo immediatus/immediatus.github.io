@@ -261,9 +261,26 @@ h6:hover .zola-anchor {
 p {
   margin: 0 0 var(--space-3);
   max-width: 100%;
-  line-height: 1.7;
+  line-height: 1.75;
   color: var(--text);
-  text-align: justify;
+  text-align: left;
+}
+
+/* Mathematical typography: match IBM Plex Sans x-height and keep display blocks scrollable */
+.katex {
+  font-size: 1.04em;
+}
+
+.katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  max-width: 100%;
+  margin: 1.15em 0;
+  padding: 0.2em 0;
+}
+
+.katex-display > .katex {
+  font-size: 1.06em;
 }
 
 strong {
@@ -3421,8 +3438,22 @@ details > summary:hover::before {
 details > *:not(summary) {
   padding: var(--space-1) var(--space-3) var(--space-2) calc(var(--space-3) + 0.75rem);
   font-size: 0.9375rem;
+  line-height: 1.7;
   color: var(--text-secondary);
   margin: 0;
+}
+
+details > :not(summary) + :not(summary) {
+  margin-top: var(--space-1);
+}
+
+details > ol,
+details > ul {
+  padding-left: calc(var(--space-3) + 1.5rem);
+}
+
+details li + li {
+  margin-top: var(--space-1);
 }
 
 /* ============================================

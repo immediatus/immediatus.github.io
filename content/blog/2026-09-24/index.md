@@ -8,7 +8,7 @@ slug = "cost-of-knowing-part3-safe-in-probability-not-in-size"
 draft = false
 
 [taxonomies]
-tags = ["distributed-systems", "control-theory", "systems-thinking", "queueing-theory"]
+tags = ["distributed-systems", "control-theory", "systems-thinking", "queueing-theory", "decision-making"]
 series = ["cost-of-knowing"]
 
 [extra]

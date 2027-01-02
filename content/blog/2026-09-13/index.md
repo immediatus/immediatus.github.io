@@ -8,7 +8,7 @@ slug = "cost-of-knowing-part1-the-simulation-singularity"
 draft = false
 
 [taxonomies]
-tags = ["distributed-systems", "control-theory", "systems-thinking", "queueing-theory"]
+tags = ["distributed-systems", "control-theory", "systems-thinking", "queueing-theory", "decision-making"]
 series = ["cost-of-knowing"]
 
 [extra]

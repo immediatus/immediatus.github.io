@@ -1,12 +1,12 @@
 +++
 title = "About"
-description = "Yuriy Polyulya's engineering notebook: control, queueing, information and game theory carried back to distributed systems, with models you can rerun or prove wrong."
+description = "Yuriy Polyulya's personal engineering notebook: how large distributed systems behave under load, how the people and AI tools around them decide, and the models behind both, published so you can rerun them or prove them wrong."
 
 [extra]
 # ProfilePage dates: the page was first published 2024-04-17; update `updated` whenever the profile changes.
 created = "2024-04-17"
-updated = "2026-12-27"
-tagline = "An engineering notebook on distributed systems, formal bounds, and models you can rerun or prove wrong."
+updated = "2026-12-30"
+tagline = "An engineering notebook on distributed systems and the engineering mindset, with models you can rerun or prove wrong."
 
 [extra.person]
 given_name = "Yuriy"
@@ -14,14 +14,12 @@ family_name = "Polyulya"
 job_title = "Senior Principal Software Engineer"
 image = "about/author-card.png"
 same_as = ["https://orcid.org/0009-0000-3281-2191", "https://www.linkedin.com/in/polyulya/", "https://github.com/immediatus", "https://x.com/polyulya"]
-knows_about = ["Distributed systems", "Control planes", "Autonomic computing", "Capacity planning", "Autoscaling", "Queueing theory", "Control theory", "Reliability engineering", "Consensus protocols", "Edge computing", "Game theory", "Mechanism design", "Category theory", "Formal methods", "Functional programming", "Signal processing", "Simulation", "Human-AI decision making", "Rust", "Scala", "Haskell", "Java", "Python"]
+knows_about = ["Engineering mindset", "Distributed systems", "Control planes", "Autonomic computing", "Capacity planning", "Autoscaling", "Queueing theory", "Control theory", "Reliability engineering", "Consensus protocols", "Edge computing", "Game theory", "Mechanism design", "Category theory", "Formal methods", "Functional programming", "Signal processing", "Simulation", "Human-AI decision making", "Rust", "Scala", "Haskell", "Java", "Python"]
 +++
 
-Twenty years of distributed systems left me with a suspicion that most hard problems in production were studied long ago, in some other field, by people who never saw a data center. The answers tend to sit in control theory, queueing theory, information theory, game theory and formal methods, and carrying them back across is most of what I do here.
+**Mindset Footprint** is my personal engineering notebook. It records how I reason about large distributed systems, and about the engineers and AI tools that design and run them. Everything here is one engineer's view, with the math and the simulations on the page.
 
-A borrowed theory rarely arrives intact. Its assumptions were made for another world, and the interesting part is finding where they stop holding in ours and what the system does past that point. Each series tries to locate that edge and the signs that it is near. Some threads lead beyond machines, because people and AI tools run into the same limits, so a few series follow them into how teams decide and why correct designs die in review.
-
-Results carry a tag for how they are known, as a bound, a fit, an estimate or a measurement. The newer series publish their code and data, so you can rerun the numbers and try to prove me wrong.
+This blog exists to explain my engineering judgment and make it explicit. The reasoning behind a good design decision rarely reaches a document, so the blog writes it down as models, with their assumptions in plain view and the observation that would prove them wrong. The goal is an account of how large systems behave that other engineers can check against their systems and correct. It is written in public because a model kept private is never tested on workloads its author has not seen, and readers bring those workloads.
 
 ---
 
@@ -40,33 +38,51 @@ Results carry a tag for how they are known, as a bound, a fit, an estimate or a 
     </div>
 </aside>
 
-My name is **Yuriy Polyulya**. I trained in electronic systems and signal processing and spent years in functional programming and category theory before distributed production took over. The habit that stuck from the functional years is asking what composes before asking what is fast. Production added the rest: clocks drift, queues diverge, and reality treats commutative diagrams as a rumor.
+My name is **Yuriy Polyulya**, and I am a Senior Principal Software Engineer. For about twenty years I have designed and operated large distributed systems. Most of that work sits in control planes, with autoscaling and capacity planning on one side and replication and consensus on the other. Lately it has turned to platforms that tune themselves from their own telemetry with statistical and machine learning models.
 
-Writing this site is its own contradiction. Sharing engineering judgment requires turning it into a model, and every model eventually runs past its assumptions. Mine keeps evolving through production failures, arguments with sharp engineers, and stress-testing ideas alongside AI, watching where new tools extend formal reasoning and where they automate old blind spots.
+My first training was in electronic systems and signal processing, where feedback, delay and noise became quantities I could compute. Then came a long stretch of typed functional programming in Scala and Haskell, with category theory underneath, which produced the conference talks listed at the end of this page. Over the years I have written production systems in Java, Scala, Python, Rust and Haskell.
 
----
-
-## The Lenses, and What Gets Built Here
-
-Most costly system failures come from answering one question well and assuming the others away. The [multi-part series](/series/) here are organized around four questions I ask in order:
-
-1. **Structure and boundaries**: What holds together when pieces combine, what invariants survive across layers, and where do hard impossibility bounds sit? ([*The Architecture of Compromise*](/series/architecture-of-compromise/), [*Theorems Out of Warranty*](/series/borrowed-guarantees/)) <span class="post-tags about-tags"><a class="tag" href="/tags/trade-offs/">#trade-offs</a><a class="tag" href="/tags/formal-methods/">#formal-methods</a><a class="tag" href="/tags/architecture/">#architecture</a></span>
-2. **Dynamics and control seams**: What happens once that structure moves under delay, feedback, heavy tails, retry debt, and finite capacity? ([*Architecting Real-Time Ads Platform*](/series/architecting-ads-platforms/), [*Engineering Platforms at Scale*](/series/engineering-platforms-at-scale/), [*Autonomic Edge Architectures*](/series/autonomic-edge-architectures/), [*Asymptotically Ruined*](/series/no-safe-number/), [*Capacity in Arrears*](/series/capacity-in-arrears/), [*Correct in Isolation*](/series/correct-in-isolation/)) <span class="post-tags about-tags"><a class="tag" href="/tags/queueing-theory/">#queueing-theory</a><a class="tag" href="/tags/capacity-planning/">#capacity-planning</a><a class="tag" href="/tags/reliability/">#reliability</a></span>
-3. **Information and optimal stopping**: What does it cost to measure, probe, or simulate a system before acting? ([*The Cost of Knowing*](/series/cost-of-knowing/)) <span class="post-tags about-tags"><a class="tag" href="/tags/control-theory/">#control-theory</a><a class="tag" href="/tags/game-theory/">#game-theory</a><a class="tag" href="/tags/optimization/">#optimization</a></span>
-4. **Agency and human–AI judgment**: What are the people and tools inside the system optimizing for, where do review errors correlate, and how do attention budgets shape decisions? ([*The Portable Mind*](/series/portable-mind/), [*Adoption Mechanics*](/series/adoption-mechanics/)) <span class="post-tags about-tags"><a class="tag" href="/tags/decision-making/">#decision-making</a><a class="tag" href="/tags/ai/">#ai</a><a class="tag" href="/tags/mindset/">#mindset</a></span>
-
-**Start here**: read [*Correct in Isolation*](/series/correct-in-isolation/) for distributed systems mechanics, [*The Portable Mind*](/series/portable-mind/) for human–AI judgment, or browse [all tags](/tags/).
+I have worked in product companies and in research and development groups across several countries. The work has moved between hands-on design and technical leadership across organizations, and the posts draw on both.
 
 ---
 
-## How to Use This Notebook
+## How I Think About Systems
 
-- **Follow a whole series**: posts build on each other. Newer series put the conclusions up front, with the formal derivations behind them for readers who want the machinery.
-- **Check the claim tier**: those newer series tag each result as a bound (a proof or a cited fact), a fit (an argued reading), an estimate (a number from a simulation) or a measurement (a number read from a released system), so intuition never disguises itself as proof.
-- **Break the math**: their companion scripts, models, and data live in [immediatus/experiments](https://github.com/immediatus/experiments), and each part tries to name the observation that would falsify it.
-- **Push back**: disagreement separates cheap agreement from earned consensus. If a framing misses a constraint, breaks in your system, or has a sharper bound, open a thread in [Discussions](https://github.com/immediatus/immediatus.github.io/discussions). Earlier posts remain visible even when later work, or a reader, overturns them.
+Most hard problems in production were studied long ago, by people who never saw a data center. Control engineers worked out feedback under delay. Queueing theorists worked out waiting under random load, and game theorists worked out what players do when they share one resource. I carry those results back to distributed systems. A borrowed result keeps the assumptions of the field it came from, so most of each post goes to finding where those assumptions stop holding in a real system and what the system does past that point.
 
-If you want models you can argue with before traffic argues with you, welcome.
+I treat failure as arithmetic. A node that falls over under load and an engineer who misjudges a deadline are both working outside a bounded capacity, and I look for the bound before I look for someone to blame. Under heavy-tailed demand a fixed threshold is a bet that the next burst will be smaller than the largest one seen so far, so I prefer mechanisms that measure and adapt.
+
+A system cannot certify its own correctness. A check is only as good as the mistake it cannot inherit, and a second reviewer trained on the same data adds confidence without adding coverage. I hold my own writing to the same rule. Each newer series states the observations that would prove it wrong, and older posts stay up after later work, or a reader, has overturned them.
+
+---
+
+## Four Directions
+
+The posts follow four directions. The tags under each one collect its posts, every post lists its tags at the top, and the [topic index](/tags/) has them all.
+
+**Structure and its limits.** What holds together when parts are combined, which impossibility results fence off part of the design space, and where a textbook guarantee stops applying to the system in front of you.
+<span class="post-tags about-tags"><a class="tag" href="/tags/trade-offs/">#trade-offs</a><a class="tag" href="/tags/formal-methods/">#formal-methods</a><a class="tag" href="/tags/consistency/">#consistency</a><a class="tag" href="/tags/architecture/">#architecture</a></span>
+
+**Dynamics under load.** What a running system does once delay and retries meet finite capacity. Autoscalers size an overload one step behind it, and controllers that each meet their contract fight over one shared metric.
+<span class="post-tags about-tags"><a class="tag" href="/tags/queueing-theory/">#queueing-theory</a><a class="tag" href="/tags/control-theory/">#control-theory</a><a class="tag" href="/tags/capacity-planning/">#capacity-planning</a><a class="tag" href="/tags/reliability/">#reliability</a><a class="tag" href="/tags/kubernetes/">#kubernetes</a></span>
+
+**Decisions under uncertainty.** What it costs to learn about a system before acting on it, and when more evidence stops paying for itself. The same arithmetic covers parties that share a resource while each one optimizes for itself.
+<span class="post-tags about-tags"><a class="tag" href="/tags/optimization/">#optimization</a><a class="tag" href="/tags/game-theory/">#game-theory</a><a class="tag" href="/tags/decision-making/">#decision-making</a></span>
+
+**Minds and machines.** The engineering mindset, and the places where people and AI tools misjudge together. It also asks where finite attention belongs when engineers work alongside AI tools and agents.
+<span class="post-tags about-tags"><a class="tag" href="/tags/mindset/">#mindset</a><a class="tag" href="/tags/ai/">#ai</a><a class="tag" href="/tags/multi-agent/">#multi-agent</a><a class="tag" href="/tags/systems-thinking/">#systems-thinking</a></span>
+
+All four meet in <a class="tag" href="/tags/distributed-systems/">#distributed-systems</a>, the tag that runs through most of the notebook.
+
+---
+
+## How to Read It
+
+- **Start from a question you have.** With an incident on your desk, open <a class="tag" href="/tags/reliability/">#reliability</a> or <a class="tag" href="/tags/capacity-planning/">#capacity-planning</a>. With a design still on the whiteboard, open <a class="tag" href="/tags/trade-offs/">#trade-offs</a>. If AI tools are part of your daily work, open <a class="tag" href="/tags/ai/">#ai</a>.
+- **Read a series in order.** The [series index](/series/) lists them all, and the parts of each one build on each other. Newer posts open with *In brief*, the findings in a few lines, and keep the full derivations below for readers who want the machinery.
+- **Watch the right margin.** Newer posts mark each claim by how it is known: **B** for a bound (a proof or a cited fact), **F** for a fit (an argued reading), **E** for an estimate from a model or simulation, and **M** for a measurement read from real data. Hover or tap a letter for its meaning.
+- **Rerun the numbers.** The code, data and simulations behind the newer series are in [immediatus/experiments](https://github.com/immediatus/experiments), released with DOIs, and each of those series ends with the criteria that would falsify it.
+- **Push back.** If a model misses a constraint or breaks on your workload, open a thread in [Discussions](https://github.com/immediatus/immediatus.github.io/discussions).
 
 ---
 
@@ -75,7 +91,7 @@ If you want models you can argue with before traffic argues with you, welcome.
 <details>
 <summary>Conference talks (2013–2016)</summary>
 
-Before this notebook, my public work focused on Scala, type-driven design, and algebraic refactoring, across a career writing Java, Scala, Python, Rust, and Haskell.
+Before this notebook, my public work focused on type-driven design and algebraic refactoring in Scala.
 
 - *JavaDays 2013*: [Functional refactoring in Scala](/presentations/items/scala-functional-refactoring/)
 - *JavaDays 2013*: [How to be polymorphic in Scala](/presentations/items/scala-polymorphism/)
@@ -84,4 +100,4 @@ Before this notebook, my public work focused on Scala, type-driven design, and a
 
 </details>
 
-*Personal voice only: everything on this site is written on my own time and represents only my own thinking, never my current or past employers, their architectures, or their views.*
+*Personal voice only: everything on this site is written on my own time and represents only my own thinking, never any current or past employer or its architectures.*

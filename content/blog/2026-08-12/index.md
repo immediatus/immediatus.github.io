@@ -8,7 +8,7 @@ slug = "asymptotically-ruined-part4-eviction-crossover"
 draft = false
 
 [taxonomies]
-tags = ["distributed-systems", "capacity-planning", "queueing-theory", "control-theory"]
+tags = ["distributed-systems", "capacity-planning", "queueing-theory", "control-theory", "decision-making"]
 series = ["no-safe-number"]
 
 [extra]
